@@ -7,7 +7,9 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
-import { createAppServer, isCloudflareChallenge } from '../server.js'
+// import { createAppServer, isCloudflareChallenge } from '../server.js'
+// Gene - Nov, 29, 2026: Also import resolveServerProxyConfig to test staging proxy isolation
+import { createAppServer, isCloudflareChallenge, resolveServerProxyConfig } from '../server.js'
 
 describe('Azure App Service Server (server.js)', () => {
   let appServer
@@ -316,5 +318,207 @@ describe('Azure App Service Server (server.js)', () => {
     assert.equal(res.status, 413)
     assert.equal(data.error, 'Payload Too Large')
     assert.equal(primaryRequests.length, 0)
+  })
+})
+
+// Gene - Nov, 29, 2026: Staging isolation, fail-closed proxy safety, and SEO crawl-blocking tests
+describe('Azure App Service Server - Staging & Environment Isolation (server.js)', () => {
+  let tempDistDir
+  let primaryMock
+  let fallbackMock
+  let primaryUrl
+  let fallbackUrl
+  let primaryRequests = []
+  let fallbackRequests = []
+  let primaryHandler = null
+  const activeServers = []
+
+  const startTestServer = async (options) => {
+    const srv = createAppServer({ distDir: tempDistDir, ...options })
+    activeServers.push(srv)
+    await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve))
+    return `http://127.0.0.1:${srv.address().port}`
+  }
+
+  before(async () => {
+    tempDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchfiber-staging-dist-'))
+    fs.writeFileSync(
+      path.join(tempDistDir, 'index.html'),
+      '<!doctype html><html><body><div id="app">SwitchFiber Staging SPA</div></body></html>',
+      'utf8'
+    )
+    fs.writeFileSync(
+      path.join(tempDistDir, 'openapi.json'),
+      JSON.stringify({ openapi: '3.1.0', info: { title: 'Staging Bundled Spec' } }),
+      'utf8'
+    )
+
+    primaryMock = http.createServer((req, res) => {
+      const chunks = []
+      req.on('data', (c) => chunks.push(c))
+      req.on('end', () => {
+        const record = { method: req.method, url: req.url, body: Buffer.concat(chunks) }
+        primaryRequests.push(record)
+        if (primaryHandler) {
+          primaryHandler(record, req, res)
+          return
+        }
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ source: 'staging-api', url: record.url }))
+      })
+    })
+
+    fallbackMock = http.createServer((req, res) => {
+      fallbackRequests.push({ method: req.method, url: req.url })
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ source: 'should-never-hit-fallback' }))
+    })
+
+    await new Promise((resolve) => primaryMock.listen(0, '127.0.0.1', resolve))
+    await new Promise((resolve) => fallbackMock.listen(0, '127.0.0.1', resolve))
+    primaryUrl = `http://127.0.0.1:${primaryMock.address().port}`
+    fallbackUrl = `http://127.0.0.1:${fallbackMock.address().port}`
+  })
+
+  beforeEach(() => {
+    primaryRequests = []
+    fallbackRequests = []
+    primaryHandler = null
+  })
+
+  after(async () => {
+    while (activeServers.length > 0) {
+      const srv = activeServers.pop()
+      await new Promise((resolve) => srv.close(resolve))
+    }
+    if (primaryMock) await new Promise((resolve) => primaryMock.close(resolve))
+    if (fallbackMock) await new Promise((resolve) => fallbackMock.close(resolve))
+    if (tempDistDir) fs.rmSync(tempDistDir, { recursive: true, force: true })
+  })
+
+  it('resolveServerProxyConfig omits production defaults in staging and honors explicit staging URLs', () => {
+    const emptyStaging = resolveServerProxyConfig({}, 'staging')
+    assert.deepEqual(emptyStaging, {
+      appEnv: 'staging',
+      isNonProduction: true,
+      backendBaseUrl: '',
+      fallbackBackendUrl: ''
+    })
+
+    const configuredStaging = resolveServerProxyConfig({
+      APP_ENV: 'Staging',
+      BACKEND_API_URL: 'https://staging-api.switchfiber.ph'
+    })
+    assert.deepEqual(configuredStaging, {
+      appEnv: 'staging',
+      isNonProduction: true,
+      backendBaseUrl: 'https://staging-api.switchfiber.ph',
+      fallbackBackendUrl: ''
+    })
+
+    const prodDefault = resolveServerProxyConfig({})
+    assert.equal(prodDefault.appEnv, 'production')
+    assert.equal(prodDefault.isNonProduction, false)
+    assert.ok(prodDefault.backendBaseUrl.length > 0)
+    assert.ok(prodDefault.fallbackBackendUrl.length > 0)
+  })
+
+  it('staging without BACKEND_API_URL sets noindex, serves Disallow-all robots.txt, and fails closed with 503', async () => {
+    const stagingUrl = await startTestServer({ appEnv: 'staging', env: {} })
+
+    const healthRes = await fetch(`${stagingUrl}/healthz`)
+    const healthBody = await healthRes.text()
+    assert.equal(healthRes.status, 200)
+    assert.equal(healthBody.trim(), 'healthy')
+    assert.equal(healthRes.headers.get('x-app-env'), 'staging')
+    assert.equal(healthRes.headers.get('x-robots-tag'), 'noindex, nofollow')
+
+    const indexRes = await fetch(`${stagingUrl}/`)
+    await indexRes.text()
+    assert.equal(indexRes.status, 200)
+    assert.equal(indexRes.headers.get('x-robots-tag'), 'noindex, nofollow')
+
+    const robotsRes = await fetch(`${stagingUrl}/robots.txt`)
+    const robotsBody = await robotsRes.text()
+    assert.equal(robotsRes.status, 200)
+    assert.match(robotsRes.headers.get('content-type') || '', /text\/plain/i)
+    assert.match(robotsRes.headers.get('cache-control') || '', /no-store/i)
+    assert.match(robotsBody, /User-agent:\s*\*/)
+    assert.match(robotsBody, /Disallow:\s*\//)
+
+    const apiRes = await fetch(`${stagingUrl}/api/Plans`)
+    const apiBody = await apiRes.json()
+    assert.equal(apiRes.status, 503)
+    assert.equal(apiBody.error, 'Backend Not Configured')
+    assert.equal(apiRes.headers.get('x-robots-tag'), 'noindex, nofollow')
+
+    const openApiLiveRes = await fetch(`${stagingUrl}/openapi/v1.json`)
+    const openApiLiveBody = await openApiLiveRes.json()
+    assert.equal(openApiLiveRes.status, 503)
+    assert.equal(openApiLiveBody.error, 'Backend Not Configured')
+
+    const openApiBundledRes = await fetch(`${stagingUrl}/openapi.json`)
+    const openApiBundledBody = await openApiBundledRes.json()
+    assert.equal(openApiBundledRes.status, 200)
+    assert.equal(openApiBundledBody.info.title, 'Staging Bundled Spec')
+    assert.equal(primaryRequests.length, 0)
+    assert.equal(fallbackRequests.length, 0)
+  })
+
+  it('staging with explicit backendBaseUrl proxies to staging and never falls back to production on 502 or CF 403', async () => {
+    const stagingUrl = await startTestServer({
+      appEnv: 'staging',
+      backendBaseUrl: primaryUrl,
+      env: {}
+    })
+
+    const okRes = await fetch(`${stagingUrl}/api/Plans`)
+    const okJson = await okRes.json()
+    assert.equal(okRes.status, 200)
+    assert.equal(okJson.source, 'staging-api')
+    assert.equal(primaryRequests.length, 1)
+    assert.equal(fallbackRequests.length, 0)
+
+    primaryHandler = (_record, _req, res) => {
+      res.statusCode = 502
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'staging upstream down' }))
+    }
+    const err502Res = await fetch(`${stagingUrl}/api/Plans`)
+    const err502Json = await err502Res.json()
+    assert.equal(err502Res.status, 502)
+    assert.equal(err502Json.error, 'staging upstream down')
+    assert.equal(fallbackRequests.length, 0)
+
+    primaryHandler = (_record, _req, res) => {
+      res.statusCode = 403
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.end('<html><head><title>Just a moment...</title></head><body>challenges.cloudflare.com</body></html>')
+    }
+    const cf403Res = await fetch(`${stagingUrl}/api/Menus`)
+    await cf403Res.text()
+    assert.equal(cf403Res.status, 403)
+    assert.equal(fallbackRequests.length, 0)
+  })
+
+  it('production server sets x-app-env: production and omits X-Robots-Tag and /robots.txt override', async () => {
+    const prodUrl = await startTestServer({
+      appEnv: 'production',
+      backendBaseUrl: primaryUrl,
+      fallbackBackendUrl: fallbackUrl
+    })
+
+    const healthRes = await fetch(`${prodUrl}/healthz`)
+    await healthRes.text()
+    assert.equal(healthRes.status, 200)
+    assert.equal(healthRes.headers.get('x-app-env'), 'production')
+    assert.equal(healthRes.headers.get('x-robots-tag'), null)
+
+    const robotsRes = await fetch(`${prodUrl}/robots.txt`)
+    const robotsBody = await robotsRes.text()
+    assert.equal(robotsRes.status, 200)
+    assert.match(robotsBody, /SwitchFiber Staging SPA/)
   })
 })

@@ -10,6 +10,8 @@
     
     <!-- Main Content Wrapper -->
     <div class="flex-grow-1 d-flex flex-column min-w-0 overflow-hidden">
+      <!-- Gene - Nov, 29, 2026: Render staging/non-production banner above Navbar -->
+      <EnvironmentBanner />
       <!-- Top Navbar -->
       <Navbar 
         @toggle-sidebar="isSidebarOpen = !isSidebarOpen" 
@@ -32,6 +34,8 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import Sidebar from '../components/Sidebar.vue'
 import Navbar from '../components/Navbar.vue'
+// Gene - Nov, 29, 2026: Import non-production environment warning banner
+import EnvironmentBanner from '../components/EnvironmentBanner.vue'
 import Toast from 'primevue/toast'
 
 const isSidebarOpen = ref(false)

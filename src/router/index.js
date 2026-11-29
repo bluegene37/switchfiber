@@ -12,6 +12,8 @@ import { useAppConfigStore } from '../stores/appConfig'
 import { abortPendingNavigationRequests } from '../services/api'
 import { menuCodeForPath, ALL_MENU_ENTRIES } from '../constants/menuCatalog'
 import { ensurePermissionsLoaded, canAccess, isApiDown } from '../composables/usePermissions'
+// Gene - Nov, 29, 2026: Import environment helper to prefix non-production browser tab titles
+import { getAppEnvironment, formatEnvironmentTitle } from '../utils/appEnvironment.js'
 
 const APP_TITLE = 'SwitchFiber Admin'
 
@@ -679,7 +681,10 @@ router.afterEach((to) => {
   } catch {
     // Pinia may not be initialized in standalone unit test contexts
   }
-  document.title = label ? `${titlePrefix} | ${label}` : titlePrefix
+  // document.title = label ? `${titlePrefix} | ${label}` : titlePrefix
+  // Gene - Nov, 29, 2026: Prefix browser tab title with [STAGING] on non-production environments
+  const baseDocumentTitle = label ? `${titlePrefix} | ${label}` : titlePrefix
+  document.title = formatEnvironmentTitle(baseDocumentTitle, getAppEnvironment())
 })
 
 // A stale lazy-chunk reference after a redeploy throws on navigation; a single

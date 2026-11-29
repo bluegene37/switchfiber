@@ -1,5 +1,9 @@
 <template>
-  <div class="position-relative min-vh-100 bg-body-tertiary d-flex align-items-center justify-content-center p-4 sfa-tracker-auth-layout-shell">
+  <!-- <div class="position-relative min-vh-100 bg-body-tertiary d-flex align-items-center justify-content-center p-4 sfa-tracker-auth-layout-shell"> -->
+  <!-- Gene - Nov, 29, 2026: Wrap auth layout in flex column so non-production environment banner sits cleanly above ThemeSwitcher without overlap -->
+  <div class="min-vh-100 bg-body-tertiary d-flex flex-column sfa-tracker-auth-layout-wrapper">
+    <EnvironmentBanner />
+    <div class="position-relative flex-grow-1 d-flex align-items-center justify-content-center p-4 sfa-tracker-auth-layout-shell">
     <div class="position-absolute top-0 end-0 p-3 p-sm-4">
       <ThemeSwitcher />
     </div>
@@ -29,12 +33,16 @@
         <p class="small text-secondary mb-0">Please wait while the page is loading.</p>
       </div>
     </router-view>
+    </div>
   </div>
+  <!-- </div> -->
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import ThemeSwitcher from '../components/ThemeSwitcher.vue'
+// Gene - Nov, 29, 2026: Import non-production environment warning banner for login/auth views
+import EnvironmentBanner from '../components/EnvironmentBanner.vue'
 // Gene - Nov, 26, 2026: Load dynamic branding/logo for auth shell and loader fallback
 import { useAppConfigStore } from '../stores/appConfig'
 

@@ -14,6 +14,39 @@ export const DEFAULT_FALLBACK_BACKEND_URL = process.env.FALLBACK_BACKEND_API_URL
 export const DEFAULT_UPSTREAM_TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS) || 60000
 export const MAX_BODY_BYTES = 50 * 1024 * 1024
 
+// Gene - Nov, 29, 2026: Environment-aware proxy isolation so non-production environments never fall back to production APIs
+export function normalizeServerAppEnv(raw) {
+  const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  return normalized || 'production'
+}
+
+export function isNonProductionServerEnv(appEnv) {
+  return normalizeServerAppEnv(appEnv) !== 'production'
+}
+
+export const DEFAULT_APP_ENV = normalizeServerAppEnv(process.env.APP_ENV)
+
+export function resolveServerProxyConfig(env = process.env, explicitAppEnv) {
+  const appEnv = normalizeServerAppEnv(explicitAppEnv ?? env?.APP_ENV)
+  const isNonProduction = isNonProductionServerEnv(appEnv)
+
+  if (isNonProduction) {
+    return {
+      appEnv,
+      isNonProduction,
+      backendBaseUrl: String(env?.BACKEND_API_URL || '').trim(),
+      fallbackBackendUrl: String(env?.FALLBACK_BACKEND_API_URL || '').trim()
+    }
+  }
+
+  return {
+    appEnv,
+    isNonProduction,
+    backendBaseUrl: String(env?.BACKEND_API_URL || '').trim() || DEFAULT_BACKEND_BASE_URL,
+    fallbackBackendUrl: String(env?.FALLBACK_BACKEND_API_URL || '').trim() || DEFAULT_FALLBACK_BACKEND_URL
+  }
+}
+
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 SwitchFiber-Admin/1.0'
 
@@ -76,11 +109,16 @@ const LONG_MEDIA_EXTS = new Set([
   '.webm'
 ])
 
-function applySecurityHeaders(res) {
+// function applySecurityHeaders(res) {
+// Gene - Nov, 29, 2026: Add X-Robots-Tag noindex/nofollow on non-production environments
+function applySecurityHeaders(res, { isNonProduction = false } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  if (isNonProduction) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+  }
 }
 
 function sendJson(res, statusCode, payload) {
@@ -466,17 +504,35 @@ function serveStaticOrSpa(req, res, rawPathname, resolvedDist) {
   sendFile(req, res, indexPath, 'no-store, no-cache, must-revalidate')
 }
 
+// export function createAppServer({
+//   distDir = path.resolve(__dirname, 'dist'),
+//   backendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+//   fallbackBackendUrl = DEFAULT_FALLBACK_BACKEND_URL,
+//   upstreamTimeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
+//   maxBodyBytes = MAX_BODY_BYTES
+// } = {}) {
+// Gene - Nov, 29, 2026: Support isolated staging/non-production appEnv and fail-closed proxy configuration
 export function createAppServer({
   distDir = path.resolve(__dirname, 'dist'),
-  backendBaseUrl = DEFAULT_BACKEND_BASE_URL,
-  fallbackBackendUrl = DEFAULT_FALLBACK_BACKEND_URL,
+  backendBaseUrl,
+  fallbackBackendUrl,
+  appEnv,
+  env = process.env,
   upstreamTimeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
   maxBodyBytes = MAX_BODY_BYTES
 } = {}) {
   const resolvedDist = path.resolve(distDir)
+  const envConfig = resolveServerProxyConfig(env, appEnv)
+  const resolvedAppEnv = envConfig.appEnv
+  const isNonProduction = envConfig.isNonProduction
+  const resolvedBackendBaseUrl =
+    backendBaseUrl !== undefined ? backendBaseUrl : envConfig.backendBaseUrl
+  const resolvedFallbackBackendUrl =
+    fallbackBackendUrl !== undefined ? fallbackBackendUrl : envConfig.fallbackBackendUrl
 
   return http.createServer(async (req, res) => {
-    applySecurityHeaders(res)
+    // applySecurityHeaders(res)
+    applySecurityHeaders(res, { isNonProduction })
 
     let parsedUrl
     let rawPathPart = '/'
@@ -498,16 +554,42 @@ export function createAppServer({
         return
       }
       res.setHeader('Cache-Control', 'no-store')
+      // Gene - Nov, 29, 2026: Expose active runtime environment in health check header
+      res.setHeader('X-App-Env', resolvedAppEnv)
       sendText(res, 200, 'healthy\n', { isHead: req.method === 'HEAD' })
       return
     }
 
+    // Gene - Nov, 29, 2026: Block search engine crawlers on staging/non-production environments
+    if (isNonProduction && rawPathPart === '/robots.txt') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.setHeader('Allow', 'GET, HEAD')
+        res.setHeader('Cache-Control', 'no-store')
+        sendText(res, 405, 'Method Not Allowed')
+        return
+      }
+      res.setHeader('Cache-Control', 'no-store')
+      sendText(res, 200, 'User-agent: *\nDisallow: /\n', { isHead: req.method === 'HEAD' })
+      return
+    }
+
     if (rawPathPart === '/api' || rawPathPart.startsWith('/api/') || rawPathPart.startsWith('/openapi/')) {
+      // Gene - Nov, 29, 2026: Fail closed with 503 if staging/non-production has no explicit backend URL configured
+      if (!resolvedBackendBaseUrl) {
+        res.setHeader('Cache-Control', 'no-store')
+        sendJson(res, 503, {
+          error: 'Backend Not Configured',
+          message: 'BACKEND_API_URL must be configured for non-production environments.'
+        })
+        return
+      }
       try {
         const upstreamPath = `${rawPathPart}${parsedUrl.search || ''}`
         await handleProxyRequest(req, res, upstreamPath, {
-          backendBaseUrl,
-          fallbackBackendUrl,
+          // backendBaseUrl,
+          // fallbackBackendUrl,
+          backendBaseUrl: resolvedBackendBaseUrl,
+          fallbackBackendUrl: resolvedFallbackBackendUrl,
           upstreamTimeoutMs,
           maxBodyBytes
         })
@@ -550,7 +632,9 @@ if (isMain) {
   const server = createAppServer()
 
   server.listen(port, '0.0.0.0', () => {
-    console.log(`SwitchFiber Admin Azure server listening on http://0.0.0.0:${port}`)
+    // console.log(`SwitchFiber Admin Azure server listening on http://0.0.0.0:${port}`)
+    // Gene - Nov, 29, 2026: Include active APP_ENV in Azure server startup log
+    console.log(`SwitchFiber Admin Azure server (${DEFAULT_APP_ENV}) listening on http://0.0.0.0:${port}`)
   })
 
   const shutdown = () => {
