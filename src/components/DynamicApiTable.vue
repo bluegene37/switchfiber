@@ -588,12 +588,29 @@
         :bodyClass="[isStatusColumn(col) ? 'text-center' : '', `sfa-cell-${String(col).toLowerCase()}`]"
       >
       -->
+      <!-- Gene - Dec, 2, 2026: Disable sorting on virtual kycRisk column -->
+      <!--
       <Column class="sfa-tracker-table-col-data"
         v-for="col in displayedColumns"
         :key="col"
         :field="col"
         :header="formatLabel(col)"
         :sortable="true"
+        :frozen="isLeftFrozenColumn(col)"
+        alignFrozen="left"
+        :style="getDynamicColumnStyle(col)"
+        :pt="getDynamicColumnPt(col)"
+        :class="isLeftFrozenColumn(col) ? 'frozen-left-col' : ''"
+        :headerClass="[isStatusColumn(col) ? 'text-center' : '', `sfa-header-${String(col).toLowerCase()}`]"
+        :bodyClass="[isStatusColumn(col) ? 'text-center' : '', `sfa-cell-${String(col).toLowerCase()}`]"
+      >
+      -->
+      <Column class="sfa-tracker-table-col-data"
+        v-for="col in displayedColumns"
+        :key="col"
+        :field="col"
+        :header="formatLabel(col)"
+        :sortable="col !== 'kycRisk'"
         :frozen="isLeftFrozenColumn(col)"
         alignFrozen="left"
         :style="getDynamicColumnStyle(col)"
@@ -618,6 +635,20 @@
               <i class="pi pi-check me-1 small"></i>Yes, I Agree
             </span>
             <span v-else class="text-muted">-</span>
+          </div>
+          <!-- Gene - Dec, 2, 2026: Render clickable automated KYC & Red-Flag Risk badge pill for Applications -->
+          <div v-else-if="isApplicationEndpoint && col === 'kycRisk'" class="d-flex justify-content-center">
+            <button
+              type="button"
+              class="badge rounded-pill border d-inline-flex align-items-center gap-1 sfa-kyc-badge-trigger"
+              :class="getApplicationKycBadge(slotProps.data).badgeClass"
+              v-tooltip.top="getApplicationKycBadge(slotProps.data).tooltip"
+              :aria-label="`KYC Check: ${getApplicationKycBadge(slotProps.data).label}`"
+              @click.stop="openViewDialog(slotProps.data)"
+            >
+              <i :class="['pi', getApplicationKycBadge(slotProps.data).icon]" style="font-size: 0.7rem;" aria-hidden="true"></i>
+              <span>{{ getApplicationKycBadge(slotProps.data).label }}</span>
+            </button>
           </div>
           <!-- Gene - Nov, 23, 2026: Make Status cell clickable on Applications DataTable to open quick-edit status popover -->
           <!--
@@ -3963,6 +3994,18 @@
       </div>
 
       <div class="pe-2 mt-2 sfa-tracker-dialog-view-body" style="max-height: 72vh; overflow-y: auto;">
+        <!-- Gene - Dec, 2, 2026: Show automated KYC & Red-Flag Report card inside Applications View Details modal -->
+        <ApplicationKycCard
+          v-if="isApplicationEndpoint && viewApplicationKycEvaluation"
+          :evaluation="viewApplicationKycEvaluation"
+          :record="viewFormData"
+          :saving-status="kycActionSaving"
+          :read-only="readOnly"
+          :loading-images="isFetchingDialogImages.view"
+          @mark-status="handleApplicationKycStatusAction"
+          @toggle-verified="handleApplicationKycToggleVerified"
+          @inspect-related="inspectRelatedApplicationById"
+        />
         <!-- Gene - Nov, 26, 2026: Show Subscriber Active Service Orders & History summary inside View Details modal -->
         <div
           v-if="isRadiusUserEndpoint"
@@ -7513,6 +7556,20 @@ import {
   applyApplicationStatusLocally,
   formatQuickStatusSubtitle
 } from '../utils/applicationQuickStatus'
+// Gene - Dec, 2, 2026: Import Automated Application KYC & Red-Flag Checker component and pure helpers
+import ApplicationKycCard from './ApplicationKycCard.vue'
+import {
+  evaluateApplicationsBatch,
+  evaluateSingleApplication,
+  summarizeKycEvaluations,
+  loadKycOverrides,
+  saveKycOverrides,
+  setApplicationKycVerified,
+  matchesKycFilter,
+  getKycBadgeMeta,
+  formatKycExportText,
+  getApplicationKycKey
+} from '../utils/applicationKycChecker'
 // Gene - Nov, 28, 2026: Import generalized /api/Status quick-edit, tab/filter merge, and per-endpoint PUT payload helpers
 import {
   JOB_ORDER_PHOTO_FIELDS,
@@ -7735,6 +7792,11 @@ const props = defineProps({
   autoSelectFirstRow: {
     type: Boolean,
     default: false
+  },
+  // Gene - Dec, 2, 2026: Client-side KYC risk filter ('flagged' | 'high' | 'medium' | 'verified' | 'clean' | '')
+  kycFilter: {
+    type: String,
+    default: ''
   }
 })
 
@@ -8899,6 +8961,10 @@ function formatLabel(col) {
   // field name instead.
   if ((isApplicationEndpoint.value || isServiceOrderEndpoint.value) && normalizeColKey(col) === 'useremail') {
     return 'User Email'
+  }
+  // Gene - Dec, 2, 2026: Human-readable column header for virtual Applications KYC Risk badge column
+  if (isApplicationEndpoint.value && normalizeColKey(col) === 'kycrisk') {
+    return 'KYC Risk'
   }
 
   // The RadiusUser `disabled` flag is shown as Enabled / Disabled, so the raw field
@@ -10277,17 +10343,40 @@ function isCreatedOrModifiedField(col) {
 const isStatusColumn = (col) => {
   if (!col) return false
   const lower = col.toLowerCase()
-  return lower === 'status' || lower.includes('status') || lower === 'active' || lower === 'isactive' || lower === 'is_active' || lower === 'disabled'
+  // return lower === 'status' || lower.includes('status') || lower === 'active' || lower === 'isactive' || lower === 'is_active' || lower === 'disabled'
+  // Gene - Dec, 2, 2026: Center-align virtual Applications kycRisk column alongside status columns
+  return lower === 'status' || lower.includes('status') || lower === 'active' || lower === 'isactive' || lower === 'is_active' || lower === 'disabled' || lower === 'kycrisk'
 }
 
 // Concise column presets for complex endpoints with many fields (e.g. Job Orders).
 // Only the listed fields become table columns; every other field is still shown in
 // the View Details modal, which builds its own list from the full record.
+// const APPLICATION_COLUMNS = [
+//   'id',
+//   // Status sits directly after the id so it lands in the first screenful and is
+//   // covered by the left-pinning below, keeping it readable on narrow viewports.
+//   'status',
+//   // The API returns `dateTime`; `timestamp` is the name used by the static
+//   // fallback list, so match either depending on which one the payload carries.
+//   'dateTime',
+//   'timestamp',
+//   'firstName',
+//   'lastName',
+//   'mobileNumber',
+//   'emailAddress',
+//   'city',
+//   'barangay',
+//   'installationAddress',
+//   'desiredPlan',
+//   'applyingFor'
+// ]
+// Gene - Dec, 2, 2026: Insert virtual kycRisk column right after status on Applications table
 const APPLICATION_COLUMNS = [
   'id',
   // Status sits directly after the id so it lands in the first screenful and is
   // covered by the left-pinning below, keeping it readable on narrow viewports.
   'status',
+  'kycRisk',
   // The API returns `dateTime`; `timestamp` is the name used by the static
   // fallback list, so match either depending on which one the payload carries.
   'dateTime',
@@ -10579,6 +10668,9 @@ const columns = computed(() => {
       } else if (normKey === 'modifieddate' && rawMap.has('lastmodified')) {
         matchedList.push(rawMap.get('lastmodified'))
       } else if (isJobOrderEndpoint.value && (normKey === 'modifiedby' || normKey === 'modifieddate')) {
+        matchedList.push(col)
+      // Gene - Dec, 2, 2026: Always materialize virtual kycRisk column on Applications table
+      } else if (isApplicationEndpoint.value && normKey === 'kycrisk') {
         matchedList.push(col)
       }
     })
@@ -11554,10 +11646,37 @@ const isRowInDateRange = (row, from, to) => {
   return true
 }
 
+// Gene - Dec, 2, 2026: Automated Applications KYC & Red-Flag batch evaluation, overrides, and badge state
+const applicationKycOverrides = ref(loadKycOverrides())
+const kycActionSaving = ref(false)
+
+const applicationKycBatch = computed(() => {
+  if (!isApplicationEndpoint.value) return null
+  return evaluateApplicationsBatch(data.value || [], applicationKycOverrides.value)
+})
+
+const getApplicationKycEvaluation = (row) => {
+  if (!isApplicationEndpoint.value || !row || typeof row !== 'object') return null
+  const key = getApplicationKycKey(row)
+  if (key && applicationKycBatch.value?.byKey?.has(key)) {
+    return applicationKycBatch.value.byKey.get(key)
+  }
+  return evaluateSingleApplication(row, applicationKycBatch.value, applicationKycOverrides.value)
+}
+
+const getApplicationKycBadge = (row) => getKycBadgeMeta(getApplicationKycEvaluation(row))
+
+const viewApplicationKycEvaluation = computed(() => {
+  if (!isApplicationEndpoint.value || !displayViewDialog.value || !viewFormData.value) return null
+  return evaluateSingleApplication(viewFormData.value, applicationKycBatch.value, applicationKycOverrides.value)
+})
+
 // `applyDateWindow: false` runs every other filter and leaves the date range out, so
 // the empty state can tell "nothing matches this search" apart from "the matches are
 // outside the chosen dates" — the two look identical to the user otherwise.
-const applyFilters = (rows, { applyDateWindow = true } = {}) => {
+// const applyFilters = (rows, { applyDateWindow = true } = {}) => {
+// Gene - Dec, 2, 2026: Support optional applyKycFilter & applyGlobalSearch flags and filter Applications by props.kycFilter
+const applyFilters = (rows, { applyDateWindow = true, applyKycFilter = true, applyGlobalSearch = true } = {}) => {
   if (!Array.isArray(rows)) return []
   let list = rows
 
@@ -11649,6 +11768,14 @@ const applyFilters = (rows, { applyDateWindow = true } = {}) => {
     }
   }
 
+  // Gene - Dec, 2, 2026: Client-side KYC Risk Filter (Flagged / High Red Flag / Review / Verified / Clean) for Applications
+  if (applyKycFilter && isApplicationEndpoint.value && props.kycFilter) {
+    const targetKyc = String(props.kycFilter).trim()
+    if (targetKyc) {
+      list = list.filter(row => matchesKycFilter(getApplicationKycEvaluation(row), targetKyc))
+    }
+  }
+
   // Global Search Filter
   //
   // Matched token-by-token rather than as one string: first and last name live in
@@ -11657,7 +11784,11 @@ const applyFilters = (rows, { applyDateWindow = true } = {}) => {
   // token must match some column, so extra words still narrow the result rather than
   // widening it, and a one-word search behaves exactly as before.
   const q = (filters.value.global?.value || '').trim().toLowerCase()
+  /*
   if (q) {
+  */
+  // Gene - Dec, 2, 2026: Allow applyGlobalSearch: false when computing KYC badge counts without breaking sliceBetween test harnesses
+  if ((typeof applyGlobalSearch === 'undefined' || applyGlobalSearch) && q) {
     const tokens = q.split(/\s+/).filter(Boolean)
     const cols = columns.value || []
     /*
@@ -11762,6 +11893,13 @@ const filteredData = computed(() => applyFilters(data.value))
 const filteredData = computed(() => applyFilters(scopedData.value))
 
 const filteredRecordsCount = computed(() => (filteredData.value || []).length)
+
+// Gene - Dec, 2, 2026: Compute KYC risk counts within the active date/status scope (excluding active kycFilter & global search)
+const applicationKycCounts = computed(() => {
+  if (!isApplicationEndpoint.value) return null
+  const rowsInScope = applyFilters(scopedData.value, { applyKycFilter: false, applyGlobalSearch: false })
+  return summarizeKycEvaluations(rowsInScope, getApplicationKycEvaluation)
+})
 
 // How many rows the current search and status would match if the date window were
 // lifted. Drives the empty state: the paginator says "Filtered from 5000", so a user
@@ -11911,6 +12049,8 @@ const activeFilterCount = computed(() => {
   if (isDateFilterActive.value) count++
   if (isRadiusUserEndpoint.value && connectionFilter.value) count++
   if (hasAccessLevelFilter.value && selectedAccessLevelFilter.value !== '') count++
+  // Gene - Dec, 2, 2026: Include parent-supplied KYC filter in activeFilterCount
+  if (isApplicationEndpoint.value && props.kycFilter && String(props.kycFilter).trim() !== '') count++
   count += activeClientFilters.value.length
   if (props.filterParams && typeof props.filterParams === 'object') {
     Object.values(props.filterParams).forEach(val => {
@@ -14337,6 +14477,9 @@ const exportExcel = () => {
         const val = row[col]
         if (col.toLowerCase() === 'password') {
           rowObj[header] = '••••••••'
+        // Gene - Dec, 2, 2026: Export automated KYC Risk evaluation summary in Excel export
+        } else if (isApplicationEndpoint.value && col === 'kycRisk') {
+          rowObj[header] = formatKycExportText(getApplicationKycEvaluation(row))
         } else if (isUserRefField(col)) {
           rowObj[header] = getUserDisplayName(val)
         } else if (getFieldType(col) === 'agreement_checkbox') {
@@ -14392,7 +14535,10 @@ const exportExcel = () => {
       const headerLabel = formatLabel(col)
       let maxLen = headerLabel.length
       ;(targetData || []).forEach(row => {
-        const val = row[col]
+        // Gene - Dec, 2, 2026: Measure formatted KYC Risk text width for Excel export
+        const val = (isApplicationEndpoint.value && col === 'kycRisk')
+          ? formatKycExportText(getApplicationKycEvaluation(row))
+          : row[col]
         if (val !== null && val !== undefined) {
           const str = String(val)
           if (str.length > maxLen) maxLen = str.length
@@ -14430,6 +14576,10 @@ const exportPDF = () => {
         const val = row[col]
         if (col.toLowerCase() === 'password') {
           return '••••••••'
+        }
+        // Gene - Dec, 2, 2026: Export automated KYC Risk evaluation summary in PDF export
+        if (isApplicationEndpoint.value && col === 'kycRisk') {
+          return formatKycExportText(getApplicationKycEvaluation(row))
         }
         if (isUserRefField(col)) {
           return getUserDisplayName(val)
@@ -23277,6 +23427,203 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
 //     quickStatusSavingId.value = null
 //   }
 // }
+// Gene - Dec, 2, 2026: Extract shared performQuickStatusUpdate helper so both quick-status popover and View Details KYC card actions share one update path
+// const saveQuickStatus = async () => {
+//   if (!canSaveQuickStatus.value || !quickStatusRecord.value) return
+//   const record = quickStatusRecord.value
+//   const recordId = getRecordId(record)
+//   const nextStatus = String(quickStatusDraft.value || '').trim()
+//   const col = quickStatusCol.value || 'status'
+//
+//   if (!recordId) {
+//     quickStatusError.value = 'This record has no identifier and cannot be updated.'
+//     return
+//   }
+//
+//   quickStatusSaving.value = true
+//   quickStatusSavingId.value = recordId
+//   quickStatusSavingCol.value = col
+//   quickStatusError.value = null
+//
+//   try {
+//     const numericUserId = Number(authStore.user?.id) || 1
+//     const loggedInUserId = String(authStore.user?.id || 1)
+//     const currentUserEmail = authStore.user?.email || 'admin@switchfiber.com'
+//     const nowIso = new Date().toISOString()
+//     const localTimestamp = localAuditTimestamp()
+//     const userDisplayName = authStore.user?.fname
+//       ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim()
+//       : (authStore.user?.name || authStore.user?.username || currentUserEmail || 'Admin')
+//
+//     const existingImages = (isJobOrderEndpoint.value || isServiceOrderEndpoint.value)
+//       ? await resolveExistingImagesForQuickStatus(record, recordId)
+//       : {}
+//
+//     const { payload, config, effectiveStatus } = buildQuickStatusUpdateRequest({
+//       endpoint: props.endpoint,
+//       record,
+//       recordId,
+//       col,
+//       nextStatus,
+//       context: {
+//         loggedInUserId,
+//         numericUserId,
+//         currentUserEmail,
+//         authUserEmail: authStore.user?.email || '',
+//         processedBy: getLoggedInProcessedBy() || loggedInUserId,
+//         userDisplayName,
+//         nowIso,
+//         localTimestamp,
+//         normalizePhone: normalizePhoneNumber,
+//         normalizeAgreement: normalizeAgreementValue,
+//         capStr,
+//         buildJobOrderPayload,
+//         applyJobOrderCreationAudit,
+//         buildBillingPayload,
+//         existingImages,
+//         serializeTime: serializeTimeForPayload,
+//         getFieldType,
+//         isAuditField
+//       }
+//     })
+//
+//     await CrudService.update(props.endpoint, recordId, payload, config)
+//
+//     fetchToken += 1
+//     data.value = applyQuickStatusLocally(data.value, recordId, col, effectiveStatus, {
+//       modifiedBy: loggedInUserId,
+//       modifiedDate: isApplicationEndpoint.value || isServiceOrderEndpoint.value ? nowIso : localTimestamp,
+//       getRecordId
+//     })
+//
+//     if (selectedRow.value && String(getRecordId(selectedRow.value)) === String(recordId)) {
+//       selectedRow.value = data.value.find(r => String(getRecordId(r)) === String(recordId)) || selectedRow.value
+//     }
+//
+//     if (viewFormData.value && String(viewingRecordId.value) === String(recordId)) {
+//       viewFormData.value[col] = effectiveStatus
+//     }
+//
+//     if (isServiceOrderEndpoint.value) {
+//       serviceOrderStore.invalidateListCache()
+//     }
+//
+//     const displayId = isApplicationEndpoint.value
+//       ? (record.applicationid || record.applicationId || recordId)
+//       : recordId
+//     const displayStatus = getStatusDisplayLabel(effectiveStatus, col)
+//     const fieldLabel = formatLabel(col).toLowerCase()
+//
+//     quickStatusSaving.value = false
+//     quickStatusSavingId.value = null
+//     quickStatusSavingCol.value = ''
+//     quickStatusPopover.value?.hide()
+//
+//     toast.add({
+//       severity: 'success',
+//       summary: 'Status updated',
+//       detail: `${formatLabel(props.endpoint)} #${displayId} ${fieldLabel} changed to "${displayStatus}".`,
+//       life: 3000
+//     })
+//
+//     fetchData({ silent: true }).catch(() => {})
+//   } catch (err) {
+//     console.error(`Error quick-updating status for ${props.endpoint} #${recordId}:`, err)
+//     quickStatusError.value = err?.message || 'Failed to update status. Please try again.'
+//     toast.add({
+//       severity: 'error',
+//       summary: 'Status update failed',
+//       detail: quickStatusError.value,
+//       life: 5000
+//     })
+//   } finally {
+//     quickStatusSaving.value = false
+//     quickStatusSavingId.value = null
+//     quickStatusSavingCol.value = ''
+//   }
+// }
+const performQuickStatusUpdate = async ({ record, recordId, col = 'status', nextStatus }) => {
+  const numericUserId = Number(authStore.user?.id) || 1
+  const loggedInUserId = String(authStore.user?.id || 1)
+  const currentUserEmail = authStore.user?.email || 'admin@switchfiber.com'
+  const nowIso = new Date().toISOString()
+  const localTimestamp = localAuditTimestamp()
+  const userDisplayName = authStore.user?.fname
+    ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim()
+    : (authStore.user?.name || authStore.user?.username || currentUserEmail || 'Admin')
+
+  const existingImages = (isJobOrderEndpoint.value || isServiceOrderEndpoint.value)
+    ? await resolveExistingImagesForQuickStatus(record, recordId)
+    : {}
+
+  const { payload, config, effectiveStatus } = buildQuickStatusUpdateRequest({
+    endpoint: props.endpoint,
+    record,
+    recordId,
+    col,
+    nextStatus,
+    context: {
+      loggedInUserId,
+      numericUserId,
+      currentUserEmail,
+      authUserEmail: authStore.user?.email || '',
+      processedBy: getLoggedInProcessedBy() || loggedInUserId,
+      userDisplayName,
+      nowIso,
+      localTimestamp,
+      normalizePhone: normalizePhoneNumber,
+      normalizeAgreement: normalizeAgreementValue,
+      capStr,
+      buildJobOrderPayload,
+      applyJobOrderCreationAudit,
+      buildBillingPayload,
+      existingImages,
+      serializeTime: serializeTimeForPayload,
+      getFieldType,
+      isAuditField
+    }
+  })
+
+  await CrudService.update(props.endpoint, recordId, payload, config)
+
+  fetchToken += 1
+  data.value = applyQuickStatusLocally(data.value, recordId, col, effectiveStatus, {
+    modifiedBy: loggedInUserId,
+    modifiedDate: isApplicationEndpoint.value || isServiceOrderEndpoint.value ? nowIso : localTimestamp,
+    getRecordId
+  })
+
+  if (selectedRow.value && String(getRecordId(selectedRow.value)) === String(recordId)) {
+    selectedRow.value = data.value.find(r => String(getRecordId(r)) === String(recordId)) || selectedRow.value
+  }
+
+  if (viewFormData.value && String(viewingRecordId.value) === String(recordId)) {
+    const viewStatusKey = Object.keys(viewFormData.value).find(k => k.toLowerCase() === String(col).toLowerCase()) || col
+    viewFormData.value[viewStatusKey] = effectiveStatus
+  }
+
+  if (isServiceOrderEndpoint.value) {
+    serviceOrderStore.invalidateListCache()
+  }
+
+  const displayId = isApplicationEndpoint.value
+    ? (record.applicationid || record.applicationId || recordId)
+    : recordId
+  const displayStatus = getStatusDisplayLabel(effectiveStatus, col)
+  const fieldLabel = formatLabel(col).toLowerCase()
+
+  toast.add({
+    severity: 'success',
+    summary: 'Status updated',
+    detail: `${formatLabel(props.endpoint)} #${displayId} ${fieldLabel} changed to "${displayStatus}".`,
+    life: 3000
+  })
+
+  fetchData({ silent: true }).catch(() => {})
+
+  return { effectiveStatus, displayStatus }
+}
+
 const saveQuickStatus = async () => {
   if (!canSaveQuickStatus.value || !quickStatusRecord.value) return
   const record = quickStatusRecord.value
@@ -23295,87 +23642,11 @@ const saveQuickStatus = async () => {
   quickStatusError.value = null
 
   try {
-    const numericUserId = Number(authStore.user?.id) || 1
-    const loggedInUserId = String(authStore.user?.id || 1)
-    const currentUserEmail = authStore.user?.email || 'admin@switchfiber.com'
-    const nowIso = new Date().toISOString()
-    const localTimestamp = localAuditTimestamp()
-    const userDisplayName = authStore.user?.fname
-      ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim()
-      : (authStore.user?.name || authStore.user?.username || currentUserEmail || 'Admin')
-
-    const existingImages = (isJobOrderEndpoint.value || isServiceOrderEndpoint.value)
-      ? await resolveExistingImagesForQuickStatus(record, recordId)
-      : {}
-
-    const { payload, config, effectiveStatus } = buildQuickStatusUpdateRequest({
-      endpoint: props.endpoint,
-      record,
-      recordId,
-      col,
-      nextStatus,
-      context: {
-        loggedInUserId,
-        numericUserId,
-        currentUserEmail,
-        authUserEmail: authStore.user?.email || '',
-        processedBy: getLoggedInProcessedBy() || loggedInUserId,
-        userDisplayName,
-        nowIso,
-        localTimestamp,
-        normalizePhone: normalizePhoneNumber,
-        normalizeAgreement: normalizeAgreementValue,
-        capStr,
-        buildJobOrderPayload,
-        applyJobOrderCreationAudit,
-        buildBillingPayload,
-        existingImages,
-        serializeTime: serializeTimeForPayload,
-        getFieldType,
-        isAuditField
-      }
-    })
-
-    await CrudService.update(props.endpoint, recordId, payload, config)
-
-    fetchToken += 1
-    data.value = applyQuickStatusLocally(data.value, recordId, col, effectiveStatus, {
-      modifiedBy: loggedInUserId,
-      modifiedDate: isApplicationEndpoint.value || isServiceOrderEndpoint.value ? nowIso : localTimestamp,
-      getRecordId
-    })
-
-    if (selectedRow.value && String(getRecordId(selectedRow.value)) === String(recordId)) {
-      selectedRow.value = data.value.find(r => String(getRecordId(r)) === String(recordId)) || selectedRow.value
-    }
-
-    if (viewFormData.value && String(viewingRecordId.value) === String(recordId)) {
-      viewFormData.value[col] = effectiveStatus
-    }
-
-    if (isServiceOrderEndpoint.value) {
-      serviceOrderStore.invalidateListCache()
-    }
-
-    const displayId = isApplicationEndpoint.value
-      ? (record.applicationid || record.applicationId || recordId)
-      : recordId
-    const displayStatus = getStatusDisplayLabel(effectiveStatus, col)
-    const fieldLabel = formatLabel(col).toLowerCase()
-
+    await performQuickStatusUpdate({ record, recordId, col, nextStatus })
     quickStatusSaving.value = false
     quickStatusSavingId.value = null
     quickStatusSavingCol.value = ''
     quickStatusPopover.value?.hide()
-
-    toast.add({
-      severity: 'success',
-      summary: 'Status updated',
-      detail: `${formatLabel(props.endpoint)} #${displayId} ${fieldLabel} changed to "${displayStatus}".`,
-      life: 3000
-    })
-
-    fetchData({ silent: true }).catch(() => {})
   } catch (err) {
     console.error(`Error quick-updating status for ${props.endpoint} #${recordId}:`, err)
     quickStatusError.value = err?.message || 'Failed to update status. Please try again.'
@@ -23390,6 +23661,93 @@ const saveQuickStatus = async () => {
     quickStatusSavingId.value = null
     quickStatusSavingCol.value = ''
   }
+}
+
+// Gene - Dec, 2, 2026: View Details KYC card quick actions (Mark as Duplicate/Cancelled, Verified OK override, inspect duplicate match)
+const handleApplicationKycStatusAction = async (nextStatus) => {
+  if (!isApplicationEndpoint.value || !viewFormData.value || kycActionSaving.value || props.readOnly) return
+  const record = viewFormData.value
+  const recordId = viewingRecordId.value || getRecordId(record)
+  if (!recordId) {
+    toast.add({
+      severity: 'error',
+      summary: 'Status update failed',
+      detail: 'This application has no record ID and cannot be updated.',
+      life: 4000
+    })
+    return
+  }
+
+  const statusOpts = statusStore.getOptions('APPLICATION')
+  const targetStatus = normalizeApplicationStatusValue(
+    nextStatus,
+    statusOpts.length ? statusOpts : statusOptions.value
+  ) || String(nextStatus || '').trim()
+  if (!targetStatus) return
+
+  kycActionSaving.value = true
+  try {
+    await performQuickStatusUpdate({
+      record,
+      recordId,
+      col: 'status',
+      nextStatus: targetStatus
+    })
+  } catch (err) {
+    console.error(`Error updating Application #${recordId} from KYC card:`, err)
+    toast.add({
+      severity: 'error',
+      summary: 'Status update failed',
+      detail: err?.message || 'Failed to update application status. Please try again.',
+      life: 5000
+    })
+  } finally {
+    kycActionSaving.value = false
+  }
+}
+
+const handleApplicationKycToggleVerified = (verified) => {
+  if (!isApplicationEndpoint.value || !viewFormData.value) return
+  const verifiedBy = authStore.user?.fname
+    ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim()
+    : (authStore.user?.name || authStore.user?.username || authStore.user?.email || 'Admin')
+  const nextOverrides = setApplicationKycVerified(
+    applicationKycOverrides.value,
+    viewFormData.value,
+    { verified: Boolean(verified), verifiedBy }
+  )
+  applicationKycOverrides.value = nextOverrides
+  saveKycOverrides(nextOverrides)
+  const displayId = getApplicationKycKey(viewFormData.value) || viewingRecordId.value || 'Record'
+  toast.add({
+    severity: verified ? 'success' : 'info',
+    summary: verified ? 'Application Verified' : 'Verification Removed',
+    detail: verified
+      ? `Application #${displayId} marked as Verified OK.`
+      : `Manual verification cleared for Application #${displayId}.`,
+    life: 3000
+  })
+}
+
+const inspectRelatedApplicationById = (relatedKey) => {
+  const target = String(relatedKey ?? '').trim()
+  if (!target) return
+  const rows = Array.isArray(data.value) ? data.value : []
+  const match = rows.find((r, idx) =>
+    getApplicationKycKey(r) === target ||
+    String(getRecordId(r) ?? '').trim() === target ||
+    `__row_${idx}` === target
+  )
+  if (match) {
+    openViewDialog(match)
+    return
+  }
+  toast.add({
+    severity: 'info',
+    summary: 'Application Not In Window',
+    detail: `Application #${target} is outside the currently loaded date window.`,
+    life: 3500
+  })
 }
 
 // AccessLevelMenu relation linking state
@@ -25439,6 +25797,7 @@ defineExpose({
   fetchData,
   refreshData,
   statusCounts,
+  applicationKycCounts,
   statusVocabulary,
   absentStatusHint,
   assignedEmailFilterOptions,
@@ -26374,5 +26733,25 @@ defineExpose({
 
 .sfa-archived-fieldset {
   opacity: 0.85;
+}
+
+/* Gene - Dec, 2, 2026: Styling for clickable KYC Risk badge pill in Applications DataTable */
+.sfa-kyc-badge-trigger {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.3rem 0.6rem;
+}
+
+.sfa-kyc-badge-trigger:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  filter: brightness(0.97);
+}
+
+.sfa-kyc-badge-trigger:focus-visible {
+  outline: 2px solid var(--bs-primary, #e74c5a);
+  outline-offset: 2px;
 }
 </style>

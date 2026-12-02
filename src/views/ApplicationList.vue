@@ -16,7 +16,7 @@
              actually carries. Scoped to the All page: the dedicated
              /application/<status> routes keep the menu entries that point at them
              and explain an absent status in the empty state instead. -->
-        <div v-if="!isDedicatedStatusRoute && statusTabs.length > 1" class="d-flex align-items-center gap-2 overflow-x-auto filter-tabs-scrollable flex-shrink-0 sfa-tracker-application-list-status-tabs">
+        <div v-if="!isDedicatedStatusRoute && statusTabs.length > 1" class="d-flex align-items-center gap-2 overflow-x-auto filter-tabs-scrollable flex-shrink-1 min-w-0 sfa-tracker-application-list-status-tabs">
           <button
             v-for="tab in statusTabs"
             :key="tab.value"
@@ -42,6 +42,26 @@
             </span>
           </button>
         </div>
+
+        <!-- Gene - Dec, 2, 2026: Client-side KYC Flagged filter pill button with live flagged count -->
+        <button
+          type="button"
+          class="btn btn-sm d-inline-flex align-items-center gap-2 rounded-pill px-3 py-1.5 fw-medium text-nowrap status-tab-btn flex-shrink-0 sfa-tracker-application-list-kyc-filter-btn"
+          :class="kycFilterButtonClass"
+          @click="toggleFlaggedFilter"
+        >
+          <i class="pi pi-flag-fill" style="font-size: 0.82rem;" aria-hidden="true"></i>
+          <span>Flagged</span>
+          <span
+            v-if="kycCounts"
+            class="badge rounded-pill status-tab-count"
+            :class="isKycFilterActive
+              ? 'bg-white bg-opacity-25 text-white'
+              : (kycCounts.flagged > 0 ? 'bg-danger bg-opacity-15 text-danger' : 'bg-secondary bg-opacity-10 text-secondary')"
+          >
+            {{ kycCounts.flagged }}
+          </span>
+        </button>
 
         <!-- Tabs keep the first line; the date controls and the page's primary
              action share the next one. -->
@@ -123,6 +143,41 @@
         </button>
       </div>
 
+      <!-- Gene - Dec, 2, 2026: Automated KYC & Red-Flag summary alert banner with 1-click filter -->
+      <div
+        v-if="kycCounts && kycCounts.high > 0 && kycRiskFilter !== 'high'"
+        class="alert alert-danger d-flex align-items-start gap-2 py-2 px-3 mb-0 small rounded-3 sfa-tracker-application-list-kyc-alert"
+      >
+        <i class="pi pi-exclamation-triangle mt-0.5" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+          <strong>{{ kycCounts.high }}</strong> high-risk red-flag
+          {{ kycCounts.high === 1 ? 'application' : 'applications' }} detected in this window<span v-if="kycCounts.medium > 0"> ({{ kycCounts.medium }} additional needing review)</span>.
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-link text-danger p-0 text-decoration-underline fw-semibold flex-shrink-0"
+          @click="showHighRiskOnly"
+        >
+          Show Red Flags
+        </button>
+      </div>
+      <div
+        v-else-if="kycRiskFilter"
+        class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 mb-0 small rounded-3 sfa-tracker-application-list-kyc-active-notice"
+      >
+        <i class="pi pi-flag-fill" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+          Showing <strong>{{ kycFilterLabel }}</strong> only.
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-link p-0 text-decoration-underline fw-semibold flex-shrink-0"
+          @click="clearKycFilter"
+        >
+          Show all applications
+        </button>
+      </div>
+
       <!-- Data Table with standard inside-the-card toolbar Create button -->
       <!-- The date window is the only thing that goes upstream:
            /Applications/filter?fromDate=&toDate= answers just that window (185
@@ -136,6 +191,7 @@
         ref="apiTableRef"
         endpoint="Applications"
         :filter-params="activeFilterParams"
+        :kyc-filter="kycRiskFilter"
         client-status-filter
         server-date-filter
         :show-top-bar="false"
@@ -296,6 +352,45 @@ const statusCounts = computed(() => {
   return table.statusCounts || null
 })
 
+// Gene - Dec, 2, 2026: Client-side KYC risk filter state, counts, and toggle helpers
+const kycRiskFilter = ref('')
+
+const kycCounts = computed(() => {
+  const table = apiTableRef.value
+  if (!table || !table.hasFetched) return null
+  return table.applicationKycCounts || null
+})
+
+const isKycFilterActive = computed(() => kycRiskFilter.value === 'flagged' || kycRiskFilter.value === 'high')
+
+const kycFilterButtonClass = computed(() => {
+  if (isKycFilterActive.value) {
+    return 'btn-danger shadow-sm text-white'
+  }
+  if ((kycCounts.value?.flagged ?? 0) > 0) {
+    return 'btn-light border border-danger border-opacity-50 text-danger bg-body-tertiary hover-tab'
+  }
+  return 'btn-light border text-secondary bg-body-tertiary hover-tab'
+})
+
+const kycFilterLabel = computed(() => {
+  if (kycRiskFilter.value === 'high') return 'High-Risk Red Flag applications'
+  if (kycRiskFilter.value === 'flagged') return 'Flagged KYC applications'
+  return ''
+})
+
+const toggleFlaggedFilter = () => {
+  kycRiskFilter.value = isKycFilterActive.value ? '' : 'flagged'
+}
+
+const showHighRiskOnly = () => {
+  kycRiskFilter.value = 'high'
+}
+
+const clearKycFilter = () => {
+  kycRiskFilter.value = ''
+}
+
 const isDedicatedStatusRoute = computed(() => {
   const p = route.path.toLowerCase()
   return p.includes('/in-progress') || p.includes('/done') || p.includes('/approved')
@@ -440,11 +535,28 @@ const activeFilterParams = computed(() => {
   return params
 })
 
+// const hasActiveFilter = computed(() => {
+//   if (isDedicatedStatusRoute.value) {
+//     return !!fromDate.value || !!toDate.value
+//   }
+//   return !!selectedStatus.value || !!fromDate.value || !!toDate.value
+// })
+//
+// const activeFilterSummary = computed(() => {
+//   const parts = []
+//   if (!isDedicatedStatusRoute.value && selectedStatus.value) {
+//     parts.push(`Status: ${selectedStatus.value}`)
+//   }
+//   if (fromDate.value) parts.push(`From: ${formatDisplayDate(fromDate.value)}`)
+//   if (toDate.value) parts.push(`To: ${formatDisplayDate(toDate.value)}`)
+//   return parts.join(' | ')
+// })
+// Gene - Dec, 2, 2026: Include kycRiskFilter in hasActiveFilter and activeFilterSummary
 const hasActiveFilter = computed(() => {
   if (isDedicatedStatusRoute.value) {
-    return !!fromDate.value || !!toDate.value
+    return !!fromDate.value || !!toDate.value || !!kycRiskFilter.value
   }
-  return !!selectedStatus.value || !!fromDate.value || !!toDate.value
+  return !!selectedStatus.value || !!fromDate.value || !!toDate.value || !!kycRiskFilter.value
 })
 
 const activeFilterSummary = computed(() => {
@@ -452,6 +564,7 @@ const activeFilterSummary = computed(() => {
   if (!isDedicatedStatusRoute.value && selectedStatus.value) {
     parts.push(`Status: ${selectedStatus.value}`)
   }
+  if (kycRiskFilter.value) parts.push(`KYC: ${kycRiskFilter.value}`)
   if (fromDate.value) parts.push(`From: ${formatDisplayDate(fromDate.value)}`)
   if (toDate.value) parts.push(`To: ${formatDisplayDate(toDate.value)}`)
   return parts.join(' | ')
@@ -466,10 +579,19 @@ const activeFilterSummary = computed(() => {
 // watch(selectedStatus, ...)
 // setDateRange('this_week')
 
+// const clearAllFilters = () => {
+//   if (!isDedicatedStatusRoute.value) {
+//     selectedStatus.value = ''
+//   }
+//   // "Cleared" dates mean the default week, never an unbounded range
+//   resetDateFilters()
+// }
+// Gene - Dec, 2, 2026: Reset KYC risk filter alongside status & date filters
 const clearAllFilters = () => {
   if (!isDedicatedStatusRoute.value) {
     selectedStatus.value = ''
   }
+  kycRiskFilter.value = ''
   // "Cleared" dates mean the default week, never an unbounded range
   resetDateFilters()
 }
