@@ -3086,6 +3086,39 @@
         }
       }
     },
+    "/api/JobOrders/GetJobOrdersTimingByID": {
+      "get": {
+        "tags": [
+          "JobOrders"
+        ],
+        "parameters": [
+          {
+            "name": "jo_id",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "tech_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/JobOrders": {
       "get": {
         "tags": [
@@ -6950,6 +6983,39 @@
         }
       }
     },
+    "/api/ServiceOrders/GetServiceOrdersTimingByID": {
+      "get": {
+        "tags": [
+          "ServiceOrders"
+        ],
+        "parameters": [
+          {
+            "name": "so_id",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "tech_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/ServiceOrders": {
       "get": {
         "tags": [
@@ -6968,6 +7034,16 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceOrderRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceOrderRequest"
+              }
+            },
+            "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateServiceOrderRequest"
               }
@@ -10535,13 +10611,9 @@
             ]
           },
           "clientSignature": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/IFormFile"
-              }
+            "type": [
+              "null",
+              "string"
             ]
           },
           "newPLAN": {
@@ -10746,33 +10818,21 @@
             "format": "int32"
           },
           "image1": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/IFormFile"
-              }
+            "type": [
+              "null",
+              "string"
             ]
           },
           "image2": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/IFormFile"
-              }
+            "type": [
+              "null",
+              "string"
             ]
           },
           "image3": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/IFormFile"
-              }
+            "type": [
+              "null",
+              "string"
             ]
           },
           "serviceCharge": {
@@ -10803,13 +10863,9 @@
             ]
           },
           "houseFrontPicture": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/IFormFile"
-              }
+            "type": [
+              "null",
+              "string"
             ]
           },
           "techModifiedDate": {
@@ -11908,12 +11964,6 @@
             ]
           },
           "paymentMethod": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "referenceNo": {
             "type": [
               "null",
               "string"

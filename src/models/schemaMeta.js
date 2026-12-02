@@ -384,13 +384,7 @@ export const EndpointSchemaMeta = {
   "ServiceOrders": {
     "create": {
       "schema": "CreateServiceOrderRequest",
-      "required": [
-        "clientSignature",
-        "image1",
-        "image2",
-        "image3",
-        "houseFrontPicture"
-      ]
+      "required": []
     }
   },
   "Status": {

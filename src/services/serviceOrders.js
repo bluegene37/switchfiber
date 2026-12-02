@@ -164,10 +164,45 @@ export function hasServiceOrderUploadableImages(files = {}, formValues = {}, rem
   })
 }
 
+// /**
+//  * Sanitize JSON POST /api/ServiceOrders create payload so raw base64/blob image
+//  * strings are never sent in JSON (preventing SQL VARCHAR truncation) and empty
+//  * numeric/date strings are omitted cleanly.
+//  */
+// export function sanitizeServiceOrderCreatePayload(payload = {}) {
+//   if (!payload || typeof payload !== 'object') return payload
+//   const sanitized = { ...payload }
+//   Object.keys(sanitized).forEach((key) => {
+//     const lowerKey = normalizeSoKey(key)
+//     const val = sanitized[key]
+//
+//     if (SERVICE_ORDER_PHOTO_KEYS.has(lowerKey)) {
+//       if (
+//         isFileOrBlob(val) ||
+//         (typeof val === 'string' && (val.startsWith('data:image/') || val.startsWith('blob:')))
+//       ) {
+//         delete sanitized[key]
+//       }
+//       return
+//     }
+//
+//     if (SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)) {
+//       if (
+//         val === undefined ||
+//         val === null ||
+//         (typeof val === 'string' && (val.trim() === '' || val.trim().toLowerCase() === 'null'))
+//       ) {
+//         delete sanitized[key]
+//       }
+//     }
+//   })
+//   return sanitized
+// }
+// Gene - Dec, 2, 2026: Strip id, createdBy, .NET sentinel dates, and normalize Date instances in sanitizeServiceOrderCreatePayload for JSON POST /api/ServiceOrders
 /**
  * Sanitize JSON POST /api/ServiceOrders create payload so raw base64/blob image
- * strings are never sent in JSON (preventing SQL VARCHAR truncation) and empty
- * numeric/date strings are omitted cleanly.
+ * strings are never sent in JSON, non-create keys (`id`, `createdBy`) are omitted,
+ * Date objects serialize to ISO strings, and empty/sentinel numeric/date strings are dropped.
  */
 export function sanitizeServiceOrderCreatePayload(payload = {}) {
   if (!payload || typeof payload !== 'object') return payload
@@ -175,6 +210,11 @@ export function sanitizeServiceOrderCreatePayload(payload = {}) {
   Object.keys(sanitized).forEach((key) => {
     const lowerKey = normalizeSoKey(key)
     const val = sanitized[key]
+
+    if (lowerKey === 'id' || lowerKey === 'createdby') {
+      delete sanitized[key]
+      return
+    }
 
     if (SERVICE_ORDER_PHOTO_KEYS.has(lowerKey)) {
       if (
@@ -187,12 +227,23 @@ export function sanitizeServiceOrderCreatePayload(payload = {}) {
     }
 
     if (SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)) {
-      if (
-        val === undefined ||
-        val === null ||
-        (typeof val === 'string' && (val.trim() === '' || val.trim().toLowerCase() === 'null'))
-      ) {
+      if (val instanceof Date) {
+        if (Number.isNaN(val.getTime())) {
+          delete sanitized[key]
+        } else {
+          sanitized[key] = val.toISOString()
+        }
+        return
+      }
+      if (val === undefined || val === null) {
         delete sanitized[key]
+        return
+      }
+      if (typeof val === 'string') {
+        const trimmed = val.trim()
+        if (trimmed === '' || trimmed.toLowerCase() === 'null' || trimmed.startsWith('0001-01-01')) {
+          delete sanitized[key]
+        }
       }
     }
   })

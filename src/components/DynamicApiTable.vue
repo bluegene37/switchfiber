@@ -19998,21 +19998,29 @@ const saveData = async () => {
         finalPayload = sanitizeServiceOrderCreatePayload(finalPayload)
       */
       // Gene - Nov, 27, 2026: Build multipart/form-data FormData for POST /api/ServiceOrders so the ASP.NET [FromForm] endpoint accepts scalar fields and all 5 IFormFile images without HTTP 415
+      // } else if (isServiceOrderEndpoint.value) {
+      //   const sanitizedSoCreate = sanitizeServiceOrderCreatePayload(finalPayload)
+      //   delete sanitizedSoCreate.id
+      //   if (!sanitizedSoCreate.userEmail) {
+      //     sanitizedSoCreate.userEmail = currentUserEmail
+      //   }
+      //   finalPayload = buildServiceOrderMultipartFormData({
+      //     payload: sanitizedSoCreate,
+      //     files: selectedFilesByCol.value.create || {},
+      //     removed: removedImagesByCol.value.create || {},
+      //     existingImages: formData.value || {},
+      //     serializeTime: serializeTimeForPayload,
+      //     getFieldType,
+      //     isAuditField
+      //   })
+      // Gene - Dec, 2, 2026: Send sanitized JSON payload to POST /api/ServiceOrders matching updated live OpenAPI application/json contract to fix HTTP 415 Unsupported Media Type
       } else if (isServiceOrderEndpoint.value) {
-        const sanitizedSoCreate = sanitizeServiceOrderCreatePayload(finalPayload)
-        delete sanitizedSoCreate.id
-        if (!sanitizedSoCreate.userEmail) {
-          sanitizedSoCreate.userEmail = currentUserEmail
+        finalPayload = sanitizeServiceOrderCreatePayload(finalPayload)
+        delete finalPayload.id
+        delete finalPayload.createdBy
+        if (!finalPayload.userEmail) {
+          finalPayload.userEmail = currentUserEmail
         }
-        finalPayload = buildServiceOrderMultipartFormData({
-          payload: sanitizedSoCreate,
-          files: selectedFilesByCol.value.create || {},
-          removed: removedImagesByCol.value.create || {},
-          existingImages: formData.value || {},
-          serializeTime: serializeTimeForPayload,
-          getFieldType,
-          isAuditField
-        })
       // Gene - Nov, 25, 2026: Normalize Status POST payload to match StatusRequest schema
       } else if (isStatusEndpoint.value) {
         finalPayload = normalizeStatusPayload(finalPayload, String(loggedInUserId))
@@ -20163,6 +20171,46 @@ const saveData = async () => {
       }
     }
     */
+    // Gene - Dec, 2, 2026: Restore follow-up multipart PUT /api/ServiceOrders/{id} when images are attached on Create now that POST /api/ServiceOrders is JSON-only
+    else if (isServiceOrderEndpoint.value) {
+      const createFiles = selectedFilesByCol.value.create || {}
+      const createRemoved = removedImagesByCol.value.create || {}
+      if (hasServiceOrderUploadableImages(createFiles, formData.value || {}, createRemoved)) {
+        try {
+          const createdObj = unwrapApiPayload(createRes)
+          const createdId = getRecordId(createdObj)
+          if (createdId) {
+            const soPutScalarPayload = {
+              ...finalPayload,
+              id: createdId,
+              createdDate: createdObj?.createdDate || finalPayload?.createdDate || payload.createdDate || nowIso,
+              modifiedBy: loggedInUserId,
+              modifiedDate: nowIso,
+              userEmail: authStore.user?.email || payload.userEmail || currentUserEmail
+            }
+            const createSoForm = buildServiceOrderMultipartFormData({
+              payload: soPutScalarPayload,
+              files: createFiles,
+              removed: createRemoved,
+              existingImages: formData.value || {},
+              serializeTime: serializeTimeForPayload,
+              getFieldType,
+              isAuditField
+            })
+            await CrudService.update(props.endpoint, createdId, createSoForm)
+            recordImagesCache.delete(`so:${createdId}`)
+          }
+        } catch (soCreateImgErr) {
+          console.warn('[DynamicApiTable] Follow-up ServiceOrder image upload after create warning:', soCreateImgErr)
+          toast.add({
+            severity: 'warn',
+            summary: 'Images not uploaded',
+            detail: 'Service Order was created, but uploading attached images failed. You can retry by editing the record.',
+            life: 6000
+          })
+        }
+      }
+    }
 
     // Refresh table
     await fetchData()

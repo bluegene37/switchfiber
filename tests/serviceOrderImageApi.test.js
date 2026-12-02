@@ -12,6 +12,8 @@ import {
   buildServiceOrderMultipartFormData
 } from '../src/services/serviceOrders.js'
 import { useServiceOrderStore } from '../src/stores/serviceOrders.js'
+// Gene - Dec, 2, 2026: Import mapSubscriberToServiceOrderDraft to verify Subscriber-to-ServiceOrder Create JSON payload
+import { mapSubscriberToServiceOrderDraft } from '../src/utils/subscriberServiceOrder.js'
 
 // Gene - Nov 5, 2026: Comprehensive test suite for Service Order Image API, caching, and multipart update integration
 describe('Service Order Image API & Multipart Integration Suite', () => {
@@ -444,26 +446,116 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
     )
   })
 
-  test('DynamicApiTable wires ServiceOrders Create as single multipart FormData POST without follow-up PUT', async () => {
+  // test('DynamicApiTable wires ServiceOrders Create as single multipart FormData POST without follow-up PUT', async () => {
+  //   const fs = await import('node:fs')
+  //   const content = fs.readFileSync('src/components/DynamicApiTable.vue', 'utf8')
+  //   const activeContent = content.replace(/\/\*[\s\S]*?\*\//g, '')
+  //
+  //   assert.ok(
+  //     activeContent.includes('const sanitizedSoCreate = sanitizeServiceOrderCreatePayload(finalPayload)') &&
+  //     activeContent.includes('delete sanitizedSoCreate.id') &&
+  //     activeContent.includes('files: selectedFilesByCol.value.create || {}'),
+  //     'Create path must sanitize ServiceOrders scalar payload, omit id, and build multipart FormData with create files'
+  //   )
+  //   assert.equal(
+  //     activeContent.includes('hasServiceOrderUploadableImages(createFiles, formData.value || {}, createRemoved)'),
+  //     false,
+  //     'Create path must not perform a separate follow-up PUT now that POST /api/ServiceOrders sends multipart/form-data'
+  //   )
+  //   assert.ok(
+  //     activeContent.includes('existingImages: editFormData.value || {}'),
+  //     'Edit path must continue building ServiceOrders multipart FormData using buildServiceOrderMultipartFormData'
+  //   )
+  // })
+  // Gene - Dec, 2, 2026: Assert POST /api/ServiceOrders uses application/json in OpenAPI + sanitized JSON Create in DynamicApiTable with follow-up multipart PUT for images
+  test('OpenAPI and DynamicApiTable wire ServiceOrders Create as sanitized JSON POST with follow-up multipart PUT for images', async () => {
     const fs = await import('node:fs')
+    const spec = JSON.parse(fs.readFileSync('openapi.json', 'utf8'))
+    const postContent = spec.paths?.['/api/ServiceOrders']?.post?.requestBody?.content || {}
+    assert.ok(postContent['application/json'], 'POST /api/ServiceOrders must declare application/json')
+    assert.equal(Boolean(postContent['multipart/form-data']), false, 'POST /api/ServiceOrders must NOT require multipart/form-data')
+    const createSchemaProps = spec.components?.schemas?.CreateServiceOrderRequest?.properties || {}
+    for (const imgField of ['clientSignature', 'image1', 'image2', 'image3', 'houseFrontPicture']) {
+      assert.deepEqual(createSchemaProps[imgField]?.type, ['null', 'string'], `CreateServiceOrderRequest.${imgField} must be nullable string`)
+    }
+    const putMultipart = spec.paths?.['/api/ServiceOrders/{id}']?.put?.requestBody?.content?.['multipart/form-data']
+    assert.ok(putMultipart, 'PUT /api/ServiceOrders/{id} must still declare multipart/form-data')
+
     const content = fs.readFileSync('src/components/DynamicApiTable.vue', 'utf8')
-    const activeContent = content.replace(/\/\*[\s\S]*?\*\//g, '')
+    const activeContent = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
     assert.ok(
-      activeContent.includes('const sanitizedSoCreate = sanitizeServiceOrderCreatePayload(finalPayload)') &&
-      activeContent.includes('delete sanitizedSoCreate.id') &&
-      activeContent.includes('files: selectedFilesByCol.value.create || {}'),
-      'Create path must sanitize ServiceOrders scalar payload, omit id, and build multipart FormData with create files'
+      activeContent.includes('finalPayload = sanitizeServiceOrderCreatePayload(finalPayload)') &&
+      activeContent.includes('delete finalPayload.id') &&
+      activeContent.includes('delete finalPayload.createdBy'),
+      'Create path must sanitize ServiceOrders JSON payload and omit id/createdBy before POST /api/ServiceOrders'
     )
     assert.equal(
-      activeContent.includes('hasServiceOrderUploadableImages(createFiles, formData.value || {}, createRemoved)'),
+      activeContent.includes('const sanitizedSoCreate = sanitizeServiceOrderCreatePayload(finalPayload)'),
       false,
-      'Create path must not perform a separate follow-up PUT now that POST /api/ServiceOrders sends multipart/form-data'
+      'Create path must not wrap POST /api/ServiceOrders payload in FormData'
+    )
+    assert.ok(
+      activeContent.includes('hasServiceOrderUploadableImages(createFiles, formData.value || {}, createRemoved)') &&
+      activeContent.includes('buildServiceOrderMultipartFormData'),
+      'Create path must upload attached images via follow-up multipart PUT /api/ServiceOrders/{id}'
     )
     assert.ok(
       activeContent.includes('existingImages: editFormData.value || {}'),
       'Edit path must continue building ServiceOrders multipart FormData using buildServiceOrderMultipartFormData'
     )
+  })
+
+  test('Subscriber-to-ServiceOrder draft sanitizes into plain JSON object without FormData, id, createdBy, or sentinel dates', () => {
+    const draft = mapSubscriberToServiceOrderDraft({
+      radiusUser: { name: 'sub_pppoe_42', group: 'Fiber-1500', disabled: false },
+      billingDetails: {
+        id: 88,
+        accountNo: '202600042',
+        fullName: 'Elena Santos',
+        contactNumber: '09171112222',
+        emailAddress: 'elena@example.com',
+        dateInstalled: '0001-01-01T00:00:00',
+        region: 'Rizal',
+        city: 'Binangonan',
+        barangay: 'Calumpang',
+        address: '15 Mabini St',
+        plan: 'Fiber 1500',
+        provider: 'SWITCH',
+        connectionType: 'Fiber',
+        username: 'sub_pppoe_42'
+      }
+    }, {
+      currentUser: 'Admin User',
+      currentUserEmail: 'admin@switchfiber.com'
+    })
+
+    const rawCreate = {
+      ...draft,
+      id: 88,
+      createdBy: '1',
+      createdDate: new Date('2026-12-02T02:30:00.000Z'),
+      dateInstalled: '0001-01-01T00:00:00',
+      assignedDate: new Date('invalid'),
+      itemQuantity: '',
+      serviceCharge: null,
+      image1: 'data:image/jpeg;base64,/9j/4AAQ'
+    }
+
+    const sanitized = sanitizeServiceOrderCreatePayload(rawCreate)
+    assert.equal(sanitized instanceof FormData, false, 'JSON Create payload must be a plain object, not FormData')
+    assert.equal('id' in sanitized, false, 'id must be omitted on Create')
+    assert.equal('createdBy' in sanitized, false, 'createdBy must be omitted on Create')
+    assert.equal('dateInstalled' in sanitized, false, '.NET sentinel 0001-01-01 date must be omitted')
+    assert.equal('assignedDate' in sanitized, false, 'invalid Date must be omitted')
+    assert.equal('itemQuantity' in sanitized, false, 'empty itemQuantity must be omitted')
+    assert.equal('serviceCharge' in sanitized, false, 'null serviceCharge must be omitted')
+    assert.equal('image1' in sanitized, false, 'base64 data URI must be stripped from JSON Create payload')
+    assert.equal(sanitized.createdDate, '2026-12-02T02:30:00.000Z')
+    assert.equal(sanitized.accountNumber, '202600042')
+    assert.equal(sanitized.fullName, 'Elena Santos')
+    assert.equal(sanitized.visitStatus, 'Scheduled')
+    assert.equal(sanitized.supportStatus, 'Pending')
   })
 
   test('buildServiceOrderMultipartFormData produces valid FormData for Create payloads with or without images', () => {
