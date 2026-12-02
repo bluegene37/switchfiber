@@ -66,6 +66,7 @@
         <label for="password" class="form-label small fw-semibold text-secondary">Password</label>
         <div class="login-field-group border rounded-3 bg-body d-flex align-items-center px-3">
           <i class="pi pi-lock text-secondary flex-shrink-0 me-2" style="font-size: 0.95rem;"></i>
+          <!--
           <Password 
             v-model="password" 
             inputId="password"
@@ -76,6 +77,28 @@
             inputClass="form-control border-0 shadow-none bg-transparent ps-0 py-2 w-100"
             placeholder="Enter password"
           />
+          -->
+            <!--
+            :pt="{
+              maskIcon: { role: 'button', tabindex: '0', 'aria-label': 'Show password' },
+              unmaskIcon: { role: 'button', tabindex: '0', 'aria-label': 'Hide password' }
+            }"
+            -->
+            <!-- Gene - Dec, 2, 2026: PrimeVue renders unmaskIcon while hidden and maskIcon while visible; clear aria-hidden so icon acts as accessible button -->
+            <Password 
+              v-model="password" 
+              inputId="password"
+              :toggleMask="true" 
+              :feedback="false"
+              required 
+              class="flex-grow-1 border-0 shadow-none bg-transparent"
+              inputClass="form-control border-0 shadow-none bg-transparent ps-0 py-2 w-100"
+              placeholder="Enter password"
+              :pt="{
+                unmaskIcon: { role: 'button', tabindex: '0', 'aria-hidden': 'false', 'aria-label': 'Show password' },
+                maskIcon: { role: 'button', tabindex: '0', 'aria-hidden': 'false', 'aria-label': 'Hide password' }
+              }"
+            />
         </div>
       </div>
 

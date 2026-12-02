@@ -194,6 +194,17 @@ export function getSubscriberServiceOrderHistory(subscriber, index = { byAccount
   }
 }
 
+// Gene - Dec, 2, 2026: Restore leading 0 on 10-digit PH mobile numbers (e.g. 9171234567 -> 09171234567)
+const normalizePhMobileLocal = (val) => {
+  const raw = String(val ?? '').trim()
+  if (!raw) return ''
+  const digits = raw.replace(/\D/g, '')
+  if (digits.length === 10 && digits.startsWith('9')) {
+    return `0${digits}`
+  }
+  return raw
+}
+
 /**
  * Map a composite or flattened Subscriber (`RadiusUser`) record into an
  * auto-filled Service Order Create dialog draft.
@@ -209,7 +220,9 @@ export function mapSubscriberToServiceOrderDraft(subscriber, { currentUser = '',
   return {
     accountNumber: pickFirstNonEmpty(flat, ['accountNo', 'accountNumber', 'accountno'], ''),
     fullName: pickFirstNonEmpty(flat, ['fullName', 'fullname'], ''),
-    contactNumber: pickFirstNonEmpty(flat, ['contactNumber', 'contactnumber'], ''),
+    // contactNumber: pickFirstNonEmpty(flat, ['contactNumber', 'contactnumber'], ''),
+    // Gene - Dec, 2, 2026: Normalize 10-digit PH mobile numbers with leading 0
+    contactNumber: normalizePhMobileLocal(pickFirstNonEmpty(flat, ['contactNumber', 'contactnumber'], '')),
     emailAddress: pickFirstNonEmpty(flat, ['emailAddress', 'emailaddress', 'userEmail'], ''),
     dateInstalled: safeDateInstalled,
     addressCoordinates: pickFirstNonEmpty(flat, ['addressCoordinates', 'coordinates', 'coordinate'], ''),
@@ -223,10 +236,15 @@ export function mapSubscriberToServiceOrderDraft(subscriber, { currentUser = '',
     username: pickFirstNonEmpty(flat, ['username', 'name'], ''),
     routerModemSN: pickFirstNonEmpty(flat, ['routerModemSn', 'routerModemSN', 'router_modem_sn'], ''),
     routerModel: pickFirstNonEmpty(flat, ['routerModel', 'router_model'], ''),
-    lcp: pickFirstNonEmpty(flat, ['lcp'], ''),
-    nap: pickFirstNonEmpty(flat, ['nap'], ''),
-    port: pickFirstNonEmpty(flat, ['port'], ''),
-    vlan: pickFirstNonEmpty(flat, ['vlan'], ''),
+    // lcp: pickFirstNonEmpty(flat, ['lcp'], ''),
+    // nap: pickFirstNonEmpty(flat, ['nap'], ''),
+    // port: pickFirstNonEmpty(flat, ['port'], ''),
+    // vlan: pickFirstNonEmpty(flat, ['vlan'], ''),
+    // Gene - Dec, 2, 2026: Fall back to *Id / snake_case keys when flat row omits plain names
+    lcp: pickFirstNonEmpty(flat, ['lcp', 'lcpId', 'lcp_id'], ''),
+    nap: pickFirstNonEmpty(flat, ['nap', 'napId', 'nap_id'], ''),
+    port: pickFirstNonEmpty(flat, ['port', 'portId', 'port_id'], ''),
+    vlan: pickFirstNonEmpty(flat, ['vlan', 'vlanId', 'vlan_id'], ''),
     supportStatus: 'Pending',
     visitStatus: 'Scheduled',
     priorityLevel: 'Medium',

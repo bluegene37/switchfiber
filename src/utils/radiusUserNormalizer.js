@@ -170,3 +170,55 @@ export function normalizeRadiusUserRow(raw) {
     modifiedDate: resolvedModifiedDate
   }
 }
+
+// Gene - Dec, 2, 2026: Deduplicate flattened RadiusUser rows by accountNo or username so duplicate SQL joins show once
+export function deduplicateRadiusUserRows(rows = []) {
+  if (!Array.isArray(rows) || rows.length === 0) return Array.isArray(rows) ? rows : []
+  const byKey = new Map()
+  const ordered = []
+
+  const keyFor = (row) => {
+    if (!row || typeof row !== 'object') return null
+    const acc = String(row.accountNo ?? row.accountNumber ?? row.accountno ?? '').trim().toLowerCase()
+    if (acc) return `acc:${acc}`
+    const user = String(row.username ?? row.name ?? '').trim().toLowerCase()
+    if (user) return `user:${user}`
+    if (row.id !== null && row.id !== undefined && String(row.id).trim() !== '') {
+      return `id:${String(row.id).trim()}`
+    }
+    return null
+  }
+
+  const scoreRow = (row) => {
+    let score = 0
+    if (hasNonEmptyValue(row.accountNo ?? row.accountNumber)) score += 4
+    if (hasNonEmptyValue(row.fullName)) score += 2
+    if (hasNonEmptyValue(row.plan)) score += 1
+    const numId = Number(row.id)
+    if (Number.isFinite(numId) && numId > 0) score += 1
+    return score
+  }
+
+  rows.forEach((row) => {
+    const key = keyFor(row)
+    if (!key) {
+      ordered.push(row)
+      return
+    }
+    if (!byKey.has(key)) {
+      const entry = { row, index: ordered.length }
+      byKey.set(key, entry)
+      ordered.push(row)
+      return
+    }
+    const prev = byKey.get(key)
+    const keepNew = scoreRow(row) > scoreRow(prev.row) ||
+      (scoreRow(row) === scoreRow(prev.row) && Number(row.id || 0) > Number(prev.row.id || 0))
+    if (keepNew) {
+      ordered[prev.index] = row
+      byKey.set(key, { row, index: prev.index })
+    }
+  })
+
+  return ordered
+}

@@ -1,6 +1,10 @@
 import apiClient from './api.js'
 // Gene - Nov, 24, 2026: Import dataUriToBlob for shared Service Order FormData image preservation and Create/Edit helpers
 import { dataUriToBlob } from '../utils/imageActions.js'
+// Gene - Dec, 2, 2026: Import formatLocalDateIso so calendar dates do not shift backward in UTC+8
+import { formatLocalDateIso } from '../utils/formatters.js'
+
+const SERVICE_ORDER_AUDIT_TIMESTAMP_KEYS = new Set(['createddate', 'modifieddate'])
 
 /**
  * Normalizes legacy ServiceOrder records from the API where CSV columns were imported
@@ -231,7 +235,11 @@ export function sanitizeServiceOrderCreatePayload(payload = {}) {
         if (Number.isNaN(val.getTime())) {
           delete sanitized[key]
         } else {
-          sanitized[key] = val.toISOString()
+          // sanitized[key] = val.toISOString()
+          // Gene - Dec, 2, 2026: Keep local calendar date without UTC shift while preserving ISO timestamps on audit fields
+          sanitized[key] = SERVICE_ORDER_AUDIT_TIMESTAMP_KEYS.has(lowerKey)
+            ? val.toISOString()
+            : formatLocalDateIso(val)
         }
         return
       }
@@ -297,8 +305,12 @@ export function buildServiceOrderMultipartFormData({
 
     if (fieldType === 'date' || SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)) {
       if (val !== undefined && val !== null) {
-        const strVal = val instanceof Date ? val.toISOString() : String(val).trim()
-        if (strVal !== '' && strVal.toLowerCase() !== 'null') {
+        // const strVal = val instanceof Date ? val.toISOString() : String(val).trim()
+        // Gene - Dec, 2, 2026: Serialize Date fields as local midnight ISO so calendar dates don't shift in UTC+8
+        const strVal = val instanceof Date
+          ? (SERVICE_ORDER_AUDIT_TIMESTAMP_KEYS.has(lowerKey) ? val.toISOString() : formatLocalDateIso(val))
+          : String(val).trim()
+        if (strVal && strVal.toLowerCase() !== 'null') {
           form.append(key, strVal)
         }
       }

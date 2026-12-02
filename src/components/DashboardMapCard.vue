@@ -205,9 +205,19 @@ const renderMarkers = () => {
     clusterGroup.addLayer(marker)
   })
 
+  /*
   if (sites.value.length) {
     const bounds = L.latLngBounds(sites.value.map(s => [s.lat, s.lng]))
     map.fitBounds(bounds.pad(0.2), { maxZoom: 16 })
+  }
+  */
+  // Gene - Dec, 2, 2026: Ignore out-of-country outlier pins when fitting bounds so PH map never zooms out globally
+  const phSites = sites.value.filter(s => s.lat >= 4 && s.lat <= 22 && s.lng >= 115 && s.lng <= 128)
+  if (phSites.length) {
+    const bounds = L.latLngBounds(phSites.map(s => [s.lat, s.lng]))
+    map.fitBounds(bounds.pad(0.2), { maxZoom: 16 })
+  } else {
+    map.setView(FALLBACK_CENTER, 13)
   }
 }
 

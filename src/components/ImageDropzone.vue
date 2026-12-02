@@ -111,9 +111,19 @@
       </div>
     </div>
 
-    <!-- Dropzone Area (shown when no image is selected) -->
+    <!-- Gene - Dec, 2, 2026: Show non-interactive empty placeholder in disabled/View mode instead of upload dropzone -->
     <div
-      v-show="!hasStoredImage"
+      v-if="disabled && !hasStoredImage"
+      class="border border-dashed rounded text-center p-3 bg-body-tertiary text-secondary d-flex flex-column align-items-center justify-content-center gap-1"
+    >
+      <i class="pi pi-image opacity-50" style="font-size: 1.2rem;"></i>
+      <span class="small">No image attached</span>
+    </div>
+
+    <!-- Dropzone Area (shown when no image is selected and editable) -->
+    <!-- <div v-show="!hasStoredImage" -->
+    <div
+      v-show="!hasStoredImage && !disabled"
       :id="dropzoneElementId"
       ref="dropzoneElement"
       class="dropzone-box border border-dashed rounded text-center p-3"

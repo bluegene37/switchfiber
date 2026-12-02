@@ -103,3 +103,44 @@ export const rgbaOf = (hex, alpha = 1) => {
   const b = parseInt(full.slice(4, 6), 16)
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
+
+// Gene - Dec, 2, 2026: Add local date-only ISO serialization and JO/SO duration helpers
+export const formatLocalDateIso = (dateVal) => {
+  if (dateVal === null || dateVal === undefined || dateVal === '') return null
+  if (dateVal instanceof Date) {
+    if (isNaN(dateVal.getTime())) return null
+    return `${dateVal.getFullYear()}-${pad(dateVal.getMonth() + 1)}-${pad(dateVal.getDate())}T00:00:00`
+  }
+  const str = String(dateVal).trim()
+  if (!str || str.startsWith('0001-01-01')) return null
+  if (str.includes('T')) return str
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return `${str}T00:00:00`
+  const d = new Date(str)
+  if (isNaN(d.getTime())) return null
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T00:00:00`
+}
+
+export const computeDurationMinutes = (startVal, endVal) => {
+  if (!startVal || !endVal) return null
+  const start = startVal instanceof Date ? startVal : new Date(String(startVal).trim())
+  const end = endVal instanceof Date ? endVal : new Date(String(endVal).trim())
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return null
+  const diffMs = end.getTime() - start.getTime()
+  if (diffMs < 0) return null
+  return Math.round(diffMs / 60000)
+}
+
+export const formatDurationFromTimestamps = (startVal, endVal) => {
+  if (!startVal || !endVal) return ''
+  const start = startVal instanceof Date ? startVal : new Date(String(startVal).trim())
+  const end = endVal instanceof Date ? endVal : new Date(String(endVal).trim())
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return ''
+  const diffMs = end.getTime() - start.getTime()
+  if (diffMs < 0) return ''
+  if (diffMs < 60000) return '< 1 min'
+  const mins = Math.round(diffMs / 60000)
+  if (mins < 60) return `${mins} mins`
+  const hours = Math.floor(mins / 60)
+  const rem = mins % 60
+  return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`
+}

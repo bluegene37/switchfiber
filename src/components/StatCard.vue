@@ -2,8 +2,10 @@
   <div class="card stat-card shadow-sm border-0 rounded-4 p-3 h-100 bg-body sfa-tracker-stat-card position-relative overflow-hidden">
     <div class="d-flex flex-column justify-content-between h-100">
       <!-- Top Row: Card Title & Icon Badge -->
-      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-        <span class="small text-secondary fw-semibold text-truncate" :title="title" style="font-size: 0.8rem;">
+      <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+        <!-- <span class="small text-secondary fw-semibold text-truncate" :title="title" style="font-size: 0.8rem;"> -->
+        <!-- Gene - Dec, 2, 2026: Let multi-word KPI card titles wrap cleanly up to 2 lines -->
+        <span class="small text-secondary fw-semibold stat-card-title" :title="title" style="font-size: 0.8rem; line-height: 1.25;">
           {{ title }}
         </span>
         <div class="stat-icon-wrapper rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center" :class="iconBgClass">

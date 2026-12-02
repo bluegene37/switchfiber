@@ -45,6 +45,7 @@
             <span v-else class="spinner-border spinner-border-sm text-primary" role="status" style="width: 1rem; height: 1rem;"></span>
           </span>
           
+          <!--
           <input 
             ref="searchInputRef"
             type="text" 
@@ -52,6 +53,19 @@
             @focus="openSearch"
             class="form-control ps-5 pe-5 bg-body-tertiary border-0 rounded-3 shadow-none search-input py-2.5" 
             style="font-size: 0.92rem;"
+            placeholder="Search customers, IP addresses, job orders..." 
+            aria-label="Global Search"
+            aria-expanded="isSearchOpen"
+          />
+          -->
+          <!-- Gene - Dec, 2, 2026: Give search input extra right padding so typed text stays clear of Ctrl+K/Cmd+K badge -->
+          <input 
+            ref="searchInputRef"
+            type="text" 
+            v-model="searchQuery"
+            @focus="openSearch"
+            class="form-control ps-5 bg-body-tertiary border-0 rounded-3 shadow-none search-input py-2.5" 
+            style="font-size: 0.92rem; padding-right: 5rem !important;"
             placeholder="Search customers, IP addresses, job orders..." 
             aria-label="Global Search"
             aria-expanded="isSearchOpen"
@@ -635,14 +649,18 @@ const refreshNotifications = async () => {
           message: err.message || 'The endpoint returned an error.',
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           unread: true,
-          severity: 'danger',
+          // severity: 'danger',
+          // Gene - Dec, 2, 2026: Flag optional telemetry probes (e.g. RadiusSession) as warnings rather than header-degrading errors
+          optional: Boolean(check.optional),
+          severity: check.optional ? 'warn' : 'danger',
           icon: 'pi-exclamation-triangle'
         }
       }
     }))
 
     notifications.value = results.filter(Boolean)
-    apiDegraded.value = notifications.value.length > 0
+    // apiDegraded.value = notifications.value.length > 0
+    apiDegraded.value = notifications.value.some(n => !n.optional)
   } finally {
     isCheckingHealth.value = false
   }

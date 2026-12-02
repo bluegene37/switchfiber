@@ -13,7 +13,9 @@
 export const MONITORED_ENDPOINTS = [
   { key: 'applications', path: '/Applications', probePath: '/Applications/paged?pageNumber=1&pageSize=1', label: 'Applications' },
   { key: 'plans', path: '/Plans', label: 'Active Plans' },
-  { key: 'activeSessions', path: '/RadiusSession', label: 'RADIUS Sessions' },
+  // { key: 'activeSessions', path: '/RadiusSession', label: 'RADIUS Sessions' },
+  // Gene - Dec, 2, 2026: Mark RadiusSession telemetry probe optional so Navbar matches Dashboard health state
+  { key: 'activeSessions', path: '/RadiusSession', label: 'RADIUS Sessions', optional: true },
   { key: 'radiusUsers', path: '/RadiusUser', label: 'RADIUS Users' },
   { key: 'routers', path: '/Routers', label: 'Routers' },
   { key: 'vlans', path: '/Vlans', label: 'VLANs' },

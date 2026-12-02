@@ -1309,7 +1309,8 @@
         >{{ fieldSearchSummary('create') }}</span>
       </div>
 
-      <div class="pe-2 mt-2 sfa-tracker-dialog-create-body" style="max-height: 72vh; overflow-y: auto;">
+      <!-- Gene - Dec, 2, 2026: Lock horizontal overflow in Create modal body -->
+      <div class="pe-2 mt-2 sfa-tracker-dialog-create-body" style="max-height: 72vh; overflow-y: auto; overflow-x: hidden;">
         <div v-if="fieldSearchEmpty('create')" class="sfa-field-search-empty text-center text-muted small py-4 bg-body-tertiary rounded-3 border border-dashed mb-3">
           <i class="pi pi-search-minus me-1"></i> No fields match "{{ fieldSearch.create.trim() }}".
           <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @click="clearFieldSearch('create')">Show all fields</button>
@@ -1772,6 +1773,7 @@
               />
 
               <!-- LCP Dropdown -->
+              <!--
               <Select 
                 v-else-if="getFieldType(col) === 'lcp_dropdown'" 
                 :id="col" 
@@ -1780,6 +1782,20 @@
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
+                placeholder="Select LCP" 
+                class="w-100 p-inputtext-sm" 
+              />
+              -->
+              <!-- Gene - Dec, 2, 2026: Keep custom/mobile-entered LCP values visible and editable -->
+              <Select 
+                v-else-if="getFieldType(col) === 'lcp_dropdown'" 
+                :id="col" 
+                v-model="formData[col]" 
+                :options="getStableOptionsWithCurrent(lcpsList, formData[col])" 
+                optionLabel="label" 
+                optionValue="value" 
+                :filter="true"
+                :editable="true"
                 placeholder="Select LCP" 
                 class="w-100 p-inputtext-sm" 
               />
@@ -1811,6 +1827,7 @@
               />
 
               <!-- VLAN Dropdown -->
+              <!--
               <Select 
                 v-else-if="getFieldType(col) === 'vlan_dropdown'" 
                 :id="col" 
@@ -1819,6 +1836,20 @@
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
+                placeholder="Select VLAN" 
+                class="w-100 p-inputtext-sm" 
+              />
+              -->
+              <!-- Gene - Dec, 2, 2026: Keep custom/mobile-entered VLAN values visible and editable -->
+              <Select 
+                v-else-if="getFieldType(col) === 'vlan_dropdown'" 
+                :id="col" 
+                v-model="formData[col]" 
+                :options="getStableOptionsWithCurrent(vlansList, formData[col])" 
+                optionLabel="label" 
+                optionValue="value" 
+                :filter="true"
+                :editable="true"
                 placeholder="Select VLAN" 
                 class="w-100 p-inputtext-sm" 
               />
@@ -2010,7 +2041,9 @@
                   <span v-else>{{ slotProps.placeholder }}</span>
                 </template>
                 <template #option="slotProps">
-                  <div class="d-flex flex-column">
+                  <!-- <div class="d-flex flex-column"> -->
+                  <!-- Gene - Dec, 2, 2026: Add vertical spacing between technician name and email subtitle -->
+                  <div class="d-flex flex-column gap-1 py-0.5" style="line-height: 1.25;">
                     <span>{{ slotProps.option.label }}</span>
                     <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
                   </div>
@@ -3993,7 +4026,8 @@
         >{{ fieldSearchSummary('view') }}</span>
       </div>
 
-      <div class="pe-2 mt-2 sfa-tracker-dialog-view-body" style="max-height: 72vh; overflow-y: auto;">
+      <!-- Gene - Dec, 2, 2026: Lock horizontal overflow in View modal body -->
+      <div class="pe-2 mt-2 sfa-tracker-dialog-view-body" style="max-height: 72vh; overflow-y: auto; overflow-x: hidden;">
         <!-- Gene - Dec, 2, 2026: Show automated KYC & Red-Flag Report card inside Applications View Details modal -->
         <ApplicationKycCard
           v-if="isApplicationEndpoint && viewApplicationKycEvaluation"
@@ -4698,6 +4732,15 @@
                 @click="displayViewDialog = false; createServiceOrderFromSubscriber(viewFormData)"
               />
             </template>
+            <!-- Gene - Dec, 2, 2026: Allow provisioning BillingDetails directly from an Activated Job Order -->
+            <Button
+              v-if="isJobOrderEndpoint && isJobOrderActivatedRecord(viewFormData) && !readOnly"
+              label="Provision Billing Account"
+              icon="pi pi-wallet"
+              class="p-button-success p-button-sm rounded-3 px-3 shadow-xs sfa-tracker-jo-provision-billing-btn"
+              :loading="provisioningBillingFromJo"
+              @click="provisionBillingFromJobOrder(viewFormData)"
+            />
           </div>
           <Button 
             label="Close" 
@@ -4753,7 +4796,8 @@
         >{{ fieldSearchSummary('edit') }}</span>
       </div>
 
-      <div class="pe-2 mt-2 sfa-tracker-dialog-edit-body" style="max-height: 72vh; overflow-y: auto;">
+      <!-- Gene - Dec, 2, 2026: Lock horizontal overflow in Edit modal body -->
+      <div class="pe-2 mt-2 sfa-tracker-dialog-edit-body" style="max-height: 72vh; overflow-y: auto; overflow-x: hidden;">
         <div v-if="fieldSearchEmpty('edit')" class="sfa-field-search-empty text-center text-muted small py-4 bg-body-tertiary rounded-3 border border-dashed mb-3">
           <i class="pi pi-search-minus me-1"></i> No fields match "{{ fieldSearch.edit.trim() }}".
           <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @click="clearFieldSearch('edit')">Show all fields</button>
@@ -5216,6 +5260,7 @@
               />
 
               <!-- LCP Dropdown -->
+              <!--
               <Select 
                 v-else-if="getFieldType(col) === 'lcp_dropdown'" 
                 :id="`edit-${col}`" 
@@ -5224,6 +5269,21 @@
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
+                :disabled="isFieldDisabledInEdit(col)"
+                placeholder="Select LCP" 
+                class="w-100 p-inputtext-sm" 
+              />
+              -->
+              <!-- Gene - Dec, 2, 2026: Keep custom/mobile-entered LCP values visible and editable in Edit -->
+              <Select 
+                v-else-if="getFieldType(col) === 'lcp_dropdown'" 
+                :id="`edit-${col}`" 
+                v-model="editFormData[col]" 
+                :options="getStableOptionsWithCurrent(lcpsList, editFormData[col])" 
+                optionLabel="label" 
+                optionValue="value" 
+                :filter="true"
+                :editable="true"
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select LCP" 
                 class="w-100 p-inputtext-sm" 
@@ -5258,6 +5318,7 @@
               />
 
               <!-- VLAN Dropdown -->
+              <!--
               <Select 
                 v-else-if="getFieldType(col) === 'vlan_dropdown'" 
                 :id="`edit-${col}`" 
@@ -5266,6 +5327,21 @@
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
+                :disabled="isFieldDisabledInEdit(col)"
+                placeholder="Select VLAN" 
+                class="w-100 p-inputtext-sm" 
+              />
+              -->
+              <!-- Gene - Dec, 2, 2026: Keep custom/mobile-entered VLAN values visible and editable in Edit -->
+              <Select 
+                v-else-if="getFieldType(col) === 'vlan_dropdown'" 
+                :id="`edit-${col}`" 
+                v-model="editFormData[col]" 
+                :options="getStableOptionsWithCurrent(vlansList, editFormData[col])" 
+                optionLabel="label" 
+                optionValue="value" 
+                :filter="true"
+                :editable="true"
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select VLAN" 
                 class="w-100 p-inputtext-sm" 
@@ -5459,7 +5535,9 @@
                   <span v-else>{{ slotProps.placeholder }}</span>
                 </template>
                 <template #option="slotProps">
-                  <div class="d-flex flex-column">
+                  <!-- <div class="d-flex flex-column"> -->
+                  <!-- Gene - Dec, 2, 2026: Add vertical spacing between technician name and email subtitle in Edit -->
+                  <div class="d-flex flex-column gap-1 py-0.5" style="line-height: 1.25;">
                     <span>{{ slotProps.option.label }}</span>
                     <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
                   </div>
@@ -7193,6 +7271,38 @@
               <dd class="mb-0 fw-semibold text-body text-break">{{ item.value }}</dd>
             </div>
           </dl>
+
+          <!-- Gene - Dec, 2, 2026: Optional technician assignment and schedule date right inside Create JO confirmation -->
+          <div class="row g-2 mt-2">
+            <div class="col-12 col-sm-6">
+              <label for="create-jo-assigned-email" class="form-label small fw-medium text-secondary mb-1">Assign Technician (Optional)</label>
+              <Select
+                id="create-jo-assigned-email"
+                v-model="createJoAssignedEmail"
+                :options="assignedUserOptions"
+                optionLabel="label"
+                optionValue="value"
+                :filter="true"
+                :filterFields="['label', 'email', 'value']"
+                :showClear="true"
+                :loading="assignedUsersLoading"
+                placeholder="Unassigned"
+                class="w-100 p-inputtext-sm"
+              />
+            </div>
+            <div class="col-12 col-sm-6">
+              <label for="create-jo-target-date" class="form-label small fw-medium text-secondary mb-1">Target Install Date (Optional)</label>
+              <DatePicker
+                id="create-jo-target-date"
+                v-model="createJoDateInstalled"
+                dateFormat="yy-mm-dd"
+                :showIcon="true"
+                :showButtonBar="true"
+                placeholder="Select date"
+                class="w-100 p-inputtext-sm"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -7492,8 +7602,10 @@ import {
   resolveStatusLabel
 } from '../services/status'
 // Gene - Nov, 25, 2026: Import RadiusUser flattening normalizer, concise columns, and View modal layout
+// Gene - Dec, 2, 2026: Import deduplicateRadiusUserRows to hide duplicate subscriber joins
 import {
   normalizeRadiusUserRow,
+  deduplicateRadiusUserRows,
   RADIUS_USER_CONCISE_COLUMNS,
   RADIUS_USER_VIEW_LAYOUT
 } from '../utils/radiusUserNormalizer'
@@ -7530,6 +7642,8 @@ import { LcpNapLocationService } from '../services/lcpNapLocations'
 import { ApplicationService } from '../services/applications'
 import { LcpNapLocationService } from '../services/lcpNapLocations'
 import { JobOrderService } from '../services/jobOrders'
+// Gene - Dec, 2, 2026: Import BillingDetailService to provision BillingDetails from Activated Job Orders
+import { BillingDetailService } from '../services/billingDetails'
 /*
 // Gene - Nov 5, 2026: Import ServiceOrderService for Service Order image viewing, caching, and multipart uploads
 import { ServiceOrderService } from '../services/serviceOrders'
@@ -7654,7 +7768,8 @@ import { useTheme } from '../composables/useTheme'
 import { DATE_PRESETS, CUSTOM_PRESET, resolveDatePreset, startOfDay, endOfDay } from '../utils/dateRangePresets'
 import { filterFormSections } from '../utils/formFieldSearch'
 // Gene - Nov, 27, 2026: Import shared pad formatter and PrimeVue column resizer composable (Phase 1 modular refactor)
-import { pad } from '../utils/formatters'
+// Gene - Dec, 2, 2026: Import local date ISO serializer for forms and billing helpers
+import { pad, formatLocalDateIso } from '../utils/formatters'
 import { useColumnResizer } from '../composables/useColumnResizer'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -14886,11 +15001,21 @@ const assignedEmailFilterOptions = computed(() => {
 
 const getPlanOptions = (col, currentVal) => {
   const isIdField = col && (col.toLowerCase() === 'planid' || col.toLowerCase() === 'plan_id')
+  /*
   const baseOptions = plansList.value.map(p => ({
     label: p.label || p.name || `Plan #${p.id}`,
     value: isIdField ? p.id : (p.name || p.value || p.id)
   }))
   return getStableOptionsWithCurrent(baseOptions, currentVal)
+  */
+  // Gene - Dec, 2, 2026: Stringify numeric plan IDs so Select matches string planId values on Job Orders without duplicates
+  const baseOptions = plansList.value.map(p => ({
+    label: p.label || p.name || `Plan #${p.id}`,
+    value: isIdField
+      ? (p.id !== null && p.id !== undefined ? String(p.id) : p.value)
+      : (p.name || p.value || p.id)
+  }))
+  return getStableOptionsWithCurrent(baseOptions, currentVal !== null && currentVal !== undefined && isIdField ? String(currentVal) : currentVal)
 }
 
 const getDiscountTypeOptions = (col, currentVal) => {
@@ -18142,8 +18267,19 @@ const formatDisplayValue = (val, col) => {
   if (isCurrencyField(col) && !isNaN(val)) {
     return '₱' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   }
+  /*
   if (lower === 'duration' && !isNaN(val)) {
     return `${val} mins`
+  }
+  */
+  // Gene - Dec, 2, 2026: Format sub-minute and multi-hour durations cleanly
+  if (lower === 'duration' && !isNaN(val)) {
+    const mins = Math.round(Number(val))
+    if (mins <= 0) return '< 1 min'
+    if (mins < 60) return `${mins} mins`
+    const hrs = Math.floor(mins / 60)
+    const rem = mins % 60
+    return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`
   }
 
   // Format phone / mobile numbers with leading 0
@@ -18937,6 +19073,7 @@ const buildJobOrderPayload = (payload, mode, numericUserId, loggedInUserId) => {
   // an integer) and plain strings on UpdateJobOrderRequest, where real rows
   // hold labels like 'LCP 060'.
   const normIntId = (val) => (mode === 'create' ? normNullOrStr(val) : normStr(val))
+  /*
   const normDate = (val) => {
     if (!val) return null
     if (val instanceof Date) return isNaN(val.getTime()) ? null : val.toISOString()
@@ -18944,6 +19081,24 @@ const buildJobOrderPayload = (payload, mode, numericUserId, loggedInUserId) => {
     if (!str) return null
     const d = new Date(str)
     return isNaN(d.getTime()) ? null : d.toISOString()
+  }
+  */
+  // Gene - Dec, 2, 2026: Keep Date instances on local calendar date instead of shifting backward via toISOString
+  // Self-contained (no outer helper deps) because unit tests eval buildJobOrderPayload directly.
+  const normDate = (val) => {
+    if (!val) return null
+    const p2 = (n) => String(n).padStart(2, '0')
+    if (val instanceof Date) {
+      if (isNaN(val.getTime())) return null
+      return `${val.getFullYear()}-${p2(val.getMonth() + 1)}-${p2(val.getDate())}T00:00:00`
+    }
+    const str = String(val).trim()
+    if (!str || str.startsWith('0001-01-01')) return null
+    if (str.includes('T')) return str
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return `${str}T00:00:00`
+    const d = new Date(str)
+    if (isNaN(d.getTime())) return null
+    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T00:00:00`
   }
   // Gene - Nov, 14, 2026: Serialize Job Order time picker values as local YYYY-MM-DDTHH:mm:ss (no UTC Z shift) anchored to dateInstalled or local date
   const normTime = (val, anchorVal) => {
@@ -19072,7 +19227,19 @@ const buildJobOrderPayload = (payload, mode, numericUserId, loggedInUserId) => {
     // Gene - Nov, 14, 2026: Serialize Job Order Start Time and End Time via normTime to preserve local clock time without UTC Z shift
     startTimeStamp: normTime(payload.startTimeStamp, payload.dateInstalled),
     endTimeStamp: normTime(payload.endTimeStamp, payload.dateInstalled),
-    duration: normStr(payload.duration),
+    // duration: normStr(payload.duration),
+    // Gene - Dec, 2, 2026: Auto-compute duration minutes from startTimeStamp and endTimeStamp when left blank
+    duration: (() => {
+      const explicit = normStr(payload.duration)
+      if (explicit) return explicit
+      const s = normTime(payload.startTimeStamp, payload.dateInstalled)
+      const e = normTime(payload.endTimeStamp, payload.dateInstalled)
+      if (!s || !e) return explicit
+      const sd = new Date(s)
+      const ed = new Date(e)
+      if (isNaN(sd.getTime()) || isNaN(ed.getTime()) || ed.getTime() < sd.getTime()) return explicit
+      return String(Math.round((ed.getTime() - sd.getTime()) / 60000))
+    })(),
     externalId: normStr(payload.externalId),
     lcpnapId: normStr(payload.lcpnapId || payload.lcpnap_id || payload.lcpNap || payload.lcnap),
     billingStatus: normStr(payload.billingStatus),
@@ -19214,6 +19381,7 @@ const buildBillingPayload = (payload, mode, loggedInUserId) => {
     const n = Number(val)
     return isNaN(n) ? null : n
   }
+  /*
   const normDate = (val) => {
     if (!val) return null
     if (val instanceof Date) return isNaN(val.getTime()) ? null : val.toISOString()
@@ -19222,6 +19390,9 @@ const buildBillingPayload = (payload, mode, loggedInUserId) => {
     const d = new Date(str)
     return isNaN(d.getTime()) ? null : d.toISOString()
   }
+  */
+  // Gene - Dec, 2, 2026: Serialize BillingDetails calendar dates locally so install/balance dates do not shift back a day
+  const normDate = (val) => formatLocalDateIso(val)
 
   const result = {
     accountNo: normStr(payload.accountNo),
@@ -19714,8 +19885,11 @@ const saveData = async () => {
             delete finalPayload[key]
           }
         } else if (finalPayload[key] instanceof Date) {
+          // const d = finalPayload[key]
+          // finalPayload[key] = d.toISOString()
+          // Gene - Dec, 2, 2026: Preserve local calendar date on Date objects for date fields on Create
           const d = finalPayload[key]
-          finalPayload[key] = d.toISOString()
+          finalPayload[key] = getFieldType(key) === 'date' ? (formatLocalDateIso(d) || d.toISOString()) : d.toISOString()
         /*
         } else if (typeof finalPayload[key] === 'string' && finalPayload[key].trim() !== '' && !isNaN(finalPayload[key]) && getFieldType(key) === 'number' && key !== 'id' && !key.toLowerCase().startsWith('itemquantity') && key.toLowerCase() !== 'itemquantity') {
           finalPayload[key] = Number(finalPayload[key])
@@ -21435,7 +21609,14 @@ const openEditDialog = async (record) => {
       }
 
       if (targetList && targetList.length > 0) {
-        const match = targetList.find(opt => opt.value === val || opt.value === String(val) || opt.id === val || opt.id === Number(val))
+        // Gene - Dec, 2, 2026: Match stringified values as well (e.g. planId '1' vs 1)
+        const match = targetList.find(opt =>
+          opt.value === val ||
+          opt.value === String(val) ||
+          String(opt.value) === String(val) ||
+          opt.id === val ||
+          opt.id === Number(val)
+        )
         if (match) {
           editFormData.value[col] = match.value
         }
@@ -21518,6 +21699,10 @@ const normalizeCompareValue = (col, val) => {
   }
   if (type === 'toggle' || lower === 'active' || lower === 'isactive' || lower === 'disabled') {
     return val === true || val === 'true' ? 'true' : 'false'
+  }
+  // Gene - Dec, 2, 2026: Compare plan_dropdown consistently across string/numeric IDs
+  if (type === 'plan_dropdown') {
+    return String(val).trim()
   }
   if (typeof val === 'number') {
     return String(val)
@@ -22251,7 +22436,11 @@ const saveEdit = async () => {
             delete finalPayload[key]
           }
         } else if (finalPayload[key] instanceof Date) {
-          finalPayload[key] = finalPayload[key].toISOString()
+          // finalPayload[key] = finalPayload[key].toISOString()
+          // Gene - Dec, 2, 2026: Preserve local calendar date on Date objects for date fields on Update
+          finalPayload[key] = getFieldType(key) === 'date'
+            ? (formatLocalDateIso(finalPayload[key]) || finalPayload[key].toISOString())
+            : finalPayload[key].toISOString()
         /*
         } else if (typeof finalPayload[key] === 'string' && finalPayload[key].trim() !== '' && !isNaN(finalPayload[key]) && getFieldType(key) === 'number' && key !== 'id' && !key.toLowerCase().startsWith('itemquantity') && key.toLowerCase() !== 'itemquantity') {
           finalPayload[key] = Number(finalPayload[key])
@@ -22657,6 +22846,7 @@ const saveEdit = async () => {
     } else if (isApplicationEndpoint.value) {
       recordImagesCache.delete(`app:${updatedId}`)
     }
+    /*
     await fetchData()
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when updating records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
@@ -22672,6 +22862,24 @@ const saveEdit = async () => {
       detail: `${formatLabel(props.endpoint)} record #${updatedId} saved successfully.`,
       life: 3000
     })
+    */
+    // Gene - Dec, 2, 2026: Close Edit dialog and notify immediately on PUT success before background table reload
+    if (isServiceOrderEndpoint.value) serviceOrderStore.invalidateListCache()
+    displayEditDialog.value = false
+    toast.add({
+      severity: 'success',
+      summary: 'Record updated',
+      detail: `${formatLabel(props.endpoint)} record #${updatedId} saved successfully.`,
+      life: 3000
+    })
+    try {
+      await fetchData()
+      if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
+      if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
+      if (isStatusEndpoint.value) await fetchStatusesLookup(true)
+    } catch (refreshErr) {
+      console.warn('[DynamicApiTable] Post-save refresh failed:', refreshErr)
+    }
 
     // Saving the logged-in user's own row may have changed their access level.
     // usePermissions listens for this and re-resolves the session against the
@@ -22941,8 +23149,9 @@ const fetchData = async ({ silent = false } = {}) => {
     }
 
     // Gene - Nov, 25, 2026: Flatten composite { radiusUser, billingDetails } objects returned by GET /api/RadiusUser
+    // Gene - Dec, 2, 2026: Also deduplicate repeated subscriber rows sharing the same accountNo/username
     if (isRadiusUserEndpoint.value && Array.isArray(unwrappedData)) {
-      unwrappedData = unwrappedData.map(normalizeRadiusUserRow)
+      unwrappedData = deduplicateRadiusUserRows(unwrappedData.map(normalizeRadiusUserRow))
     }
 
     if (isDiscountTypeEndpoint.value && Array.isArray(unwrappedData)) {
@@ -24772,6 +24981,77 @@ const appRecordForJobOrderCreate = ref(null)
 const creatingJobOrderFromApp = ref(false)
 const creatingJobOrderAppKey = ref(null)
 const createJoFromAppError = ref(null)
+// Gene - Dec, 2, 2026: Optional technician & install schedule inputs inside Create JO dialog + Billing provisioning state
+const createJoAssignedEmail = ref('')
+const createJoDateInstalled = ref(null)
+const provisioningBillingFromJo = ref(false)
+
+const isJobOrderActivatedRecord = (record) => {
+  const rec = unwrapRecordArg(record)
+  if (!rec || typeof rec !== 'object') return false
+  return String(rec.status ?? '').trim().toLowerCase() === 'activated'
+}
+
+const provisionBillingFromJobOrder = async (record) => {
+  const rec = unwrapRecordArg(record)
+  if (!rec || provisioningBillingFromJo.value) return
+  provisioningBillingFromJo.value = true
+  try {
+    if (!plansList.value.length) {
+      await fetchFormLookups()
+    }
+    const loggedInUserId = String(authStore.user?.id || 1)
+    const rawPlanId = rec.planId ?? rec.plan_id ?? rec.choose_Plan ?? rec.plan
+    const planObj = plansList.value.find(p =>
+      String(p.id) === String(rawPlanId) ||
+      String(p.name || '').toLowerCase() === String(rawPlanId || '').toLowerCase()
+    )
+    const resolvedPlan = planObj?.name || (rawPlanId ? String(rawPlanId) : '')
+    const fullName = rec.fullName || [rec.firstName, rec.middleInitial, rec.lastName].filter(Boolean).join(' ').trim()
+    const accountNo = String(rec.accountNo || rec.applicationId || rec.id || '').trim()
+    const billingSeed = {
+      ...rec,
+      accountNo,
+      fullName,
+      contactNumber: rec.contactNumber || '',
+      emailAddress: rec.emailAddress || rec.applicantEmailAddress || '',
+      address: rec.address || '',
+      location: rec.location || rec.installationLandmark || '',
+      plan: resolvedPlan,
+      lcp: rec.lcpId ?? rec.lcp ?? '',
+      nap: rec.napId ?? rec.nap ?? '',
+      port: rec.portId ?? rec.port ?? '',
+      vlan: rec.vlanId ?? rec.vlan ?? '',
+      lcpNap: rec.lcpnapId ?? rec.lcpNap ?? '',
+      lcpNapPort: rec.lcpnapportId ?? rec.lcpNapPort ?? '',
+      routerModemSn: rec.modemRouterSN ?? rec.routerModemSn ?? '',
+      dateInstalled: rec.dateInstalled || new Date(),
+      status: 'Active',
+      billingStatus: rec.billingStatus || 'Pending'
+    }
+    const payload = buildBillingPayload(billingSeed, 'create', loggedInUserId)
+    const res = await BillingDetailService.createBillingDetail(payload)
+    const created = unwrapApiPayload(res)
+    const createdId = getRecordId(created)
+    toast.add({
+      severity: 'success',
+      summary: 'Billing Account Provisioned',
+      detail: createdId
+        ? `Billing record #${createdId} created for ${accountNo || fullName}. RADIUS user creation requires backend POST /api/RadiusUser if not auto-synced.`
+        : `Billing record created for ${accountNo || fullName}.`,
+      life: 5000
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Billing Provisioning Failed',
+      detail: err?.message || 'Unable to provision BillingDetails from this Job Order.',
+      life: 4500
+    })
+  } finally {
+    provisioningBillingFromJo.value = false
+  }
+}
 
 const unwrapRecordArg = (record) => (
   record && typeof record === 'object' && 'value' in record ? record.value : record
@@ -25312,10 +25592,13 @@ watch(
 const openCreateJobOrderFromAppDialog = (record) => {
   const rec = unwrapRecordArg(record)
   if (!rec || !isApplicationEligibleForJobOrder(rec) || creatingJobOrderFromApp.value) return
-  if (!plansList.value.length) {
+  if (!plansList.value.length || !assignedUserOptions.value.length) {
     fetchFormLookups()
   }
   appRecordForJobOrderCreate.value = { ...rec }
+  // Gene - Dec, 2, 2026: Reset optional dispatch fields on dialog open
+  createJoAssignedEmail.value = ''
+  createJoDateInstalled.value = null
   createJoFromAppError.value = null
   displayCreateJoFromAppDialog.value = true
 }
@@ -25380,6 +25663,14 @@ const confirmCreateJobOrderFromApp = async () => {
     const numericUserId = Number(authStore.user?.id) || 1
     const loggedInUserId = String(authStore.user?.id || 1)
     const seed = mapApplicationToJobOrderSeed(rec, { plansList: plansList.value })
+    // Gene - Dec, 2, 2026: Apply optional inline technician assignment and schedule date when selected
+    if (createJoAssignedEmail.value && String(createJoAssignedEmail.value).trim()) {
+      seed.assignedEmail = String(createJoAssignedEmail.value).trim()
+    }
+    if (createJoDateInstalled.value) {
+      const isoDate = formatLocalDateIso(createJoDateInstalled.value)
+      if (isoDate) seed.dateInstalled = isoDate
+    }
     const joPayload = buildJobOrderPayload(seed, 'create', numericUserId, loggedInUserId)
     applyJobOrderCreationAudit(joPayload, numericUserId, 'create')
 
@@ -26479,6 +26770,9 @@ defineExpose({
 .paginator-rows-select {
   /* Options top out at three characters (100), so the box only has to fit that
      plus the chevron. */
+  /* Gene - Dec, 2, 2026: Hide native OS caret so only the single clean Bootstrap select chevron renders */
+  -webkit-appearance: none !important;
+  appearance: none !important;
   width: 62px !important;
   height: 30px !important;
   min-height: 30px !important;
