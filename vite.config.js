@@ -1,13 +1,65 @@
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+// Gene - Dec, 2, 2026: Import fs and child_process to inject release version, commit SHA, build number, and build time at build time
+import { readFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
+
+function resolveBuildMetadata(env = {}) {
+  let pkgVersion = '1.0.0'
+  try {
+    const pkgPath = fileURLToPath(new URL('./package.json', import.meta.url))
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+    if (pkg?.version) pkgVersion = String(pkg.version)
+  } catch {
+    pkgVersion = '1.0.0'
+  }
+
+  const rawVersion = env.VITE_APP_VERSION || process.env.VITE_APP_VERSION || pkgVersion
+  const version = String(rawVersion)
+    .replace(/^refs\/tags\//i, '')
+    .replace(/^v/i, '')
+    .trim() || '1.0.0'
+
+  let commit = String(env.VITE_APP_COMMIT || process.env.VITE_APP_COMMIT || process.env.GITHUB_SHA || '').trim()
+  if (!commit) {
+    try {
+      commit = execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim()
+    } catch {
+      commit = ''
+    }
+  }
+  if (commit.length > 7) {
+    commit = commit.slice(0, 7)
+  }
+
+  const buildNumber = String(
+    env.VITE_BUILD_NUMBER || process.env.VITE_BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || ''
+  ).trim()
+
+  const buildTime = String(
+    env.VITE_BUILD_TIME || process.env.VITE_BUILD_TIME || new Date().toISOString()
+  ).trim()
+
+  return { version, commit: commit.toLowerCase(), buildNumber, buildTime }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  // Gene - Dec, 2, 2026: Resolve build metadata for compile-time global injection
+  const buildMeta = resolveBuildMetadata(env)
   
   return {
     base: env.VITE_BASE_PATH || '/switchfiberadmin/',
+    define: {
+      __APP_VERSION__: JSON.stringify(buildMeta.version),
+      __APP_COMMIT__: JSON.stringify(buildMeta.commit),
+      __APP_BUILD_NUMBER__: JSON.stringify(buildMeta.buildNumber),
+      __APP_BUILD_TIME__: JSON.stringify(buildMeta.buildTime)
+    },
     plugins: [
       vue(),
     ],

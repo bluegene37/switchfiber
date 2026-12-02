@@ -32,6 +32,9 @@ jobs:
           VITE_BASE_PATH: '/'
           VITE_API_BASE_URL: '/api'
           VITE_APP_ENV: 'staging'
+          # Gene - Dec, 2, 2026: Stamp build number and commit SHA into staging Vite bundle
+          VITE_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_APP_COMMIT: ${{ github.sha }}
         run: |
           npm ci
           npm run lint

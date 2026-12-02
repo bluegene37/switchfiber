@@ -26,6 +26,24 @@ export function isNonProductionServerEnv(appEnv) {
 
 export const DEFAULT_APP_ENV = normalizeServerAppEnv(process.env.APP_ENV)
 
+// Gene - Dec, 2, 2026: Resolve release version from APP_VERSION env or package.json for /healthz response header
+export function resolveServerAppVersion(env = process.env) {
+  const fromEnv = typeof env?.APP_VERSION === 'string' ? env.APP_VERSION.trim() : ''
+  if (fromEnv) {
+    const clean = fromEnv.replace(/^refs\/tags\//i, '').replace(/^v/i, '').trim()
+    return `v${clean || '1.0.0'}`
+  }
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'))
+    const ver = String(pkg?.version || '1.0.0').replace(/^v/i, '').trim() || '1.0.0'
+    return `v${ver}`
+  } catch {
+    return 'v1.0.0'
+  }
+}
+
+export const SERVER_APP_VERSION = resolveServerAppVersion()
+
 export function resolveServerProxyConfig(env = process.env, explicitAppEnv) {
   const appEnv = normalizeServerAppEnv(explicitAppEnv ?? env?.APP_ENV)
   const isNonProduction = isNonProductionServerEnv(appEnv)
@@ -556,6 +574,8 @@ export function createAppServer({
       res.setHeader('Cache-Control', 'no-store')
       // Gene - Nov, 29, 2026: Expose active runtime environment in health check header
       res.setHeader('X-App-Env', resolvedAppEnv)
+      // Gene - Dec, 2, 2026: Expose active release version in health check header
+      res.setHeader('X-App-Version', SERVER_APP_VERSION)
       sendText(res, 200, 'healthy\n', { isHead: req.method === 'HEAD' })
       return
     }

@@ -17,6 +17,18 @@
           <h1 class="fs-3 fw-bold text-body mb-0">System & Account Settings</h1>
           <p class="small text-secondary mt-1 mb-0">Customize application theme colors, manage user profile, security, and system preferences.</p>
         </div>
+        <!-- Gene - Dec, 2, 2026: Display live release version & build pill in Settings header -->
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <span
+            class="badge rounded-pill bg-body border text-secondary px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5 font-monospace sfa-tracker-settings-version-badge"
+            style="font-size: 0.78rem;"
+            :title="appVersionInfo.tooltip"
+          >
+            <i class="pi pi-tag text-primary" style="font-size: 0.75rem;" aria-hidden="true"></i>
+            <span class="fw-semibold text-body">{{ appVersionInfo.displayVersion }}</span>
+            <span v-if="appVersionInfo.buildBadge" class="opacity-75">&bull; {{ appVersionInfo.buildBadge }}</span>
+          </span>
+        </div>
       </div>
 
       <!-- API Offline Alert Card & Diagnostics Panel (Featured when API is down) -->
@@ -1137,7 +1149,11 @@
               <!-- <div class="col-6"><strong>Application:</strong> Switch Fiber Management Platform</div> -->
               <!-- Gene - Nov, 26, 2026: Render dynamic brand name in System Info -->
               <div class="col-6"><strong>Application:</strong> {{ appConfigStore.brandName }} Management Platform</div>
-              <div class="col-6"><strong>Version:</strong> v1.2.0-production</div>
+              <!-- <div class="col-6"><strong>Version:</strong> v1.2.0-production</div> -->
+              <!-- Gene - Dec, 2, 2026: Render live injected release version, build/commit, and build timestamp -->
+              <div class="col-6"><strong>Version:</strong> <span class="font-monospace text-body">{{ appVersionInfo.fullDisplayVersion }}</span></div>
+              <div class="col-6"><strong>Build / Commit:</strong> <span class="font-monospace">{{ appVersionInfo.buildBadge || 'Local dev build' }}</span></div>
+              <div class="col-6"><strong>Built At:</strong> <span>{{ appVersionInfo.buildTimeFormatted || 'Development' }}</span></div>
             </div>
           </div>
 
@@ -1514,9 +1530,12 @@ import Button from 'primevue/button'
 import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Select from 'primevue/select'
+// Gene - Dec, 2, 2026: Import release version helper for Settings header & API System Info display
+import { getAppVersionInfo } from '../utils/appVersion'
 
 const authStore = useAuthStore()
 const appConfigStore = useAppConfigStore()
+const appVersionInfo = computed(() => getAppVersionInfo())
 const {
   isDark,
   toggleTheme,

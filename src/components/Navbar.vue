@@ -362,6 +362,21 @@
               <i class="pi pi-sign-out"></i>
               <span class="small fw-semibold">Logout</span>
             </button>
+
+            <!-- Gene - Dec, 2, 2026: Display live release version & build info in Profile Dropdown footer -->
+            <div
+              class="mt-1 pt-2 px-3 pb-1 border-top d-flex align-items-center justify-content-between gap-2 text-secondary sfa-tracker-navbar-version-row"
+              style="font-size: 0.72rem;"
+              :title="appVersionInfo.tooltip"
+            >
+              <span class="d-inline-flex align-items-center gap-1 fw-medium">
+                <i class="pi pi-tag" style="font-size: 0.7rem;" aria-hidden="true"></i>
+                <span>{{ appVersionInfo.displayVersion }}</span>
+              </span>
+              <span v-if="appVersionInfo.buildBadge" class="font-monospace opacity-75">
+                {{ appVersionInfo.buildBadge }}
+              </span>
+            </div>
           </div>
         </Transition>
       </div>
@@ -384,6 +399,10 @@ import { usePermissions } from '../composables/usePermissions'
 import { getAccessLevelDisplayName } from '../constants/accessLevelCatalog'
 import apiClient from '../services/api'
 import { MONITORED_ENDPOINTS, probePathFor } from '../models/monitoredEndpoints'
+// Gene - Dec, 2, 2026: Import release version helper for Profile Dropdown version display
+import { getAppVersionInfo } from '../utils/appVersion'
+
+const appVersionInfo = computed(() => getAppVersionInfo())
 
 const props = defineProps({
   isCollapsed: {

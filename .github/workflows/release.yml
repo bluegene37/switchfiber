@@ -34,7 +34,12 @@ jobs:
           npm run lint
           npm test
 
+      # Gene - Dec, 2, 2026: Stamp git tag version, build number, and commit SHA into release Vite bundle
       - name: Build Production Web Bundle
+        env:
+          VITE_APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          VITE_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_APP_COMMIT: ${{ github.sha }}
         run: npm run build
 
       - name: Package Release Archives & Checksums

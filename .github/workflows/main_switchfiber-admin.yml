@@ -49,6 +49,9 @@ jobs:
           VITE_API_URL: 'https://admin.switchfiber.ph'
           # Gene - Nov, 29, 2026: Explicitly mark production Azure builds
           VITE_APP_ENV: 'production'
+          # Gene - Dec, 2, 2026: Stamp build number and commit SHA into production Vite bundle
+          VITE_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_APP_COMMIT: ${{ github.sha }}
         run: |
           npm ci
           npm run lint
