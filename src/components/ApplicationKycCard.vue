@@ -42,11 +42,23 @@
           :disabled="savingStatus || isAlreadyCancelled"
           @click="onMarkStatus('Cancelled')"
         />
+        <!-- Gene - Dec, 5, 2026: note that manual KYC verification is saved per browser -->
+        <!--
         <Button
           v-if="evaluation.rawFlagged && !evaluation.isVerifiedOverride"
           label="Mark Verified OK"
           icon="pi pi-check-circle"
           class="p-button-outlined p-button-success p-button-sm rounded-3 px-2.5 sfa-tracker-kyc-verify-btn"
+          :disabled="savingStatus"
+          @click="onToggleVerified(true)"
+        />
+        -->
+        <Button
+          v-if="evaluation.rawFlagged && !evaluation.isVerifiedOverride"
+          label="Mark Verified OK"
+          icon="pi pi-check-circle"
+          class="p-button-outlined p-button-success p-button-sm rounded-3 px-2.5 sfa-tracker-kyc-verify-btn"
+          title="Saved in this browser only"
           :disabled="savingStatus"
           @click="onToggleVerified(true)"
         />
@@ -74,7 +86,9 @@
       <div>
         <strong>Manually verified OK</strong>
         by {{ evaluation.override?.verifiedBy || 'Admin' }}
-        <span v-if="verifiedTimestampText"> on {{ verifiedTimestampText }}</span>.
+        <span v-if="verifiedTimestampText"> on {{ verifiedTimestampText }}</span>
+        <!-- Gene - Dec, 5, 2026: clarify local browser persistence -->
+        <span class="text-secondary"> (Saved on this browser only)</span>.
         <span v-if="evaluation.flags.length > 0">
           Original automated checks remain listed below for audit visibility.
         </span>

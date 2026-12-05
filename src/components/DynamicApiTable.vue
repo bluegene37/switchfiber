@@ -289,7 +289,8 @@
         </Button>
       </div>
 
-      <!-- Gene - Dec, 5, 2026: warn above the table when user records share an email address -->
+      <!-- Gene - Dec, 5, 2026: warn above the table when user records share an email address or lack emails -->
+      <!--
       <DuplicateEmailNotice
         v-if="duplicateUserEmailGroups.length > 0"
         :groups="duplicateUserEmailGroups"
@@ -298,6 +299,51 @@
         @filter-email="filterTableByDuplicateEmail"
         @open-users="openUsersForDuplicateEmail"
       />
+      -->
+      <DuplicateEmailNotice
+        v-if="duplicateUserEmailGroups.length > 0 || (isUserEndpoint && activeUsersMissingEmail.length > 0)"
+        :groups="duplicateUserEmailGroups"
+        :is-users-table="isUserEndpoint"
+        :can-manage-users="canManageUsersPage"
+        :scoped-users="hasAccessLevelNameScope ? scopedData : null"
+        :missing-email-users="activeUsersMissingEmail"
+        @filter-email="filterTableByDuplicateEmail"
+        @open-users="openUsersForDuplicateEmail"
+      />
+
+      <!-- Gene - Dec, 5, 2026: warn when users point to a missing or deleted Access Level -->
+      <div
+        v-if="isUserEndpoint && orphanedAccessLevelUsers.length > 0 && !orphanedNoticeDismissed"
+        class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mb-2 small rounded-3 sfa-tracker-orphaned-access-level-notice"
+        role="status"
+      >
+        <i class="pi pi-shield mt-1 flex-shrink-0" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+          <strong>{{ orphanedAccessLevelUsers.length }} user(s) have a missing or deleted Access Level:</strong>
+          These accounts fall back to Dashboard and Settings only until reassigned.
+          <div class="d-inline-flex flex-wrap align-items-center gap-1.5 ms-sm-1 mt-1 mt-sm-0">
+            <button
+              v-for="u in orphanedAccessLevelUsers.slice(0, 3)"
+              :key="`orphan-${u.id || u.username || u.name}`"
+              type="button"
+              class="btn btn-sm py-0 px-2 rounded-pill border border-warning border-opacity-50 bg-body text-body fw-medium"
+              style="font-size: 0.75rem; line-height: 1.4;"
+              @click="filterTableByOrphanedUser(u)"
+            >
+              {{ u.name }}
+            </button>
+            <span v-if="orphanedAccessLevelUsers.length > 3" class="fw-semibold text-warning-emphasis">
+              +{{ orphanedAccessLevelUsers.length - 3 }} more
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="btn-close btn-sm flex-shrink-0"
+          aria-label="Dismiss orphaned access level warning"
+          @click="orphanedNoticeDismissed = true"
+        ></button>
+      </div>
 
       <!-- Actual DataTable -->
       <!-- Gene - Nov, 14, 2026: Enable resizable/draggable columns with expand mode, persisted column-resize-end handler, and click propagation guard so resizer drags never trigger sorting. -->
@@ -908,8 +954,17 @@
           </span>
           -->
           <!-- Gene - Oct 13, 2026: Format Access Level names with shortCodes matching Menu List conventions -->
-          <span v-else-if="isMenuEndpoint && (col.toLowerCase() === 'name' || normalizeColKey(col) === 'name')" class="d-inline-flex align-items-center gap-2">
+          <span v-else-if="isMenuEndpoint && (col.toLowerCase() === 'name' || normalizeColKey(col) === 'name')" class="d-inline-flex align-items-center gap-2 flex-wrap">
             <span class="fw-medium text-body">{{ getMenuDisplayName(slotProps.data) || slotProps.data[col] || '-' }}</span>
+            <!-- Gene - Dec, 5, 2026: flag browser-local menu toggles not yet backed by /api/Menus -->
+            <span
+              v-if="slotProps.data?.isClientMenu"
+              class="badge rounded-pill bg-info bg-opacity-10 text-info border border-info border-opacity-25 fw-semibold sfa-tracker-client-menu-local-badge"
+              style="font-size: 0.68rem;"
+              v-tooltip.top="'Toggled in this browser only until seeded in /api/Menus'"
+            >
+              Local only
+            </span>
           </span>
           <span v-else-if="isAccessLevelEndpoint && (col.toLowerCase() === 'name' || normalizeColKey(col) === 'name')" class="d-inline-flex align-items-center gap-2">
             <span class="fw-medium text-body">{{ getAccessLevelDisplayName(slotProps.data) || slotProps.data[col] || '-' }}</span>
@@ -1286,6 +1341,9 @@
       <div v-if="saveError" id="form-error-create" class="alert alert-danger d-flex align-items-center rounded-3 p-2 mb-3 small sfa-tracker-dialog-create-error">
         <i class="pi pi-exclamation-triangle me-2"></i> {{ saveError }}
       </div>
+
+      <!-- Gene - Dec, 5, 2026: show non-blocking warnings before Create save -->
+      <FormGuardBanner :warnings="createFormWarnings" @action="handleFormGuardAction" />
 
       <!-- Field search: narrows every section card below to the matching fields -->
       <div class="sfa-field-search d-flex align-items-center gap-2 mt-2 mb-2 pe-2">
@@ -2064,6 +2122,21 @@
                         style="font-size: 0.68rem;"
                       >
                         Duplicate email ({{ getDuplicateEmailGroup(slotProps.option.email).count }})
+                      </span>
+                      <!-- Gene - Dec, 5, 2026: badge inactive or unmatched assignee emails in assignee dropdowns -->
+                      <span
+                        v-else-if="assignableUsersSource.length > 0 && getAssignedEmailStatus(slotProps.option.email).allInactive"
+                        class="badge rounded-pill bg-secondary-subtle text-secondary border fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        Inactive
+                      </span>
+                      <span
+                        v-else-if="assignableUsersSource.length > 0 && getAssignedEmailStatus(slotProps.option.email).isUnmatched"
+                        class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25 fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        No user account
                       </span>
                     </div>
                     <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
@@ -3986,11 +4059,23 @@
                 </div>
               </template>
 
-              <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate email selection -->
+              <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate, inactive, or unmatched email selection -->
+              <!--
               <AssignedEmailFieldHint
                 v-if="shouldShowAssignedEmailHint(sec, col)"
                 :selected-email="String(formData[col] || '')"
                 :groups="assignableUserDuplicateEmailGroups"
+                :can-manage-users="canManageUsersPage"
+                @open-users="openUsersForDuplicateEmail"
+              />
+              -->
+              <AssignedEmailFieldHint
+                v-if="shouldShowAssignedEmailHint(sec, col)"
+                :selected-email="String(formData[col] || '')"
+                :groups="assignableUserDuplicateEmailGroups"
+                :users="assignableUsersSource"
+                :dispatch-status="getDispatchStatusValue(formData)"
+                :endpoint="props.endpoint"
                 :can-manage-users="canManageUsersPage"
                 @open-users="openUsersForDuplicateEmail"
               />
@@ -4794,6 +4879,9 @@
         <i class="pi pi-exclamation-triangle me-2"></i> {{ editError }}
       </div>
 
+      <!-- Gene - Dec, 5, 2026: show non-blocking warnings before Edit save -->
+      <FormGuardBanner :warnings="editFormWarnings" @action="handleFormGuardAction" />
+
       <!-- Field search: narrows every section card below to the matching fields -->
       <div class="sfa-field-search d-flex align-items-center gap-2 mt-2 mb-2 pe-2">
         <div class="position-relative toolbar-search-wrapper sfa-field-search-wrapper flex-grow-1">
@@ -5578,6 +5666,21 @@
                         style="font-size: 0.68rem;"
                       >
                         Duplicate email ({{ getDuplicateEmailGroup(slotProps.option.email).count }})
+                      </span>
+                      <!-- Gene - Dec, 5, 2026: badge inactive or unmatched assignee emails in assignee dropdowns -->
+                      <span
+                        v-else-if="assignableUsersSource.length > 0 && getAssignedEmailStatus(slotProps.option.email).allInactive"
+                        class="badge rounded-pill bg-secondary-subtle text-secondary border fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        Inactive
+                      </span>
+                      <span
+                        v-else-if="assignableUsersSource.length > 0 && getAssignedEmailStatus(slotProps.option.email).isUnmatched"
+                        class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25 fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        No user account
                       </span>
                     </div>
                     <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
@@ -7198,11 +7301,23 @@
                 </div>
               </template>
 
-              <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate email selection -->
+              <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate, inactive, or unmatched email selection -->
+              <!--
               <AssignedEmailFieldHint
                 v-if="shouldShowAssignedEmailHint(sec, col)"
                 :selected-email="String(editFormData[col] || '')"
                 :groups="assignableUserDuplicateEmailGroups"
+                :can-manage-users="canManageUsersPage"
+                @open-users="openUsersForDuplicateEmail"
+              />
+              -->
+              <AssignedEmailFieldHint
+                v-if="shouldShowAssignedEmailHint(sec, col)"
+                :selected-email="String(editFormData[col] || '')"
+                :groups="assignableUserDuplicateEmailGroups"
+                :users="assignableUsersSource"
+                :dispatch-status="getDispatchStatusValue(editFormData)"
+                :endpoint="props.endpoint"
                 :can-manage-users="canManageUsersPage"
                 @open-users="openUsersForDuplicateEmail"
               />
@@ -7256,6 +7371,13 @@
             </div>
           </dl>
 
+          <!-- Gene - Dec, 5, 2026: show downstream impact warnings before permanent hard delete -->
+          <FormGuardBanner
+            v-if="deleteImpactWarnings.length"
+            :warnings="deleteImpactWarnings"
+            class="mt-2 mb-0"
+          />
+
           <p class="small text-danger mb-0 mt-2">This cannot be undone.</p>
         </div>
       </div>
@@ -7306,6 +7428,15 @@
         <i class="pi pi-exclamation-triangle me-2"></i>
         <span>{{ createJoFromAppError }}</span>
       </div>
+
+      <!-- Gene - Dec, 5, 2026: warn and gate Create JO on unverified high-risk KYC flags -->
+      <FormGuardBanner
+        :warnings="createJoKycGate.warnings"
+        :require-acknowledge="createJoKycGate.requiresConfirm"
+        v-model:acknowledged="createJoKycAcknowledged"
+        checkbox-id="create-jo-kyc-ack"
+        acknowledge-label="I have reviewed these high-risk KYC flags and confirm creating this Job Order"
+      />
 
       <div class="d-flex align-items-start gap-3 py-2">
         <i class="pi pi-file-plus text-success fs-1"></i>
@@ -7370,6 +7501,21 @@
                       >
                         Duplicate email ({{ getDuplicateEmailGroup(slotProps.option.email).count }})
                       </span>
+                      <!-- Gene - Dec, 5, 2026: badge inactive or unmatched assignee emails in assignee dropdowns -->
+                      <span
+                        v-else-if="assignableUsersSource.length > 0 && getAssignedEmailStatus(slotProps.option.email).allInactive"
+                        class="badge rounded-pill bg-secondary-subtle text-secondary border fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        Inactive
+                      </span>
+                      <span
+                        v-else-if="assignableUsersSource.length > 0 && getAssignedEmailStatus(slotProps.option.email).isUnmatched"
+                        class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25 fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        No user account
+                      </span>
                     </div>
                     <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
                   </div>
@@ -7388,11 +7534,24 @@
                 class="w-100 p-inputtext-sm"
               />
             </div>
-            <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate email in Create JO modal -->
+            <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate, inactive, or unmatched email in Create JO modal -->
+            <!--
             <div class="col-12">
               <AssignedEmailFieldHint
                 :selected-email="String(createJoAssignedEmail || '')"
                 :groups="assignableUserDuplicateEmailGroups"
+                :can-manage-users="canManageUsersPage"
+                @open-users="openUsersForDuplicateEmail"
+              />
+            </div>
+            -->
+            <div class="col-12">
+              <AssignedEmailFieldHint
+                :selected-email="String(createJoAssignedEmail || '')"
+                :groups="assignableUserDuplicateEmailGroups"
+                :users="assignableUsersSource"
+                :dispatch-status="appRecordForJobOrderCreate ? resolveJobOrderInitialStatusFromApplication(appRecordForJobOrderCreate) : ''"
+                endpoint="JobOrders"
                 :can-manage-users="canManageUsersPage"
                 @open-users="openUsersForDuplicateEmail"
               />
@@ -7410,11 +7569,22 @@
             :disabled="creatingJobOrderFromApp"
             @click="displayCreateJoFromAppDialog = false"
           />
+          <!--
           <Button
             label="Create Job Order"
             icon="pi pi-check"
             class="p-button-success p-button-sm rounded-3 px-3 shadow-xs"
             :loading="creatingJobOrderFromApp"
+            @click="confirmCreateJobOrderFromApp"
+          />
+          -->
+          <!-- Gene - Dec, 5, 2026: require KYC acknowledgement when high-risk flags are present -->
+          <Button
+            label="Create Job Order"
+            icon="pi pi-check"
+            class="p-button-success p-button-sm rounded-3 px-3 shadow-xs"
+            :loading="creatingJobOrderFromApp"
+            :disabled="creatingJobOrderFromApp || (createJoKycGate.requiresConfirm && !createJoKycAcknowledged)"
             @click="confirmCreateJobOrderFromApp"
           />
         </div>
@@ -7636,6 +7806,31 @@
           </button>
         </div>
 
+        <!-- Gene - Dec, 5, 2026: warn if closing an Application leaves a linked Job Order open -->
+        <div
+          v-if="quickStatusWarning"
+          class="alert alert-warning py-1.5 px-2 mb-2 rounded-2 d-flex flex-column gap-1 sfa-tracker-quick-status-warning"
+          style="font-size: 0.74rem;"
+          role="status"
+        >
+          <div class="d-flex align-items-start gap-1.5">
+            <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+            <div>
+              <strong>{{ quickStatusWarning.title }}:</strong>
+              {{ quickStatusWarning.message }}
+            </div>
+          </div>
+          <button
+            v-if="quickStatusWarning.actionLabel"
+            type="button"
+            class="btn btn-link btn-sm p-0 text-decoration-underline fw-semibold text-reset align-self-start"
+            style="font-size: 0.74rem;"
+            @click="closeQuickStatusPopover(); goToLinkedJobOrder(quickStatusRecord)"
+          >
+            {{ quickStatusWarning.actionLabel }}
+          </button>
+        </div>
+
         <div class="d-flex align-items-center justify-content-end gap-2 pt-2 border-top">
           <Button
             label="Cancel"
@@ -7658,6 +7853,17 @@
         </div>
       </div>
     </Popover>
+
+    <!-- Gene - Dec, 5, 2026: readiness check dialog before provisioning BillingDetails from an Activated Job Order -->
+    <ProvisionBillingReadinessDialog
+      v-model:visible="displayProvisionBillingDialog"
+      :loading="provisionBillingLoading"
+      :submitting="provisioningBillingFromJo"
+      :readiness="provisionBillingReadiness"
+      :job-order="provisionBillingTargetJo"
+      @confirm="confirmProvisionBillingFromJobOrder"
+      @open-existing-billing="openExistingBillingFromProvision"
+    />
   </div>
 </template>
 
@@ -7754,6 +7960,7 @@ import {
 // Gene - Nov, 18, 2026: Import Application-to-JobOrder automation helpers
 import {
   isApplicationEligibleForJobOrder,
+  resolveJobOrderInitialStatusFromApplication,
   mapApplicationToJobOrderSeed,
   buildApplicationJobOrderSummary,
   hasApplicationHouseFrontPhoto
@@ -7872,6 +8079,37 @@ import AssignedEmailFieldHint from './AssignedEmailFieldHint.vue'
 // import { findDuplicateUserEmails } from '../utils/userEmailDuplicates'
 // Gene - Dec, 5, 2026: also import findDuplicateEmailGroup for inline Assigned Email field warnings
 import { findDuplicateUserEmails, findDuplicateEmailGroup } from '../utils/userEmailDuplicates'
+// Gene - Dec, 5, 2026: import reusable FormGuardBanner and Pack A user/assignment guard helpers
+import FormGuardBanner from './FormGuardBanner.vue'
+import {
+  findUsersMissingEmail,
+  resolveAssignedEmailStatus,
+  buildUserFormWarnings
+} from '../utils/userAssignmentGuards'
+// Gene - Dec, 5, 2026: import Pack B lifecycle guards and billing readiness dialog
+import ProvisionBillingReadinessDialog from './ProvisionBillingReadinessDialog.vue'
+import {
+  evaluateCreateJobOrderKycGate,
+  evaluateBillingProvisionReadiness,
+  findActiveServiceOrderConflicts,
+  getCancelAppWithActiveJobOrderWarning,
+  wasJobOrderBillingDayAutoDefaulted
+} from '../utils/lifecycleGuards'
+// Gene - Dec, 5, 2026: import Pack C status scoping, access-level, and delete-impact guards
+import {
+  findDuplicateRecordByScopedName,
+  getCanonicalStatusEditWarning,
+  findUsersWithOrphanedAccessLevel,
+  getProtectedAccessLevelWarning,
+  analyzeDeleteImpact
+} from '../utils/configPermissionGuards'
+// Gene - Dec, 5, 2026: import Pack D operational guards for plant, payments, promos, and inventory
+import {
+  evaluatePlantConflicts,
+  evaluatePaymentWarnings,
+  evaluatePromoAndDiscountWarnings,
+  evaluateInventoryWarnings
+} from '../utils/operationsGuards'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -15149,6 +15387,325 @@ const openUsersForDuplicateEmail = (email) => {
   router.push(cleanEmail ? { path: '/user', query: { search: cleanEmail } } : { path: '/user' })
 }
 
+// Gene - Dec, 5, 2026: Pack A user, missing-email, inactive/unmatched assignee, and form warning helpers
+const jobOrdersLookupList = ref([])
+let jobOrdersLookupPromise = null
+
+const ensureJobOrdersLookupLoaded = () => {
+  if (jobOrdersLookupPromise) return jobOrdersLookupPromise
+  jobOrdersLookupPromise = CrudService.list('JobOrders')
+    .then(res => {
+      jobOrdersLookupList.value = unwrapList(res)
+      return jobOrdersLookupList.value
+    })
+    .catch(() => {
+      jobOrdersLookupPromise = null
+      return []
+    })
+  return jobOrdersLookupPromise
+}
+
+// Gene - Dec, 5, 2026: shared single-flight lazy lookups for Pack C delete impact and Pack D form checks
+const lcpNapLocationsLookupList = ref([])
+let lcpNapLocationsLookupPromise = null
+const ensureLcpNapLocationsLookupLoaded = () => {
+  if (lcpNapLocationsLookupPromise) return lcpNapLocationsLookupPromise
+  lcpNapLocationsLookupPromise = CrudService.list('LCPNapLocations')
+    .then(res => {
+      lcpNapLocationsLookupList.value = unwrapList(res)
+      return lcpNapLocationsLookupList.value
+    })
+    .catch(() => {
+      lcpNapLocationsLookupPromise = null
+      return []
+    })
+  return lcpNapLocationsLookupPromise
+}
+
+const promotionsLookupList = ref([])
+let promotionsLookupPromise = null
+const ensurePromotionsLookupLoaded = () => {
+  if (promotionsLookupPromise) return promotionsLookupPromise
+  promotionsLookupPromise = CrudService.list('Promotions')
+    .then(res => {
+      promotionsLookupList.value = unwrapList(res)
+      return promotionsLookupList.value
+    })
+    .catch(() => {
+      promotionsLookupPromise = null
+      return []
+    })
+  return promotionsLookupPromise
+}
+
+const billingDetailsLookupList = ref([])
+let billingDetailsLookupPromise = null
+const ensureBillingDetailsLookupLoaded = () => {
+  if (billingDetailsLookupPromise) return billingDetailsLookupPromise
+  billingDetailsLookupPromise = CrudService.list('BillingDetails')
+    .then(res => {
+      billingDetailsLookupList.value = unwrapList(res)
+      return billingDetailsLookupList.value
+    })
+    .catch(() => {
+      billingDetailsLookupPromise = null
+      return []
+    })
+  return billingDetailsLookupPromise
+}
+
+const inventoryItemsLookupList = ref([])
+let inventoryItemsLookupPromise = null
+const ensureInventoryItemsLookupLoaded = () => {
+  if (inventoryItemsLookupPromise) return inventoryItemsLookupPromise
+  inventoryItemsLookupPromise = CrudService.list('InventoryItem')
+    .then(res => {
+      inventoryItemsLookupList.value = unwrapList(res)
+      return inventoryItemsLookupList.value
+    })
+    .catch(() => {
+      inventoryItemsLookupPromise = null
+      return []
+    })
+  return inventoryItemsLookupPromise
+}
+
+const orphanedNoticeDismissed = ref(false)
+const orphanedAccessLevelUsers = computed(() => (
+  isUserEndpoint.value
+    ? findUsersWithOrphanedAccessLevel({ users: scopedData.value, accessLevels: accessLevels.value })
+    : []
+))
+
+watch(
+  () => orphanedAccessLevelUsers.value.map(u => `${u.id ?? ''}:${u.accesslevel_id ?? ''}`).join('|'),
+  () => {
+    orphanedNoticeDismissed.value = false
+  }
+)
+
+const filterTableByOrphanedUser = (user) => {
+  const term = String(user?.username || user?.email || user?.name || '').trim()
+  if (!term) return
+  searchInput.value = term
+  applySearchImmediate()
+}
+
+const assignableUsersSource = computed(() => {
+  if (isUserEndpoint.value) {
+    return Array.isArray(data.value) ? data.value : []
+  }
+  const combined = [...(usersList.value || []), ...(userStore.users || [])]
+  const seen = new Set()
+  const out = []
+  for (const u of combined) {
+    if (!u || typeof u !== 'object') continue
+    const key = u.id !== undefined && u.id !== null
+      ? `id:${String(u.id).trim()}`
+      : `anon:${String(u.username || '').trim().toLowerCase()}|${String(u.email || '').trim().toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(u)
+  }
+  return out
+})
+
+const activeUsersMissingEmail = computed(() => (
+  isUserEndpoint.value ? findUsersMissingEmail(scopedData.value) : []
+))
+
+const getAssignedEmailStatus = (email) => (
+  resolveAssignedEmailStatus({
+    email,
+    users: assignableUsersSource.value,
+    duplicateGroups: assignableUserDuplicateEmailGroups.value
+  })
+)
+
+const getDispatchStatusValue = (formObj) => {
+  if (!formObj || typeof formObj !== 'object') return ''
+  if (isServiceOrderEndpoint.value) {
+    return String(formObj.visitStatus ?? formObj.visit_status ?? '').trim()
+  }
+  return String(formObj.status ?? formObj.Status ?? '').trim()
+}
+
+const collectFormWarnings = (scope, form) => {
+  if (!form || typeof form !== 'object') return []
+  const warnings = []
+
+  if (isUserEndpoint.value) {
+    warnings.push(...buildUserFormWarnings({
+      scope,
+      form,
+      baseSnapshot: scope === 'edit' ? editBaseSnapshot.value : null,
+      users: assignableUsersSource.value,
+      hasAccessLevelNameScope: hasAccessLevelNameScope.value,
+      matchedScopedAccessLevelIds: matchedScopedAccessLevelIds.value,
+      jobOrders: jobOrdersLookupList.value,
+      serviceOrders: serviceOrderStore.serviceOrders
+    }))
+  }
+
+  // Gene - Dec, 5, 2026: Pack B checks for open Service Orders, cancelling Applications with open Job Orders, and defaulted billingDay
+  if (isServiceOrderEndpoint.value) {
+    const combinedSo = [
+      ...(Array.isArray(serviceOrderStore.serviceOrders) ? serviceOrderStore.serviceOrders : []),
+      ...(Array.isArray(data.value) ? data.value : [])
+    ]
+    const conflict = findActiveServiceOrderConflicts({
+      accountNumber: form.accountNumber ?? form.accountNo,
+      username: form.username,
+      serviceOrders: combinedSo,
+      excludeId: scope === 'edit' ? editingRecordId.value : null
+    })
+    if (conflict.warning) {
+      warnings.push(conflict.warning)
+    }
+  }
+
+  if (scope === 'edit' && isApplicationEndpoint.value) {
+    const appKey = getApplicationLookupId(form)
+    const linkedJobOrder = appKey ? appJobOrderLinkMap.value[appKey]?.jobOrder : null
+    const cancelWarn = getCancelAppWithActiveJobOrderWarning({
+      nextStatus: form.status ?? form.Status,
+      linkedJobOrder
+    })
+    if (cancelWarn) {
+      warnings.push(cancelWarn)
+    }
+  }
+
+  if (scope === 'edit' && isJobOrderEndpoint.value && wasJobOrderBillingDayAutoDefaulted(editJobOrderOriginalBillingDay.value, form.billingDay)) {
+    warnings.push({
+      code: 'JO_BILLING_DAY_AUTO_DEFAULTED',
+      severity: 'info',
+      title: 'Billing Day auto-defaulted to 1',
+      message: 'This Job Order originally had a blank Billing Day and was set to 1 so you can save. Change it if the subscriber has a different billing day.'
+    })
+  }
+
+  // Gene - Dec, 5, 2026: Pack C warnings before renaming canonical Status codes or protected Access Levels
+  if (scope === 'edit' && isStatusEndpoint.value) {
+    const statusWarn = getCanonicalStatusEditWarning({
+      record: editBaseSnapshot.value || form,
+      nextName: form.name ?? form.Name,
+      action: 'edit'
+    })
+    if (statusWarn) warnings.push(statusWarn)
+  }
+
+  if (scope === 'edit' && isAccessLevelEndpoint.value) {
+    const roleWarn = getProtectedAccessLevelWarning({
+      record: editBaseSnapshot.value || form,
+      nextName: form.name ?? form.Name,
+      action: 'edit'
+    })
+    if (roleWarn) warnings.push(roleWarn)
+  }
+
+  // Gene - Dec, 5, 2026: Pack D checks for plant ports/capacity/SNs, payments, promos/discounts, and inventory
+  const excludeId = scope === 'edit' ? editingRecordId.value : null
+
+  if (isLcpNapEndpoint.value || isJobOrderEndpoint.value || isBillingEndpoint.value) {
+    warnings.push(...evaluatePlantConflicts({
+      endpoint: props.endpoint,
+      form,
+      excludeId,
+      lcpNapLocations: isLcpNapEndpoint.value ? data.value : lcpNapLocationsLookupList.value,
+      lcps: lcpsList.value,
+      naps: napsList.value,
+      jobOrders: isJobOrderEndpoint.value ? data.value : jobOrdersLookupList.value,
+      billingDetails: isBillingEndpoint.value ? data.value : billingDetailsLookupList.value
+    }))
+  }
+
+  if (isPaymentEndpoint.value) {
+    warnings.push(...evaluatePaymentWarnings({
+      form,
+      payments: data.value,
+      billingDetails: billingAccountsList.value.length ? billingAccountsList.value : billingDetailsLookupList.value,
+      excludeId
+    }))
+  }
+
+  if (isDiscountTypeEndpoint.value || isPromotionEndpoint.value || isDiscountEndpoint.value) {
+    warnings.push(...evaluatePromoAndDiscountWarnings({
+      endpoint: props.endpoint,
+      form,
+      discountTypes: isDiscountTypeEndpoint.value ? data.value : discountTypesList.value,
+      promotions: isPromotionEndpoint.value ? data.value : promotionsLookupList.value,
+      excludeId
+    }))
+  }
+
+  if (isInventoryLogEndpoint.value || isInventoryItemEndpoint.value) {
+    warnings.push(...evaluateInventoryWarnings({
+      endpoint: props.endpoint,
+      form,
+      inventoryItems: isInventoryItemEndpoint.value ? data.value : inventoryItemsLookupList.value,
+      excludeId
+    }))
+  }
+
+  return warnings
+}
+
+const deleteImpactWarnings = computed(() => {
+  if (!displayDeleteDialog.value || !recordToDelete.value) return []
+  return analyzeDeleteImpact({
+    endpoint: props.endpoint,
+    record: recordToDelete.value,
+    currentUserId: authStore.user?.id ?? null,
+    lookups: {
+      users: assignableUsersSource.value,
+      jobOrders: isJobOrderEndpoint.value ? data.value : jobOrdersLookupList.value,
+      serviceOrders: isServiceOrderEndpoint.value ? data.value : serviceOrderStore.serviceOrders,
+      plans: isPlanEndpoint.value ? data.value : plansList.value,
+      promotions: isPromotionEndpoint.value ? data.value : promotionsLookupList.value,
+      lcpNapLocations: isLcpNapEndpoint.value ? data.value : lcpNapLocationsLookupList.value,
+      billingDetails: isBillingEndpoint.value ? data.value : billingDetailsLookupList.value,
+      accessLevelMenus: accessLevelMenus.value
+    }
+  })
+})
+
+const createFormWarnings = computed(() => (
+  displayCreateDialog.value ? collectFormWarnings('create', formData.value) : []
+))
+
+const editFormWarnings = computed(() => (
+  displayEditDialog.value ? collectFormWarnings('edit', editFormData.value) : []
+))
+
+/*
+const handleFormGuardAction = (warning) => {
+  const payload = warning?.actionPayload
+  if (!payload || typeof payload !== 'object') return
+  if (payload.type === 'open-users') {
+    openUsersForDuplicateEmail(payload.email || '')
+  }
+}
+*/
+const handleFormGuardAction = (warning) => {
+  const payload = warning?.actionPayload
+  if (!payload || typeof payload !== 'object') return
+  if (payload.type === 'open-users') {
+    openUsersForDuplicateEmail(payload.email || '')
+    return
+  }
+  if (payload.type === 'open-service-order' && payload.record) {
+    displayCreateDialog.value = false
+    displayEditDialog.value = false
+    openViewDialog(payload.record)
+    return
+  }
+  if (payload.type === 'go-to-linked-jo') {
+    displayEditDialog.value = false
+    goToLinkedJobOrder(editFormData.value)
+  }
+}
+
 const getPlanOptions = (col, currentVal) => {
   const isIdField = col && (col.toLowerCase() === 'planid' || col.toLowerCase() === 'plan_id')
   /*
@@ -15938,6 +16495,8 @@ const fetchFormLookups = () => {
         name: item.name || `Plan #${item.id}`,
         id: item.id,
         amount: item.amount,
+        // Gene - Dec, 5, 2026: keep discountId on plan lookup items for delete-impact checks
+        discountId: item.discountId,
         value: item.name || item.id
       }))
     }
@@ -16027,6 +16586,10 @@ const fetchDiscountTypesLookup = (force = false) => {
           id: resolvedId,
           amount: amt,
           planId: item.planId,
+          // Gene - Dec, 5, 2026: keep isActive and date bounds for promo/discount guard checks
+          isActive: item.isActive,
+          startDate: item.startDate,
+          endDate: item.endDate,
           value: resolvedId
         }
       })
@@ -17191,22 +17754,35 @@ const nameColumn = () => formColumns.value.find(c => c.toLowerCase() === 'name')
  * loaded set, so it is a guard rather than a constraint: the backend enforces no
  * uniqueness at all, and two operators saving at once can still both get through.
  */
+// Gene - Dec, 5, 2026: scope Status duplicate checks by type and name while keeping name check for other tables
+// const findDuplicateByName = (scope) => {
+//   const nameCol = nameColumn()
+//   if (!nameCol) return null
+//   const form = formForScope(scope).value
+//   const candidate = String(form?.[nameCol] ?? '').trim().toLowerCase()
+//   if (!candidate) return null
+//
+//   const rows = Array.isArray(data.value) ? data.value : []
+//   const currentId = scope === 'edit' ? editingRecordId.value : null
+//   const clash = rows.find(row => {
+//     const rowId = getRecordId(row)
+//     if (currentId !== null && currentId !== undefined && String(rowId) === String(currentId)) return false
+//     return String(row[nameCol] ?? '').trim().toLowerCase() === candidate
+//   })
+//   if (!clash) return null
+//   return { id: getRecordId(clash), name: String(clash[nameCol] ?? '').trim() }
+// }
 const findDuplicateByName = (scope) => {
   const nameCol = nameColumn()
   if (!nameCol) return null
-  const form = formForScope(scope).value
-  const candidate = String(form?.[nameCol] ?? '').trim().toLowerCase()
-  if (!candidate) return null
-
-  const rows = Array.isArray(data.value) ? data.value : []
-  const currentId = scope === 'edit' ? editingRecordId.value : null
-  const clash = rows.find(row => {
-    const rowId = getRecordId(row)
-    if (currentId !== null && currentId !== undefined && String(rowId) === String(currentId)) return false
-    return String(row[nameCol] ?? '').trim().toLowerCase() === candidate
+  return findDuplicateRecordByScopedName({
+    rows: data.value,
+    endpoint: props.endpoint,
+    form: formForScope(scope).value,
+    nameCol,
+    excludeId: scope === 'edit' ? editingRecordId.value : null,
+    getRecordId
   })
-  if (!clash) return null
-  return { id: getRecordId(clash), name: String(clash[nameCol] ?? '').trim() }
 }
 
 /**
@@ -17258,7 +17834,11 @@ const runPreSubmitChecks = async (scope) => {
   const duplicate = findDuplicateByName(scope)
   if (duplicate) {
     const nameCol = nameColumn()
-    const msg = `${formatLabel(nameCol)} "${duplicate.name}" is already used by record #${duplicate.id}. Names identify this record everywhere else in the system, so pick a different one.`
+    // Gene - Dec, 5, 2026: include Status type code in duplicate-name message when scoped by type
+    // const msg = `${formatLabel(nameCol)} "${duplicate.name}" is already used by record #${duplicate.id}. Names identify this record everywhere else in the system, so pick a different one.`
+    const msg = duplicate.type
+      ? `${formatLabel(nameCol)} "${duplicate.name}" already exists under type "${duplicate.type}" (record #${duplicate.id}). Pick a different code or type.`
+      : `${formatLabel(nameCol)} "${duplicate.name}" is already used by record #${duplicate.id}. Names identify this record everywhere else in the system, so pick a different one.`
     setError(msg)
     fieldErrors.value[scope] = { ...(fieldErrors.value[scope] || {}), [nameCol]: 'Already in use' }
     toast.add({ severity: 'warn', summary: 'Duplicate name', detail: msg, life: 6000 })
@@ -18651,6 +19231,20 @@ const openCreateDialog = (prefill = null) => {
     ? prefill
     : null
   clearFieldSearch('create')
+  // Gene - Dec, 5, 2026: load open Service Orders in background so duplicate ticket check runs on Create
+  if (isServiceOrderEndpoint.value) {
+    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  }
+  // Gene - Dec, 5, 2026: warm Pack D operational lookups on Create open
+  if (isJobOrderEndpoint.value || isBillingEndpoint.value) {
+    ensureLcpNapLocationsLookupLoaded()
+    ensureBillingDetailsLookupLoaded()
+    ensureJobOrdersLookupLoaded()
+  } else if (isInventoryLogEndpoint.value || isInventoryItemEndpoint.value) {
+    ensureInventoryItemsLookupLoaded()
+  } else if (isPromotionEndpoint.value) {
+    ensurePromotionsLookupLoaded()
+  }
   // Gene - Nov, 28, 2026: Collapse bottom Archive section by default when Create dialog opens
   resetArchivedSectionState('create')
   resetAddressPin('create')
@@ -21235,6 +21829,31 @@ const openEditDialog = async (record) => {
     const disp = getAccessLevelDisplayName(editFormData.value)
     if (disp) editFormData.value.name = disp
   }
+  // Gene - Dec, 5, 2026: load JobOrders and ServiceOrders in background on Users Edit so email-change warnings show open ticket counts
+  if (isUserEndpoint.value) {
+    ensureJobOrdersLookupLoaded()
+    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  }
+  // Gene - Dec, 5, 2026: preload Service Orders on ServiceOrder Edit and linked JO on Application Edit
+  if (isServiceOrderEndpoint.value) {
+    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  }
+  // Gene - Dec, 5, 2026: warm Pack D operational lookups on Edit open
+  if (isJobOrderEndpoint.value || isBillingEndpoint.value) {
+    ensureLcpNapLocationsLookupLoaded()
+    ensureBillingDetailsLookupLoaded()
+    ensureJobOrdersLookupLoaded()
+  } else if (isInventoryLogEndpoint.value || isInventoryItemEndpoint.value) {
+    ensureInventoryItemsLookupLoaded()
+  } else if (isPromotionEndpoint.value) {
+    ensurePromotionsLookupLoaded()
+  }
+  if (isApplicationEndpoint.value) {
+    const appKey = getApplicationLookupId(normRecord)
+    if (appKey && !appJobOrderLinkMap.value[appKey]) {
+      checkSingleApplicationJobOrderLink(normRecord, appJoSyncEpoch)
+    }
+  }
   // Gene - Nov 6, 2026: Normalize Job Order house front fields so only canonical houseFront exists on editFormData
   if (isJobOrderEndpoint.value && editFormData.value) {
     if (!editFormData.value.houseFront && editFormData.value.houseFrontPicture) {
@@ -21242,6 +21861,8 @@ const openEditDialog = async (record) => {
     }
     delete editFormData.value.houseFrontPicture
     delete editFormData.value.housefrontpicture
+    // Gene - Dec, 5, 2026: track whether billingDay was originally blank before auto-defaulting to '1'
+    editJobOrderOriginalBillingDay.value = editFormData.value.billingDay
     // Gene - Nov 7, 2026: Default blank/null billingDay to '1' and attach persisted Job Order images on openEditDialog so existing rows with null billingDay can save image uploads and show previews immediately
     if (editFormData.value.billingDay === null || editFormData.value.billingDay === undefined || editFormData.value.billingDay === '') {
       editFormData.value.billingDay = '1'
@@ -23051,6 +23672,22 @@ const confirmDelete = (record) => {
   deleteError.value = null
   recordToDelete.value = record
   displayDeleteDialog.value = true
+  // Gene - Dec, 5, 2026: warm downstream lookups so delete-impact warnings show before confirming
+  const ep = String(props.endpoint || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '').replace(/[-_]/g, '')
+  if (ep === 'accesslevel' || ep === 'accesslevels') {
+    if (!assignableUsersSource.value.length) fetchUsersLookup()
+  } else if (ep === 'users' || ep === 'user') {
+    ensureJobOrdersLookupLoaded()
+    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  } else if (ep === 'discounttypes' || ep === 'discounttype') {
+    if (!plansList.value.length) fetchFormLookups()
+    ensurePromotionsLookupLoaded()
+  } else if (ep === 'lcps' || ep === 'lcp' || ep === 'naps' || ep === 'nap') {
+    ensureLcpNapLocationsLookupLoaded()
+  } else if (ep === 'plans' || ep === 'plan') {
+    ensureBillingDetailsLookupLoaded()
+    ensureJobOrdersLookupLoaded()
+  }
 }
 
 /**
@@ -23518,6 +24155,19 @@ const quickStatusOptions = computed(() => {
 const quickStatusTitle = computed(() =>
   formatQuickStatusTitle(quickStatusCol.value, formatLabel)
 )
+
+// Gene - Dec, 5, 2026: warn inside quick-status popover if closing an Application leaves its Job Order active
+const quickStatusWarning = computed(() => {
+  if (!isApplicationEndpoint.value || !quickStatusRecord.value) return null
+  const colNorm = normalizeColKey(quickStatusCol.value || 'status')
+  if (colNorm !== 'status') return null
+  const appKey = getApplicationLookupId(quickStatusRecord.value)
+  const linkedJobOrder = appKey ? appJobOrderLinkMap.value[appKey]?.jobOrder : null
+  return getCancelAppWithActiveJobOrderWarning({
+    nextStatus: quickStatusDraft.value,
+    linkedJobOrder
+  })
+})
 
 // const quickStatusSubtitle = computed(() =>
 //   formatQuickStatusSubtitle(
@@ -24741,11 +25391,18 @@ const toggleMenuLink = async (menuRow) => {
     
     clientMenuTick.value++
 
+    // Gene - Dec, 5, 2026: tell the admin that client-only menu toggles save in this browser only
+    // toast.add({
+    //   severity: nextState ? 'success' : 'info',
+    //   summary: nextState ? 'Permission Linked' : 'Permission Unlinked',
+    //   detail: `${nextState ? 'Linked' : 'Unlinked'} "${menuName}" for "${roleName}"`,
+    //   life: 3000
+    // })
     toast.add({
       severity: nextState ? 'success' : 'info',
       summary: nextState ? 'Permission Linked' : 'Permission Unlinked',
-      detail: `${nextState ? 'Linked' : 'Unlinked'} "${menuName}" for "${roleName}"`,
-      life: 3000
+      detail: `${nextState ? 'Linked' : 'Unlinked'} "${menuName}" for "${roleName}" (saved in this browser only)`,
+      life: 4000
     })
 
     window.dispatchEvent(new CustomEvent('accesslevelmenu-updated', {
@@ -25135,6 +25792,18 @@ const createJoFromAppError = ref(null)
 const createJoAssignedEmail = ref('')
 const createJoDateInstalled = ref(null)
 const provisioningBillingFromJo = ref(false)
+// Gene - Dec, 5, 2026: Pack B state for KYC Create-JO gate, Billing readiness modal, and JO billingDay default tracking
+const createJoKycAcknowledged = ref(false)
+const createJoKycGate = computed(() => (
+  evaluateCreateJobOrderKycGate(
+    appRecordForJobOrderCreate.value ? getApplicationKycEvaluation(appRecordForJobOrderCreate.value) : null
+  )
+))
+const editJobOrderOriginalBillingDay = ref(null)
+const displayProvisionBillingDialog = ref(false)
+const provisionBillingLoading = ref(false)
+const provisionBillingTargetJo = ref(null)
+const provisionBillingReadiness = ref(null)
 
 const isJobOrderActivatedRecord = (record) => {
   const rec = unwrapRecordArg(record)
@@ -25142,8 +25811,98 @@ const isJobOrderActivatedRecord = (record) => {
   return String(rec.status ?? '').trim().toLowerCase() === 'activated'
 }
 
+// Gene - Dec, 5, 2026: check BillingDetails duplicates and missing fields before creating a billing account
+// const provisionBillingFromJobOrder = async (record) => {
+//   const rec = unwrapRecordArg(record)
+//   if (!rec || provisioningBillingFromJo.value) return
+//   provisioningBillingFromJo.value = true
+//   try {
+//     if (!plansList.value.length) {
+//       await fetchFormLookups()
+//     }
+//     const loggedInUserId = String(authStore.user?.id || 1)
+//     const rawPlanId = rec.planId ?? rec.plan_id ?? rec.choose_Plan ?? rec.plan
+//     const planObj = plansList.value.find(p =>
+//       String(p.id) === String(rawPlanId) ||
+//       String(p.name || '').toLowerCase() === String(rawPlanId || '').toLowerCase()
+//     )
+//     const resolvedPlan = planObj?.name || (rawPlanId ? String(rawPlanId) : '')
+//     const fullName = rec.fullName || [rec.firstName, rec.middleInitial, rec.lastName].filter(Boolean).join(' ').trim()
+//     const accountNo = String(rec.accountNo || rec.applicationId || rec.id || '').trim()
+//     const billingSeed = {
+//       ...rec,
+//       accountNo,
+//       fullName,
+//       contactNumber: rec.contactNumber || '',
+//       emailAddress: rec.emailAddress || rec.applicantEmailAddress || '',
+//       address: rec.address || '',
+//       location: rec.location || rec.installationLandmark || '',
+//       plan: resolvedPlan,
+//       lcp: rec.lcpId ?? rec.lcp ?? '',
+//       nap: rec.napId ?? rec.nap ?? '',
+//       port: rec.portId ?? rec.port ?? '',
+//       vlan: rec.vlanId ?? rec.vlan ?? '',
+//       lcpNap: rec.lcpnapId ?? rec.lcpNap ?? '',
+//       lcpNapPort: rec.lcpnapportId ?? rec.lcpNapPort ?? '',
+//       routerModemSn: rec.modemRouterSN ?? rec.routerModemSn ?? '',
+//       dateInstalled: rec.dateInstalled || new Date(),
+//       status: 'Active',
+//       billingStatus: rec.billingStatus || 'Pending'
+//     }
+//     const payload = buildBillingPayload(billingSeed, 'create', loggedInUserId)
+//     const res = await BillingDetailService.createBillingDetail(payload)
+//     const created = unwrapApiPayload(res)
+//     const createdId = getRecordId(created)
+//     toast.add({
+//       severity: 'success',
+//       summary: 'Billing Account Provisioned',
+//       detail: createdId
+//         ? `Billing record #${createdId} created for ${accountNo || fullName}. RADIUS user creation requires backend POST /api/RadiusUser if not auto-synced.`
+//         : `Billing record created for ${accountNo || fullName}.`,
+//       life: 5000
+//     })
+//   } catch (err) {
+//     toast.add({
+//       severity: 'error',
+//       summary: 'Billing Provisioning Failed',
+//       detail: err?.message || 'Unable to provision BillingDetails from this Job Order.',
+//       life: 4500
+//     })
+//   } finally {
+//     provisioningBillingFromJo.value = false
+//   }
+// }
 const provisionBillingFromJobOrder = async (record) => {
   const rec = unwrapRecordArg(record)
+  if (!rec || provisioningBillingFromJo.value) return
+  provisionBillingTargetJo.value = { ...rec }
+  provisionBillingReadiness.value = null
+  provisionBillingLoading.value = true
+  displayProvisionBillingDialog.value = true
+
+  try {
+    if (!plansList.value.length) {
+      await fetchFormLookups()
+    }
+    let existingBillingRecords = []
+    try {
+      const res = await BillingDetailService.getBillingDetails()
+      existingBillingRecords = unwrapList(res)
+    } catch {
+      existingBillingRecords = []
+    }
+    provisionBillingReadiness.value = evaluateBillingProvisionReadiness({
+      jobOrder: rec,
+      existingBillingRecords,
+      plansList: plansList.value
+    })
+  } finally {
+    provisionBillingLoading.value = false
+  }
+}
+
+const confirmProvisionBillingFromJobOrder = async () => {
+  const rec = provisionBillingTargetJo.value
   if (!rec || provisioningBillingFromJo.value) return
   provisioningBillingFromJo.value = true
   try {
@@ -25183,6 +25942,7 @@ const provisionBillingFromJobOrder = async (record) => {
     const res = await BillingDetailService.createBillingDetail(payload)
     const created = unwrapApiPayload(res)
     const createdId = getRecordId(created)
+    displayProvisionBillingDialog.value = false
     toast.add({
       severity: 'success',
       summary: 'Billing Account Provisioned',
@@ -25201,6 +25961,19 @@ const provisionBillingFromJobOrder = async (record) => {
   } finally {
     provisioningBillingFromJo.value = false
   }
+}
+
+const openExistingBillingFromProvision = (existingMatch) => {
+  displayProvisionBillingDialog.value = false
+  displayViewDialog.value = false
+  const searchTerm = String(
+    existingMatch?.accountNo ??
+    existingMatch?.accountNumber ??
+    existingMatch?.username ??
+    existingMatch?.id ??
+    ''
+  ).trim()
+  router.push(searchTerm ? { path: '/billing', query: { search: searchTerm } } : { path: '/billing' })
 }
 
 const unwrapRecordArg = (record) => (
@@ -25754,6 +26527,8 @@ const openCreateJobOrderFromAppDialog = (record) => {
   createJoAssignedEmail.value = ''
   createJoDateInstalled.value = null
   createJoFromAppError.value = null
+  // Gene - Dec, 5, 2026: reset high-risk KYC confirm checkbox each time Create JO modal opens
+  createJoKycAcknowledged.value = false
   displayCreateJoFromAppDialog.value = true
 }
 

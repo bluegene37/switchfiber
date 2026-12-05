@@ -57,6 +57,14 @@
       </div>
     </div>
 
+    <!-- Gene - Dec, 5, 2026: Data Health & Needs Attention summary card -->
+    <DataHealthCard
+      :items="visibleDataHealthItems"
+      :loading="isLoadingCounts"
+      @navigate="handleHealthNavigate"
+      @refresh="refreshHealthData"
+    />
+
     <!-- Network Plant & LCP NAP Infrastructure Map -->
     <div class="row g-4">
       <div class="col-12">
@@ -255,6 +263,11 @@ import autoTable from 'jspdf-autotable'
 import { useColumnResizer } from '../composables/useColumnResizer'
 import { startOfDay } from '../utils/dateRangePresets'
 import { rgbaOf } from '../utils/formatters'
+// Gene - Dec, 5, 2026: import DataHealthCard and health aggregator helpers for Executive Dashboard
+import DataHealthCard from '../components/DataHealthCard.vue'
+import { buildDataHealthItems } from '../utils/dataHealthSummary'
+import { loadKycOverrides } from '../utils/applicationKycChecker'
+import { useStatusStore } from '../stores/statuses'
 
 const appStore = useAppStore()
 const router = useRouter()
@@ -340,7 +353,17 @@ const dataTableResizePt = {
 // }
 // Gene - Nov, 27, 2026: Delegate PrimeVue column resizer clamping to shared useColumnResizer composable
 const { stopColumnResizerClick, onColumnResizerMouseDown, dataTableResizePt } = useColumnResizer()
-const { canAccess, isApiDown } = usePermissions()
+// const { canAccess, isApiDown } = usePermissions()
+// Gene - Dec, 5, 2026: pull menu permission diagnostics and status store for Data Health card
+const { canAccess, isApiDown, unmatchedServerMenus, unresolvedMenuCodes } = usePermissions()
+const statusStore = useStatusStore()
+const healthRawData = ref({
+  users: [],
+  jobOrders: [],
+  radiusUsers: [],
+  accessLevels: []
+})
+const unmappedLocationCount = ref(0)
 
 // Live counts pulled from the API. `null` means "not loaded / unavailable" and
 // renders as an em dash rather than an invented number. Only sources a card on
@@ -411,6 +434,10 @@ const loadCounts = async () => {
     try {
       const payload = await apiClient.get(path)
       liveCounts.value[key] = countOf(payload)
+      // Gene - Dec, 5, 2026: reuse already-fetched arrays for Data Health checks without extra requests
+      if (key === 'users' || key === 'jobOrders' || key === 'radiusUsers') {
+        healthRawData.value[key] = rowsOf(payload) || []
+      }
       if (tallyField) {
         const tallies = {}
         ;(rowsOf(payload) || []).forEach(row => {
@@ -471,9 +498,53 @@ const failedSourcesSummary = computed(() => {
 
 // LCP NAP plant truth comes from the map card's own load — one fetch feeds
 // both the plotted markers and the two infrastructure KPI cards.
-const onMapStats = ({ nodes, ports }) => {
+// const onMapStats = ({ nodes, ports }) => {
+//   liveCounts.value.lcpnapNodes = Number.isFinite(nodes) ? nodes : null
+//   liveCounts.value.lcpnapPorts = Number.isFinite(ports) ? ports : null
+// }
+// Gene - Dec, 5, 2026: capture unmapped LCP NAP site count for Dashboard Data Health
+const onMapStats = ({ nodes, ports, unmappedCount = 0 }) => {
   liveCounts.value.lcpnapNodes = Number.isFinite(nodes) ? nodes : null
   liveCounts.value.lcpnapPorts = Number.isFinite(ports) ? ports : null
+  unmappedLocationCount.value = Number.isFinite(unmappedCount) ? unmappedCount : 0
+}
+
+const loadOptionalHealthLookups = async () => {
+  try {
+    const res = await apiClient.get('/AccessLevel')
+    healthRawData.value.accessLevels = rowsOf(res) || []
+  } catch {
+    // Keep non-fatal; do not alter API health badge for optional lookup
+  }
+  if (!statusStore.isLoaded) {
+    statusStore.loadStatuses().catch(() => {})
+  }
+}
+
+const visibleDataHealthItems = computed(() => (
+  buildDataHealthItems({
+    users: healthRawData.value.users,
+    accessLevels: healthRawData.value.accessLevels,
+    jobOrders: healthRawData.value.jobOrders,
+    applications: Array.isArray(windowRows.value) ? windowRows.value : [],
+    kycOverrides: loadKycOverrides(),
+    radiusUsers: healthRawData.value.radiusUsers,
+    unmappedLocationCount: unmappedLocationCount.value,
+    unmatchedServerMenus: unmatchedServerMenus.value,
+    unresolvedMenuCodes: unresolvedMenuCodes.value,
+    statusUsingFallback: statusStore.isLoaded && statusStore.isUsingFallback
+  }).filter(item => !item.permissionCode || canAccess(item.permissionCode))
+))
+
+const handleHealthNavigate = ({ path, query } = {}) => {
+  if (!path) return
+  router.push({ path, query: query || {} })
+}
+
+const refreshHealthData = () => {
+  loadCounts()
+  loadWindowData()
+  loadOptionalHealthLookups()
 }
 
 onMounted(() => {
@@ -484,6 +555,7 @@ onMounted(() => {
   appStore.fetchApplications()
   loadCounts()
   loadWindowData()
+  loadOptionalHealthLookups()
 })
 
 // Timeframe selector state. The buttons drive the window every

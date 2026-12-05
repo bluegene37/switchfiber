@@ -8,6 +8,58 @@
       </div>
     </div>
 
+    <!-- Gene - Dec, 5, 2026: surface unmatched or unresolved menu diagnostics from usePermissions -->
+    <div
+      v-if="hasMenuDiagnostics"
+      class="alert alert-warning d-flex flex-column gap-2 py-2 px-3 mb-0 small rounded-3 sfa-tracker-access-level-diagnostics"
+      role="status"
+    >
+      <div class="d-flex align-items-start gap-2 flex-wrap flex-sm-nowrap">
+        <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+          <strong>Menu permission diagnostics:</strong>
+          <span v-if="unmatchedServerMenus.length > 0">
+            {{ unmatchedServerMenus.length }} server menu(s) did not match any app screen
+          </span>
+          <span v-if="unmatchedServerMenus.length > 0 && unresolvedMenuCodes.length > 0"> and </span>
+          <span v-if="unresolvedMenuCodes.length > 0">
+            {{ unresolvedMenuCodes.length }} screen(s) are not yet seeded in <code>/api/Menus</code>
+          </span>.
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+          <button
+            type="button"
+            class="btn btn-sm btn-link p-0 text-decoration-underline fw-semibold text-reset"
+            @click="showDiagnosticsDetails = !showDiagnosticsDetails"
+          >
+            {{ showDiagnosticsDetails ? 'Hide details' : 'Show details' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-link p-0 text-decoration-underline fw-semibold text-reset"
+            :disabled="isSyncingMenuCodes"
+            @click="syncMenuCodes"
+          >
+            Sync Codes
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="showDiagnosticsDetails"
+        class="border-top border-warning-subtle pt-2 d-flex flex-column gap-1"
+      >
+        <div v-if="unmatchedServerMenus.length > 0">
+          <strong>Unmatched /api/Menus names:</strong>
+          {{ unmatchedServerMenus.join(', ') }}
+        </div>
+        <div v-if="unresolvedMenuCodes.length > 0">
+          <strong>Unresolved app screens:</strong>
+          {{ unresolvedMenuCodes.join(', ') }}
+        </div>
+      </div>
+    </div>
+
     <!-- 2 Column Screen: Left = Access Level API, Right = Menu API -->
     <div class="row g-4">
       <!-- Left Column: Access Level Table -->
@@ -92,9 +144,22 @@
 </template>
 
 <script setup>
+/*
 import { ref } from 'vue'
 import Button from 'primevue/button'
 import DynamicApiTable from '../components/DynamicApiTable.vue'
+*/
+// Gene - Dec, 5, 2026: pull unmatched/unresolved menu diagnostics from usePermissions
+import { ref, computed } from 'vue'
+import Button from 'primevue/button'
+import DynamicApiTable from '../components/DynamicApiTable.vue'
+import { usePermissions } from '../composables/usePermissions'
+
+const { unmatchedServerMenus, unresolvedMenuCodes } = usePermissions()
+const showDiagnosticsDetails = ref(false)
+const hasMenuDiagnostics = computed(() => (
+  unmatchedServerMenus.value.length > 0 || unresolvedMenuCodes.value.length > 0
+))
 
 const selectedAccessLevel = ref(null)
 const accessLevelTableRef = ref(null)

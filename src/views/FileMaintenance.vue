@@ -25,6 +25,19 @@
       <div v-else class="p-4 text-center text-muted">Invalid Configuration</div>
     </div>
     -->
+    <!-- Gene - Dec, 5, 2026: warn when Status page falls back to local JSON defaults -->
+    <div
+      v-if="isStatusPage && statusStore.isUsingFallback && !statusStore.isLoading"
+      class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mb-0 small rounded-3 sfa-tracker-status-fallback-notice"
+      role="status"
+    >
+      <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+      <div>
+        <strong>Using local fallback statuses:</strong>
+        Live <code>/api/Status</code> returned empty or could not be reached, so form dropdowns are running on built-in defaults.
+      </div>
+    </div>
+
     <div v-if="isStatusPage" class="row g-4 align-items-start sfa-tracker-status-split">
       <!-- Left Column (33%): Status Type Codes Group List -->
       <div class="col-12 col-xl-4 sfa-tracker-status-groups-col">

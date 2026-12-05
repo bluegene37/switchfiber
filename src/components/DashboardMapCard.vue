@@ -228,10 +228,15 @@ const loadData = async () => {
     const locations = await LcpNapLocationService.getLocations()
     const rows = Array.isArray(locations) ? locations : []
     const mapped = []
+    // Gene - Dec, 5, 2026: track locations with missing or invalid GPS coordinates for Dashboard Data Health
+    let unmappedCount = 0
 
     rows.forEach(row => {
       const coords = parseCoordinates(row.coordinates)
-      if (!coords) return
+      if (!coords) {
+        unmappedCount += 1
+        return
+      }
       mapped.push({
         id: row.id,
         name: row.lcpnap || `${row.lcp || ''} ${row.nap || ''}`.trim() || `Location #${row.id}`,
@@ -249,7 +254,8 @@ const loadData = async () => {
     })
 
     sites.value = mapped
-    emit('stats', { nodes: mapped.length, ports: totalPorts.value })
+    // emit('stats', { nodes: mapped.length, ports: totalPorts.value })
+    emit('stats', { nodes: mapped.length, ports: totalPorts.value, unmappedCount })
     renderMarkers()
   } catch (err) {
     error.value = err?.message || 'Could not load LCP NAP locations.'
