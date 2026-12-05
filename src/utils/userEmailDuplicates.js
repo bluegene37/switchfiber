@@ -126,3 +126,24 @@ export function summarizeDuplicateUserEmails(groups) {
     hiddenUserCount
   }
 }
+
+// Gene - Dec, 5, 2026: look up a duplicate email group by email (case-insensitive)
+/**
+ * Return the duplicate email group matching an email address, or null if unique.
+ * @param {Array<object>} groups
+ * @param {string} email
+ * @returns {object|null}
+ */
+export function findDuplicateEmailGroup(groups, email) {
+  if (!Array.isArray(groups)) return null
+  const wanted = toTrimmed(email).toLowerCase()
+  if (!wanted) return null
+  return (
+    groups.find(
+      (group) =>
+        group &&
+        typeof group === 'object' &&
+        (group.key || toTrimmed(group.email).toLowerCase()) === wanted
+    ) || null
+  )
+}

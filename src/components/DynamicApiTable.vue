@@ -2054,7 +2054,18 @@
                   <!-- <div class="d-flex flex-column"> -->
                   <!-- Gene - Dec, 2, 2026: Add vertical spacing between technician name and email subtitle -->
                   <div class="d-flex flex-column gap-1 py-0.5" style="line-height: 1.25;">
-                    <span>{{ slotProps.option.label }}</span>
+                    <!-- <span>{{ slotProps.option.label }}</span> -->
+                    <!-- Gene - Dec, 5, 2026: flag duplicate emails directly in the assignee dropdown options -->
+                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                      <span>{{ slotProps.option.label }}</span>
+                      <span
+                        v-if="getDuplicateEmailGroup(slotProps.option.email)"
+                        class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25 fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        Duplicate email ({{ getDuplicateEmailGroup(slotProps.option.email).count }})
+                      </span>
+                    </div>
                     <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
                   </div>
                 </template>
@@ -3975,6 +3986,15 @@
                 </div>
               </template>
 
+              <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate email selection -->
+              <AssignedEmailFieldHint
+                v-if="shouldShowAssignedEmailHint(sec, col)"
+                :selected-email="String(formData[col] || '')"
+                :groups="assignableUserDuplicateEmailGroups"
+                :can-manage-users="canManageUsersPage"
+                @open-users="openUsersForDuplicateEmail"
+              />
+
               <div
                 v-if="!isPinnedPlaceholder(sec, col) && hasFieldError('create', col)"
                 class="field-error-hint mt-1 d-flex align-items-center gap-1"
@@ -5548,7 +5568,18 @@
                   <!-- <div class="d-flex flex-column"> -->
                   <!-- Gene - Dec, 2, 2026: Add vertical spacing between technician name and email subtitle in Edit -->
                   <div class="d-flex flex-column gap-1 py-0.5" style="line-height: 1.25;">
-                    <span>{{ slotProps.option.label }}</span>
+                    <!-- <span>{{ slotProps.option.label }}</span> -->
+                    <!-- Gene - Dec, 5, 2026: flag duplicate emails directly in the Edit assignee dropdown options -->
+                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                      <span>{{ slotProps.option.label }}</span>
+                      <span
+                        v-if="getDuplicateEmailGroup(slotProps.option.email)"
+                        class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25 fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        Duplicate email ({{ getDuplicateEmailGroup(slotProps.option.email).count }})
+                      </span>
+                    </div>
                     <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
                   </div>
                 </template>
@@ -7167,6 +7198,15 @@
                 </div>
               </template>
 
+              <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate email selection -->
+              <AssignedEmailFieldHint
+                v-if="shouldShowAssignedEmailHint(sec, col)"
+                :selected-email="String(editFormData[col] || '')"
+                :groups="assignableUserDuplicateEmailGroups"
+                :can-manage-users="canManageUsersPage"
+                @open-users="openUsersForDuplicateEmail"
+              />
+
               <div
                 v-if="!isPinnedPlaceholder(sec, col) && hasFieldError('edit', col)"
                 class="field-error-hint mt-1 d-flex align-items-center gap-1"
@@ -7286,6 +7326,7 @@
           <div class="row g-2 mt-2">
             <div class="col-12 col-sm-6">
               <label for="create-jo-assigned-email" class="form-label small fw-medium text-secondary mb-1">Assign Technician (Optional)</label>
+              <!--
               <Select
                 id="create-jo-assigned-email"
                 v-model="createJoAssignedEmail"
@@ -7299,6 +7340,41 @@
                 placeholder="Unassigned"
                 class="w-100 p-inputtext-sm"
               />
+              -->
+              <!-- Gene - Dec, 5, 2026: show user name and duplicate email badge inside the Create JO assignee picker -->
+              <Select
+                id="create-jo-assigned-email"
+                v-model="createJoAssignedEmail"
+                :options="assignedUserOptions"
+                optionLabel="label"
+                optionValue="value"
+                :filter="true"
+                :filterFields="['label', 'email', 'value']"
+                :showClear="true"
+                :loading="assignedUsersLoading"
+                placeholder="Unassigned"
+                class="w-100 p-inputtext-sm"
+              >
+                <template #value="slotProps">
+                  <span v-if="slotProps.value">{{ getUserDisplayName(slotProps.value) }}</span>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex flex-column gap-1 py-0.5" style="line-height: 1.25;">
+                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                      <span>{{ slotProps.option.label }}</span>
+                      <span
+                        v-if="getDuplicateEmailGroup(slotProps.option.email)"
+                        class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25 fw-semibold"
+                        style="font-size: 0.68rem;"
+                      >
+                        Duplicate email ({{ getDuplicateEmailGroup(slotProps.option.email).count }})
+                      </span>
+                    </div>
+                    <small v-if="slotProps.option.email && slotProps.option.label !== slotProps.option.email" class="text-muted">{{ slotProps.option.email }}</small>
+                  </div>
+                </template>
+              </Select>
             </div>
             <div class="col-12 col-sm-6">
               <label for="create-jo-target-date" class="form-label small fw-medium text-secondary mb-1">Target Install Date (Optional)</label>
@@ -7310,6 +7386,15 @@
                 :showButtonBar="true"
                 placeholder="Select date"
                 class="w-100 p-inputtext-sm"
+              />
+            </div>
+            <!-- Gene - Dec, 5, 2026: explain unique-email app sync rule and warn on duplicate email in Create JO modal -->
+            <div class="col-12">
+              <AssignedEmailFieldHint
+                :selected-email="String(createJoAssignedEmail || '')"
+                :groups="assignableUserDuplicateEmailGroups"
+                :can-manage-users="canManageUsersPage"
+                @open-users="openUsersForDuplicateEmail"
               />
             </div>
           </div>
@@ -7781,9 +7866,12 @@ import { filterFormSections } from '../utils/formFieldSearch'
 // Gene - Dec, 2, 2026: Import local date ISO serializer for forms and billing helpers
 import { pad, formatLocalDateIso } from '../utils/formatters'
 import { useColumnResizer } from '../composables/useColumnResizer'
-// Gene - Dec, 5, 2026: import duplicate user email helpers and warning banner
+// Gene - Dec, 5, 2026: import duplicate user email helpers and warning banners
 import DuplicateEmailNotice from './DuplicateEmailNotice.vue'
-import { findDuplicateUserEmails } from '../utils/userEmailDuplicates'
+import AssignedEmailFieldHint from './AssignedEmailFieldHint.vue'
+// import { findDuplicateUserEmails } from '../utils/userEmailDuplicates'
+// Gene - Dec, 5, 2026: also import findDuplicateEmailGroup for inline Assigned Email field warnings
+import { findDuplicateUserEmails, findDuplicateEmailGroup } from '../utils/userEmailDuplicates'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -15029,6 +15117,25 @@ const duplicateUserEmailGroups = computed(() => {
   }
   return []
 })
+
+// Gene - Dec, 5, 2026: expose duplicate user email groups to inline assignee pickers (including Create JO from Applications)
+const assignableUserDuplicateEmailGroups = computed(() => {
+  if (isUserEndpoint.value) {
+    return findDuplicateUserEmails(data.value)
+  }
+  const sourceUsers = (Array.isArray(usersList.value) && usersList.value.length > 0)
+    ? usersList.value
+    : (userStore.users || [])
+  return findDuplicateUserEmails(sourceUsers)
+})
+
+const getDuplicateEmailGroup = (email) => (
+  findDuplicateEmailGroup(assignableUserDuplicateEmailGroups.value, email)
+)
+
+const shouldShowAssignedEmailHint = (sec, col) => (
+  !isPinnedPlaceholder(sec, col) && getFieldType(col) === 'assignedemail_dropdown'
+)
 
 const filterTableByDuplicateEmail = (email) => {
   const cleanEmail = String(email || '').trim()
@@ -25637,6 +25744,10 @@ const openCreateJobOrderFromAppDialog = (record) => {
   if (!rec || !isApplicationEligibleForJobOrder(rec) || creatingJobOrderFromApp.value) return
   if (!plansList.value.length || !assignedUserOptions.value.length) {
     fetchFormLookups()
+  }
+  // Gene - Dec, 5, 2026: load /Users when opening Create Job Order from Applications so all assignees and duplicate checks are ready
+  if (!usersList.value.length) {
+    fetchUsersLookup()
   }
   appRecordForJobOrderCreate.value = { ...rec }
   // Gene - Dec, 2, 2026: Reset optional dispatch fields on dialog open

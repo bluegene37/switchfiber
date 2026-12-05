@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import {
   resolveUserDisplayName,
   findDuplicateUserEmails,
-  summarizeDuplicateUserEmails
+  summarizeDuplicateUserEmails,
+  findDuplicateEmailGroup
 } from '../src/utils/userEmailDuplicates.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -120,7 +121,8 @@ test('DynamicApiTable wires DuplicateEmailNotice above DataTable and DuplicateEm
   const bannerSrc = readFileSync(join(__dirname, '../src/components/DuplicateEmailNotice.vue'), 'utf8')
 
   assert.match(tableSrc, /import DuplicateEmailNotice from '\.\/DuplicateEmailNotice\.vue'/)
-  assert.match(tableSrc, /import \{ findDuplicateUserEmails \} from '\.\.\/utils\/userEmailDuplicates'/)
+  assert.match(tableSrc, /import AssignedEmailFieldHint from '\.\/AssignedEmailFieldHint\.vue'/)
+  assert.match(tableSrc, /import \{ findDuplicateUserEmails, findDuplicateEmailGroup \} from '\.\.\/utils\/userEmailDuplicates'/)
 
   const activeTableSrc = tableSrc.replace(/<!--[\s\S]*?-->/g, '')
   const bannerIdx = activeTableSrc.indexOf('<DuplicateEmailNotice')
@@ -130,4 +132,48 @@ test('DynamicApiTable wires DuplicateEmailNotice above DataTable and DuplicateEm
   assert.ok(bannerIdx < dataTableIdx, 'DuplicateEmailNotice must appear above DataTable')
 
   assert.match(bannerSrc, /defineEmits\(\['filter-email',\s*'open-users'\]\)/)
+})
+
+test('findDuplicateEmailGroup matches case-insensitively with whitespace trimmed and returns null otherwise', () => {
+  const groups = findDuplicateUserEmails([
+    { id: 1, fname: 'Admin', lname: 'One', email: 'shared@example.com' },
+    { id: 2, fname: 'Tech', lname: 'Two', email: 'shared@example.com' }
+  ])
+
+  const found = findDuplicateEmailGroup(groups, ' SHARED@example.com ')
+  assert.ok(found, 'Expected duplicate group match regardless of case or whitespace')
+  assert.equal(found.count, 2)
+
+  assert.equal(findDuplicateEmailGroup(groups, 'unique@example.com'), null)
+  assert.equal(findDuplicateEmailGroup(groups, ''), null)
+  assert.equal(findDuplicateEmailGroup(groups, null), null)
+  assert.equal(findDuplicateEmailGroup(null, 'shared@example.com'), null)
+})
+
+test('AssignedEmailFieldHint explains unique-email app sync rule, warns on duplicate selection, and emits open-users', () => {
+  const hintSrc = readFileSync(join(__dirname, '../src/components/AssignedEmailFieldHint.vue'), 'utf8')
+  assert.match(hintSrc, /import \{ findDuplicateEmailGroup, summarizeDuplicateUserEmails \} from '\.\.\/utils\/userEmailDuplicates'/)
+  assert.match(hintSrc, /defineEmits\(\['open-users'\]\)/)
+  assert.match(hintSrc, /Only 1 entry per unique email is shown so assignments sync to the right user's app\./)
+  assert.match(hintSrc, /Only 1 entry per email is shown because assignments sync to the app by email\./)
+  assert.match(hintSrc, /Assigning a shared email may sync to the wrong user's app\./)
+})
+
+test('DynamicApiTable renders AssignedEmailFieldHint in Create, Edit, and Create JO modals with Duplicate email badge and /Users lookup', () => {
+  const tableSrc = readFileSync(join(__dirname, '../src/components/DynamicApiTable.vue'), 'utf8')
+  const activeTpl = tableSrc.slice(0, tableSrc.indexOf('<script')).replace(/<!--[\s\S]*?-->/g, '')
+  const activeScript = tableSrc.slice(tableSrc.indexOf('<script')).replace(/\/\*[\s\S]*?\*\//g, '')
+
+  assert.match(activeTpl, /<AssignedEmailFieldHint[\s\S]*?:selected-email="String\(formData\[col\] \|\| ''\)"/)
+  assert.match(activeTpl, /<AssignedEmailFieldHint[\s\S]*?:selected-email="String\(editFormData\[col\] \|\| ''\)"/)
+  assert.match(activeTpl, /<AssignedEmailFieldHint[\s\S]*?:selected-email="String\(createJoAssignedEmail \|\| ''\)"/)
+
+  const badgeMatches = activeTpl.match(/Duplicate email \(\{\{ getDuplicateEmailGroup\(slotProps\.option\.email\)\.count \}\}\)/g) || []
+  assert.equal(badgeMatches.length, 3, 'Expected Duplicate email badge in Create, Edit, and Create JO assignee dropdowns')
+
+  const openDialogFn = activeScript.slice(
+    activeScript.indexOf('const openCreateJobOrderFromAppDialog'),
+    activeScript.indexOf('const confirmCreateJobOrderFromApp')
+  )
+  assert.match(openDialogFn, /fetchUsersLookup\(\)/)
 })
