@@ -1,0 +1,133 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  resolveUserDisplayName,
+  findDuplicateUserEmails,
+  summarizeDuplicateUserEmails
+} from '../src/utils/userEmailDuplicates.js'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+
+test('findDuplicateUserEmails returns empty array for invalid, blank, or unique inputs', () => {
+  assert.deepEqual(findDuplicateUserEmails(null), [])
+  assert.deepEqual(findDuplicateUserEmails(undefined), [])
+  assert.deepEqual(findDuplicateUserEmails([]), [])
+
+  assert.deepEqual(
+    findDuplicateUserEmails([
+      { id: 1, fname: 'No', lname: 'Email', email: '' },
+      { id: 2, fname: 'Whitespace', lname: 'Email', email: '   ' },
+      { id: 3, fname: 'Alice', lname: 'One', email: 'alice@example.com' },
+      { id: 4, fname: 'Bob', lname: 'Two', email: 'bob@example.com' }
+    ]),
+    []
+  )
+})
+
+test('findDuplicateUserEmails groups case-insensitively, trims whitespace, and preserves primaryUser/hiddenUsers order', () => {
+  const users = [
+    { id: 5, fname: 'Admin', mname: 'Trial', lname: 'Reyes', username: 'AdminTrial', email: 'harmonyITCo@gmail.com' },
+    { id: 6, fname: 'Technician', lname: 'Cruz', username: 'TechTrial', email: ' harmonyitco@gmail.com ' },
+    { id: 24, fname: 'Guest', lname: 'Apple', username: 'guest', email: 'HARMONYITCO@gmail.com' },
+    { id: 25, fname: 'Unique', lname: 'User', username: 'unique', email: 'unique@example.com' }
+  ]
+
+  const groups = findDuplicateUserEmails(users)
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].email, 'harmonyITCo@gmail.com')
+  assert.equal(groups[0].key, 'harmonyitco@gmail.com')
+  assert.equal(groups[0].count, 3)
+  assert.equal(groups[0].primaryUser.id, 5)
+  assert.equal(groups[0].primaryUser.name, 'Admin Trial Reyes')
+  assert.deepEqual(
+    groups[0].hiddenUsers.map(u => u.id),
+    [6, 24]
+  )
+  assert.deepEqual(
+    groups[0].hiddenUsers.map(u => u.name),
+    ['Technician Cruz', 'Guest Apple']
+  )
+})
+
+test('findDuplicateUserEmails deduplicates identical user records by id so a user is not flagged against itself', () => {
+  const sameUser = { id: 10, fname: 'Gene', lname: 'Medel', username: 'gene', email: 'gene@example.com' }
+  assert.deepEqual(findDuplicateUserEmails([sameUser, { ...sameUser }]), [])
+
+  const anonUser = { username: 'guest', email: 'guest@example.com' }
+  assert.deepEqual(findDuplicateUserEmails([anonUser, { ...anonUser }]), [])
+})
+
+test('resolveUserDisplayName follows full name -> name -> fullName -> description -> username -> email fallback', () => {
+  assert.equal(resolveUserDisplayName({ fname: 'Gene', mname: 'Ray', lname: 'Medel', name: 'Other' }), 'Gene Ray Medel')
+  assert.equal(resolveUserDisplayName({ firstName: 'Jane', last_name: 'Doe' }), 'Jane Doe')
+  assert.equal(resolveUserDisplayName({ name: 'Field Team', username: 'ft1', email: 'ft1@example.com' }), 'Field Team')
+  assert.equal(resolveUserDisplayName({ fullName: 'Support Desk', username: 'sd1' }), 'Support Desk')
+  assert.equal(resolveUserDisplayName({ description: 'Dispatch Account', username: 'disp' }), 'Dispatch Account')
+  assert.equal(resolveUserDisplayName({ username: 'tech1', email: 'tech1@example.com' }), 'tech1')
+  assert.equal(resolveUserDisplayName({ email: 'only@example.com' }), 'only@example.com')
+  assert.equal(resolveUserDisplayName({ id: 99 }), 'User #99')
+  assert.equal(resolveUserDisplayName(null), 'Unknown User')
+})
+
+test('findDuplicateUserEmails sorts groups by count descending then email ascending', () => {
+  const groups = findDuplicateUserEmails([
+    { id: 1, username: 'u1', email: 'z-team@example.com' },
+    { id: 2, username: 'u2', email: 'z-team@example.com' },
+    { id: 3, username: 'u3', email: 'a-team@example.com' },
+    { id: 4, username: 'u4', email: 'a-team@example.com' },
+    { id: 5, username: 'u5', email: 'b-team@example.com' },
+    { id: 6, username: 'u6', email: 'b-team@example.com' },
+    { id: 7, username: 'u7', email: 'b-team@example.com' }
+  ])
+
+  assert.deepEqual(
+    groups.map(g => ({ email: g.email, count: g.count })),
+    [
+      { email: 'b-team@example.com', count: 3 },
+      { email: 'a-team@example.com', count: 2 },
+      { email: 'z-team@example.com', count: 2 }
+    ]
+  )
+})
+
+test('summarizeDuplicateUserEmails returns aggregate counts including empty list', () => {
+  assert.deepEqual(summarizeDuplicateUserEmails([]), {
+    groupCount: 0,
+    affectedUserCount: 0,
+    hiddenUserCount: 0
+  })
+
+  const groups = findDuplicateUserEmails([
+    { id: 1, username: 'u1', email: 'dup1@example.com' },
+    { id: 2, username: 'u2', email: 'dup1@example.com' },
+    { id: 3, username: 'u3', email: 'dup1@example.com' },
+    { id: 4, username: 'u4', email: 'dup2@example.com' },
+    { id: 5, username: 'u5', email: 'dup2@example.com' }
+  ])
+
+  assert.deepEqual(summarizeDuplicateUserEmails(groups), {
+    groupCount: 2,
+    affectedUserCount: 5,
+    hiddenUserCount: 3
+  })
+})
+
+test('DynamicApiTable wires DuplicateEmailNotice above DataTable and DuplicateEmailNotice emits expected events', () => {
+  const tableSrc = readFileSync(join(__dirname, '../src/components/DynamicApiTable.vue'), 'utf8')
+  const bannerSrc = readFileSync(join(__dirname, '../src/components/DuplicateEmailNotice.vue'), 'utf8')
+
+  assert.match(tableSrc, /import DuplicateEmailNotice from '\.\/DuplicateEmailNotice\.vue'/)
+  assert.match(tableSrc, /import \{ findDuplicateUserEmails \} from '\.\.\/utils\/userEmailDuplicates'/)
+
+  const activeTableSrc = tableSrc.replace(/<!--[\s\S]*?-->/g, '')
+  const bannerIdx = activeTableSrc.indexOf('<DuplicateEmailNotice')
+  const dataTableIdx = activeTableSrc.indexOf('<DataTable')
+  assert.notEqual(bannerIdx, -1, 'DynamicApiTable must render DuplicateEmailNotice')
+  assert.notEqual(dataTableIdx, -1, 'DynamicApiTable must render DataTable')
+  assert.ok(bannerIdx < dataTableIdx, 'DuplicateEmailNotice must appear above DataTable')
+
+  assert.match(bannerSrc, /defineEmits\(\['filter-email',\s*'open-users'\]\)/)
+})

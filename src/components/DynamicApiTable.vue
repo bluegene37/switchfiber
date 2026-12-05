@@ -289,6 +289,16 @@
         </Button>
       </div>
 
+      <!-- Gene - Dec, 5, 2026: warn above the table when user records share an email address -->
+      <DuplicateEmailNotice
+        v-if="duplicateUserEmailGroups.length > 0"
+        :groups="duplicateUserEmailGroups"
+        :is-users-table="isUserEndpoint"
+        :can-manage-users="canManageUsersPage"
+        @filter-email="filterTableByDuplicateEmail"
+        @open-users="openUsersForDuplicateEmail"
+      />
+
       <!-- Actual DataTable -->
       <!-- Gene - Nov, 14, 2026: Enable resizable/draggable columns with expand mode, persisted column-resize-end handler, and click propagation guard so resizer drags never trigger sorting. -->
       <!--
@@ -7771,6 +7781,9 @@ import { filterFormSections } from '../utils/formFieldSearch'
 // Gene - Dec, 2, 2026: Import local date ISO serializer for forms and billing helpers
 import { pad, formatLocalDateIso } from '../utils/formatters'
 import { useColumnResizer } from '../composables/useColumnResizer'
+// Gene - Dec, 5, 2026: import duplicate user email helpers and warning banner
+import DuplicateEmailNotice from './DuplicateEmailNotice.vue'
+import { findDuplicateUserEmails } from '../utils/userEmailDuplicates'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -7786,7 +7799,9 @@ const { activeColorTheme, THEME_PALETTES } = useTheme()
 */
 // Gene - Nov, 25, 2026: Destructure activePalette so PDF exports respect custom hex colors from ApplicationConfiguration
 const { activeColorTheme, activePalette, THEME_PALETTES } = useTheme()
-const { canAccessModifyPassword, canAccessUnmaskPassword } = usePermissions()
+// const { canAccessModifyPassword, canAccessUnmaskPassword } = usePermissions()
+// Gene - Dec, 5, 2026: grab canAccess to gate the Users shortcut from the duplicate email banner
+const { canAccess, canAccessModifyPassword, canAccessUnmaskPassword } = usePermissions()
 // Gene - Oct, 16, 2026: Reactive tick for tracking real-time client menu permission toggles
 const clientMenuTick = ref(0)
 
@@ -14998,6 +15013,34 @@ const assignedEmailFilterOptions = computed(() => {
   })
   return Array.from(byEmail.values()).sort((a, b) => a.label.localeCompare(b.label))
 })
+
+// Gene - Dec, 5, 2026: detect duplicate user emails for the top-of-table warning banner
+const canManageUsersPage = computed(() => canAccess('users-management.user'))
+
+const duplicateUserEmailGroups = computed(() => {
+  if (isUserEndpoint.value) {
+    return findDuplicateUserEmails(data.value)
+  }
+  if (hasAssignedEmailDropdown.value) {
+    const sourceUsers = (Array.isArray(usersList.value) && usersList.value.length > 0)
+      ? usersList.value
+      : (userStore.users || [])
+    return findDuplicateUserEmails(sourceUsers)
+  }
+  return []
+})
+
+const filterTableByDuplicateEmail = (email) => {
+  const cleanEmail = String(email || '').trim()
+  if (!cleanEmail) return
+  searchInput.value = cleanEmail
+  applySearchImmediate()
+}
+
+const openUsersForDuplicateEmail = (email) => {
+  const cleanEmail = String(email || '').trim()
+  router.push(cleanEmail ? { path: '/user', query: { search: cleanEmail } } : { path: '/user' })
+}
 
 const getPlanOptions = (col, currentVal) => {
   const isIdField = col && (col.toLowerCase() === 'planid' || col.toLowerCase() === 'plan_id')
