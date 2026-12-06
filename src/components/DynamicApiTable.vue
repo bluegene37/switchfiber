@@ -4848,8 +4848,19 @@
               />
             </template>
             <!-- Gene - Dec, 2, 2026: Allow provisioning BillingDetails directly from an Activated Job Order -->
+            <!--
             <Button
               v-if="isJobOrderEndpoint && isJobOrderActivatedRecord(viewFormData) && !readOnly"
+              label="Provision Billing Account"
+              icon="pi pi-wallet"
+              class="p-button-success p-button-sm rounded-3 px-3 shadow-xs sfa-tracker-jo-provision-billing-btn"
+              :loading="provisioningBillingFromJo"
+              @click="provisionBillingFromJobOrder(viewFormData)"
+            />
+            -->
+            <!-- Gene - Dec, 6, 2026: hide provision billing button for now behind toggle -->
+            <Button
+              v-if="ENABLE_PROVISION_BILLING_UI && isJobOrderEndpoint && isJobOrderActivatedRecord(viewFormData) && !readOnly"
               label="Provision Billing Account"
               icon="pi pi-wallet"
               class="p-button-success p-button-sm rounded-3 px-3 shadow-xs sfa-tracker-jo-provision-billing-btn"
@@ -7855,7 +7866,20 @@
     </Popover>
 
     <!-- Gene - Dec, 5, 2026: readiness check dialog before provisioning BillingDetails from an Activated Job Order -->
+    <!--
     <ProvisionBillingReadinessDialog
+      v-model:visible="displayProvisionBillingDialog"
+      :loading="provisionBillingLoading"
+      :submitting="provisioningBillingFromJo"
+      :readiness="provisionBillingReadiness"
+      :job-order="provisionBillingTargetJo"
+      @confirm="confirmProvisionBillingFromJobOrder"
+      @open-existing-billing="openExistingBillingFromProvision"
+    />
+    -->
+    <!-- Gene - Dec, 6, 2026: hide provision billing readiness dialog for now behind toggle -->
+    <ProvisionBillingReadinessDialog
+      v-if="ENABLE_PROVISION_BILLING_UI"
       v-model:visible="displayProvisionBillingDialog"
       :loading="provisionBillingLoading"
       :submitting="provisioningBillingFromJo"
@@ -25800,6 +25824,8 @@ const createJoKycGate = computed(() => (
   )
 ))
 const editJobOrderOriginalBillingDay = ref(null)
+// Gene - Dec, 6, 2026: hide provision billing button and readiness modal for now
+const ENABLE_PROVISION_BILLING_UI = false
 const displayProvisionBillingDialog = ref(false)
 const provisionBillingLoading = ref(false)
 const provisionBillingTargetJo = ref(null)
@@ -25873,6 +25899,8 @@ const isJobOrderActivatedRecord = (record) => {
 //   }
 // }
 const provisionBillingFromJobOrder = async (record) => {
+  // Gene - Dec, 6, 2026: skip opening readiness modal while provision billing UI is hidden
+  if (!ENABLE_PROVISION_BILLING_UI) return
   const rec = unwrapRecordArg(record)
   if (!rec || provisioningBillingFromJo.value) return
   provisionBillingTargetJo.value = { ...rec }
