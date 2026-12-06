@@ -34,14 +34,24 @@
 
         <div class="d-inline-flex flex-wrap align-items-center gap-1.5 ms-sm-1 mt-1 mt-sm-0">
           <template v-for="group in inlineGroups" :key="group.key">
+            <!--
             <button
               v-if="isUsersTable || canManageUsers"
               type="button"
               class="btn btn-sm py-0 px-2 rounded-pill border border-warning border-opacity-50 bg-body text-body fw-medium"
               style="font-size: 0.75rem; line-height: 1.4;"
-              <!--
               :title="isUsersTable ? `Filter table by ${group.email}` : `Open Users filtered by ${group.email}`"
-              -->
+              @click="onSelectEmail(group.email)"
+            >
+              {{ group.email }} ({{ group.count }})
+            </button>
+            -->
+            <!-- Gene - Dec, 6, 2026: keep old :title comment outside button tag so it doesn't break attributes -->
+            <button
+              v-if="isUsersTable || canManageUsers"
+              type="button"
+              class="btn btn-sm py-0 px-2 rounded-pill border border-warning border-opacity-50 bg-body text-body fw-medium"
+              style="font-size: 0.75rem; line-height: 1.4;"
               :title="(isUsersTable && !isCrossScopeGroup(group)) ? `Filter table by ${group.email}` : `Open Users filtered by ${group.email}`"
               @click="onSelectEmail(group.email)"
             >

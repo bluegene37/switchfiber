@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+// Gene - Dec, 6, 2026: parse Vue template AST to catch broken tag comments
+import { parse as parseSfc, compileTemplate } from '@vue/compiler-sfc'
 import {
   resolveUserDisplayName,
   findDuplicateUserEmails,
@@ -176,4 +178,54 @@ test('DynamicApiTable renders AssignedEmailFieldHint in Create, Edit, and Create
     activeScript.indexOf('const confirmCreateJobOrderFromApp')
   )
   assert.match(openDialogFn, /fetchUsersLookup\(\)/)
+})
+
+// Gene - Dec, 6, 2026: verify DuplicateEmailNotice compiles with no raw directive text or comment-broken attrs
+test('DuplicateEmailNotice template parses cleanly without comment-broken button attributes', () => {
+  const filename = join(__dirname, '../src/components/DuplicateEmailNotice.vue')
+  const source = readFileSync(filename, 'utf8')
+  const { descriptor, errors } = parseSfc(source, { filename })
+  assert.deepEqual(errors, [])
+  assert.ok(descriptor.template, 'Expected a <template> block')
+
+  const compiled = compileTemplate({
+    source: descriptor.template.content,
+    filename,
+    id: 'duplicate-email-notice-test'
+  })
+  assert.deepEqual(compiled.errors, [])
+
+  const badAttrs = []
+  const leakedDirectiveText = []
+  let foundEmailPillButton = false
+
+  const walk = (node) => {
+    if (!node) return
+    if (Array.isArray(node.props)) {
+      for (const prop of node.props) {
+        if (prop.name && (prop.name.includes('<!--') || prop.name.includes('--') || prop.name.includes('<'))) {
+          badAttrs.push(prop.name)
+        }
+      }
+      if (node.tag === 'button') {
+        const hasTitleBind = node.props.some(p => p.type === 7 && p.name === 'bind' && p.arg?.content === 'title' && p.exp?.content?.includes('isCrossScopeGroup'))
+        const hasClickOnSelect = node.props.some(p => p.type === 7 && p.name === 'on' && p.arg?.content === 'click' && p.exp?.content?.includes('onSelectEmail(group.email)'))
+        if (hasTitleBind && hasClickOnSelect) {
+          foundEmailPillButton = true
+        }
+      }
+    }
+    if (node.type === 2 && /[:@][a-zA-Z0-9_-]+=/.test(node.content || '')) {
+      leakedDirectiveText.push(node.content.trim())
+    }
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) walk(child)
+    }
+  }
+
+  walk(descriptor.template.ast)
+
+  assert.deepEqual(badAttrs, [], `Unexpected malformed attributes: ${badAttrs.join(', ')}`)
+  assert.deepEqual(leakedDirectiveText, [], `Raw Vue directive text leaked into template text: ${leakedDirectiveText.join(' | ')}`)
+  assert.ok(foundEmailPillButton, 'Expected duplicate email pill button to bind both :title and @click')
 })
