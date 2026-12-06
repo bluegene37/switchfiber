@@ -114,6 +114,20 @@ describe('UI, Server & CI Release Versioning Wiring', () => {
     assert.match(activeTpl, /sfa-tracker-navbar-version-row/)
     assert.match(activeTpl, /appVersionInfo\.displayVersion/)
     assert.match(navbarSrc, /getAppVersionInfo/)
+    // Gene - Dec, 6, 2026: verify visible build timestamp under navbar version row
+    assert.match(activeTpl, /sfa-tracker-navbar-build-time/)
+    assert.match(activeTpl, /appVersionInfo\.buildTimeFormatted/)
+  })
+
+  // Gene - Dec, 6, 2026: verify sidebar footer shows version, build badge, and build date/time
+  test('Sidebar.vue renders live release version, build badge, and build timestamp in footer', () => {
+    const sidebarSrc = readRepo('src/components/Sidebar.vue')
+    const activeTpl = stripHtmlComments(sidebarSrc.slice(0, sidebarSrc.indexOf('<script')))
+    assert.match(activeTpl, /sfa-tracker-sidebar-version/)
+    assert.match(activeTpl, /appVersionInfo\.displayVersion/)
+    assert.match(activeTpl, /appVersionInfo\.buildBadge/)
+    assert.match(activeTpl, /appVersionInfo\.buildTimeFormatted/)
+    assert.match(sidebarSrc, /getAppVersionInfo/)
   })
 
   test('Settings.vue replaces hardcoded v1.2.0-production with live appVersionInfo in header and system info', () => {
@@ -123,6 +137,8 @@ describe('UI, Server & CI Release Versioning Wiring', () => {
     assert.match(activeTpl, /sfa-tracker-settings-version-badge/)
     assert.match(activeTpl, /appVersionInfo\.displayVersion/)
     assert.match(activeTpl, /appVersionInfo\.fullDisplayVersion/)
+    // Gene - Dec, 6, 2026: verify Settings header pill includes build timestamp
+    assert.match(activeTpl, /sfa-tracker-settings-version-badge[\s\S]*?appVersionInfo\.buildTimeFormatted/)
     assert.match(settingsSrc, /getAppVersionInfo/)
   })
 
@@ -138,12 +154,22 @@ describe('UI, Server & CI Release Versioning Wiring', () => {
     const mainWf = readRepo('.github/workflows/main_switchfiber-admin.yml')
     const stagingWf = readRepo('.github/workflows/staging_switchfiber-admin.yml')
     const releaseWf = readRepo('.github/workflows/release.yml')
+    // Gene - Dec, 6, 2026: also verify IIS workflow injects GitHub build number and commit SHA
+    const iisWf = readRepo('.github/workflows/deploy-ms-server.yml')
     const pkg = JSON.parse(readRepo('package.json'))
 
+    /*
     for (const [name, wf] of [
       ['main', mainWf],
       ['staging', stagingWf],
       ['release', releaseWf]
+    ]) {
+    */
+    for (const [name, wf] of [
+      ['main', mainWf],
+      ['staging', stagingWf],
+      ['release', releaseWf],
+      ['deploy-ms-server', iisWf]
     ]) {
       assert.match(wf, /VITE_BUILD_NUMBER:\s*\$\{\{\s*github\.run_number\s*\}\}/, `${name} workflow must inject VITE_BUILD_NUMBER`)
       assert.match(wf, /VITE_APP_COMMIT:\s*\$\{\{\s*github\.sha\s*\}\}/, `${name} workflow must inject VITE_APP_COMMIT`)

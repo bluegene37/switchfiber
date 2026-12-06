@@ -47,7 +47,13 @@ jobs:
           npm run lint
           npm test
 
+      # - name: Build Production Web Bundle
+      #   run: npm run build
+      # Gene - Dec, 6, 2026: pass GitHub run number and commit SHA into IIS bundle
       - name: Build Production Web Bundle
+        env:
+          VITE_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_APP_COMMIT: ${{ github.sha }}
         run: npm run build
 
       - name: Deploy to IIS via deploy_iis.ps1
@@ -88,7 +94,13 @@ jobs:
           npm run lint
           npm test
 
+      # - name: Build Production Web Bundle
+      #   run: npm run build
+      # Gene - Dec, 6, 2026: pass GitHub run number and commit SHA into IIS bundle
       - name: Build Production Web Bundle
+        env:
+          VITE_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_APP_COMMIT: ${{ github.sha }}
         run: npm run build
 
       - name: Package Release Archives

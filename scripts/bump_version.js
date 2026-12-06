@@ -2,6 +2,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+// Gene - Dec, 6, 2026: check gitignore before suggesting CHANGELOG.md in git add output
+import { execFileSync } from 'node:child_process'
 
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)$/
 
@@ -100,7 +102,18 @@ function runCli() {
     const rawChangelog = fs.readFileSync(changelogPath, 'utf8')
     const updatedChangelog = updateChangelogContent(rawChangelog, nextVersion)
     fs.writeFileSync(changelogPath, updatedChangelog, 'utf8')
-    stagedFiles.push('CHANGELOG.md')
+    // stagedFiles.push('CHANGELOG.md')
+    // Gene - Dec, 6, 2026: skip CHANGELOG.md from git add hint when ignored by .gitignore
+    let isChangelogIgnored = false
+    try {
+      execFileSync('git', ['check-ignore', '-q', 'CHANGELOG.md'], { cwd: rootDir, stdio: 'ignore' })
+      isChangelogIgnored = true
+    } catch {
+      isChangelogIgnored = false
+    }
+    if (!isChangelogIgnored) {
+      stagedFiles.push('CHANGELOG.md')
+    }
   }
 
   console.log(`✅ Bumped SwitchFiber version: v${prevVersion} -> v${nextVersion}`)

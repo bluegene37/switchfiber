@@ -214,6 +214,20 @@
         <!-- <span>SwitchFiber &bull; Crafted by <strong class="fw-semibold text-body-secondary">HarmonyITC</strong></span> -->
         <!-- Gene - Nov, 26, 2026: Use dynamic brand name from ApplicationConfiguration -->
         <span>{{ appConfigStore.brandName }} &bull; Crafted by <strong class="fw-semibold text-body-secondary">HarmonyITC</strong></span>
+        <!-- Gene - Dec, 6, 2026: show version, build number, and build timestamp in sidebar footer -->
+        <div
+          class="mt-1 font-monospace sfa-tracker-sidebar-version"
+          style="font-size: 0.64rem; line-height: 1.35;"
+          :title="appVersionInfo.tooltip"
+        >
+          <div>
+            <span>{{ appVersionInfo.displayVersion }}</span>
+            <span v-if="appVersionInfo.buildBadge"> &bull; {{ appVersionInfo.buildBadge }}</span>
+          </div>
+          <div v-if="appVersionInfo.buildTimeFormatted" class="opacity-75">
+            {{ appVersionInfo.buildTimeFormatted }}
+          </div>
+        </div>
       </div>
     </div>
   </aside>
@@ -233,8 +247,11 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 // Gene - Nov, 26, 2026: Load dynamic branding/logo settings from ApplicationConfiguration store
 import { useAppConfigStore } from '../stores/appConfig'
+// Gene - Dec, 6, 2026: read build version, GitHub run number, and timestamp for sidebar footer
+import { getAppVersionInfo } from '../utils/appVersion'
 
 const appConfigStore = useAppConfigStore()
+const appVersionInfo = computed(() => getAppVersionInfo())
 import { usePermissions } from '../composables/usePermissions'
 import { MENU_CATALOG } from '../constants/menuCatalog'
 import apiClient from '../services/api'

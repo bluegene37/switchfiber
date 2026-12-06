@@ -391,6 +391,14 @@
                 {{ appVersionInfo.buildBadge }}
               </span>
             </div>
+            <!-- Gene - Dec, 6, 2026: show build date and time visibly under version row -->
+            <div
+              v-if="appVersionInfo.buildTimeFormatted"
+              class="px-3 pb-1 text-secondary opacity-75 font-monospace sfa-tracker-navbar-build-time"
+              style="font-size: 0.66rem;"
+            >
+              Built {{ appVersionInfo.buildTimeFormatted }}
+            </div>
           </div>
         </Transition>
       </div>

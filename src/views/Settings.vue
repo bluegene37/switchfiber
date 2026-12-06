@@ -27,6 +27,8 @@
             <i class="pi pi-tag text-primary" style="font-size: 0.75rem;" aria-hidden="true"></i>
             <span class="fw-semibold text-body">{{ appVersionInfo.displayVersion }}</span>
             <span v-if="appVersionInfo.buildBadge" class="opacity-75">&bull; {{ appVersionInfo.buildBadge }}</span>
+            <!-- Gene - Dec, 6, 2026: show build timestamp in Settings header pill -->
+            <span v-if="appVersionInfo.buildTimeFormatted" class="opacity-75">&bull; {{ appVersionInfo.buildTimeFormatted }}</span>
           </span>
         </div>
       </div>
