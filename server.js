@@ -9,7 +9,9 @@ import zlib from 'node:zlib'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-export const DEFAULT_BACKEND_BASE_URL = process.env.BACKEND_API_URL || 'https://admin.switchfiber.ph'
+// export const DEFAULT_BACKEND_BASE_URL = process.env.BACKEND_API_URL || 'https://admin.switchfiber.ph'
+// Gene - Dec, 7, 2026: default backend proxy to api.switchfiber.ph
+export const DEFAULT_BACKEND_BASE_URL = process.env.BACKEND_API_URL || 'https://api.switchfiber.ph'
 export const DEFAULT_FALLBACK_BACKEND_URL = process.env.FALLBACK_BACKEND_API_URL || 'https://103.249.198.50:8090'
 export const DEFAULT_UPSTREAM_TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS) || 60000
 export const MAX_BODY_BYTES = 50 * 1024 * 1024

@@ -3,7 +3,9 @@ import https from 'node:https'
 import { getAccessLevelDisplayName } from '../src/constants/accessLevelCatalog.js'
 
 const agent = new https.Agent({ rejectUnauthorized: false })
-const API_BASE = process.env.VITE_API_URL || 'https://admin.switchfiber.ph'
+// const API_BASE = process.env.VITE_API_URL || 'https://admin.switchfiber.ph'
+// Gene - Dec, 7, 2026: default access level sync script to api.switchfiber.ph
+const API_BASE = process.env.VITE_API_URL || 'https://api.switchfiber.ph'
 
 function request(url, options = {}, body = null) {
   return new Promise((resolve, reject) => {

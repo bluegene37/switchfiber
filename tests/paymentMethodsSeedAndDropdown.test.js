@@ -211,7 +211,9 @@ const skipLiveInCi = (process.env.CI || process.env.GITHUB_ACTIONS)
 test('Live Server Verification for /api/PaymentMethods', { skip: skipLiveInCi }, async (t) => {
   await t.test('GET /api/PaymentMethods returns seeded standard payment methods', async () => {
     const res = await new Promise((resolve, reject) => {
-      https.get('https://admin.switchfiber.ph/api/PaymentMethods', (resp) => {
+      // https.get('https://admin.switchfiber.ph/api/PaymentMethods', (resp) => {
+      // Gene - Dec, 7, 2026: verify live PaymentMethods against api.switchfiber.ph
+      https.get('https://api.switchfiber.ph/api/PaymentMethods', (resp) => {
         let d = ''
         resp.on('data', chunk => d += chunk)
         resp.on('end', () => {

@@ -63,6 +63,14 @@
       </div>
     </div>
 
+    <!-- Gene - Dec, 7, 2026: show Data Health & Needs Attention card on Home -->
+    <DataHealthCard
+      :items="visibleDataHealthItems"
+      :loading="isLoadingDataHealth"
+      @navigate="handleHealthNavigate"
+      @refresh="loadDataHealth"
+    />
+
     <!-- 2. Daily Inspiration & Culture (Placed Prominently After User Login Info) -->
     <div class="card border-0 shadow-sm rounded-4 p-4 bg-body sfa-tracker-inspiration-section">
       <!-- Section Header with In-Place Controls -->
@@ -472,8 +480,14 @@
               </span>
               -->
               <!-- Gene - Oct 5, 2026: Updated displayed API Server domain to admin.switchfiber.ph -->
+              <!--
               <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle rounded-pill px-2 py-0.5 small">
                 admin.switchfiber.ph
+              </span>
+              -->
+              <!-- Gene - Dec, 7, 2026: show api.switchfiber.ph in the REST API Server badge -->
+              <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle rounded-pill px-2 py-0.5 small">
+                api.switchfiber.ph
               </span>
             </div>
 
@@ -884,6 +898,10 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+// Gene - Dec, 7, 2026: wire DataHealthCard and router navigation for Home
+import { useRouter } from 'vue-router'
+import DataHealthCard from '../components/DataHealthCard.vue'
+import { useDataHealth } from '../composables/useDataHealth'
 import { useAuthStore } from '../stores/auth'
 // Gene - Nov, 26, 2026: Load dynamic landing copy from ApplicationConfiguration store
 import { useAppConfigStore } from '../stores/appConfig'
@@ -891,9 +909,16 @@ import { usePermissions } from '../composables/usePermissions'
 // Gene - Oct 13, 2026: Import getAccessLevelDisplayName to display user role with shortCode
 import { getAccessLevelDisplayName } from '../constants/accessLevelCatalog'
 
+const router = useRouter()
 const authStore = useAuthStore()
 const appConfigStore = useAppConfigStore()
 const { canAccess } = usePermissions()
+const { visibleDataHealthItems, isLoadingDataHealth, loadDataHealth } = useDataHealth()
+
+const handleHealthNavigate = ({ path, query } = {}) => {
+  if (!path) return
+  router.push({ path, query: query || {} })
+}
 
 // Real User Identity
 const userDisplayName = computed(() => {
@@ -2023,9 +2048,22 @@ const fetchTodayInHistory = async () => {
 }
 
 // Hub Refresh Action
+/*
 const refreshHub = () => {
   fetchWeather()
   measureApiPing()
+  fetchBibleVerse()
+  fetchQuote()
+  fetchTil()
+  fetchPicture()
+  fetchTodayInHistory()
+}
+*/
+// Gene - Dec, 7, 2026: include Data Health checks in Home refresh
+const refreshHub = () => {
+  fetchWeather()
+  measureApiPing()
+  loadDataHealth()
   fetchBibleVerse()
   fetchQuote()
   fetchTil()
@@ -2052,6 +2090,8 @@ onMounted(() => {
   fetchWeather()
   fetchHolidays()
   measureApiPing()
+  // Gene - Dec, 7, 2026: load Data Health summary on Home mount
+  loadDataHealth()
   fetchBibleVerse()
   fetchQuote()
   fetchTil()

@@ -1596,7 +1596,9 @@ const user = computed(() => authStore.user)
 
 // const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://103.249.198.50:8090')
 // Gene - Oct 5, 2026: Updated fallback API URL to https://admin.switchfiber.ph
-const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://admin.switchfiber.ph')
+// const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://admin.switchfiber.ph')
+// Gene - Dec, 7, 2026: default displayed API URL to api.switchfiber.ph
+const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://api.switchfiber.ph')
 
 const isSavingProfile = ref(false)
 const isUpdatingPassword = ref(false)

@@ -46,7 +46,9 @@ jobs:
         env:
           VITE_BASE_PATH: '/'
           VITE_API_BASE_URL: '/api'
-          VITE_API_URL: 'https://admin.switchfiber.ph'
+          # VITE_API_URL: 'https://admin.switchfiber.ph'
+          # Gene - Dec, 7, 2026: point production API URL to api.switchfiber.ph
+          VITE_API_URL: 'https://api.switchfiber.ph'
           # Gene - Nov, 29, 2026: Explicitly mark production Azure builds
           VITE_APP_ENV: 'production'
           # Gene - Dec, 2, 2026: Stamp build number and commit SHA into production Vite bundle

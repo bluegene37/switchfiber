@@ -23,7 +23,9 @@ const PUBLIC_SPEC_PATH = path.join(ROOT, 'public', 'openapi.json')
 const OUT_PATH = path.join(ROOT, 'src', 'models', 'schemaMeta.js')
 // const LIVE_URL = 'https://103.249.198.50:8090/openapi/v1.json'
 // Gene - Oct 5, 2026: Updated OpenAPI schema URL to https://admin.switchfiber.ph/openapi/v1.json
-const LIVE_URL = 'https://admin.switchfiber.ph/openapi/v1.json'
+// const LIVE_URL = 'https://admin.switchfiber.ph/openapi/v1.json'
+// Gene - Dec, 7, 2026: fetch live OpenAPI spec from api.switchfiber.ph
+const LIVE_URL = 'https://api.switchfiber.ph/openapi/v1.json'
 
 async function refreshFromServer() {
   // The API serves a self-signed certificate; this is a local build step, not runtime.

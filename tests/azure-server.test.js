@@ -9,7 +9,9 @@ import path from 'node:path'
 
 // import { createAppServer, isCloudflareChallenge } from '../server.js'
 // Gene - Nov, 29, 2026: Also import resolveServerProxyConfig to test staging proxy isolation
-import { createAppServer, isCloudflareChallenge, resolveServerProxyConfig } from '../server.js'
+// import { createAppServer, isCloudflareChallenge, resolveServerProxyConfig } from '../server.js'
+// Gene - Dec, 7, 2026: also import DEFAULT_BACKEND_BASE_URL to check the default API host
+import { createAppServer, isCloudflareChallenge, resolveServerProxyConfig, DEFAULT_BACKEND_BASE_URL } from '../server.js'
 
 describe('Azure App Service Server (server.js)', () => {
   let appServer
@@ -423,6 +425,11 @@ describe('Azure App Service Server - Staging & Environment Isolation (server.js)
     assert.equal(prodDefault.isNonProduction, false)
     assert.ok(prodDefault.backendBaseUrl.length > 0)
     assert.ok(prodDefault.fallbackBackendUrl.length > 0)
+    // Gene - Dec, 7, 2026: check default production proxy target points to api.switchfiber.ph
+    assert.equal(prodDefault.backendBaseUrl, DEFAULT_BACKEND_BASE_URL)
+    if (!process.env.BACKEND_API_URL) {
+      assert.equal(DEFAULT_BACKEND_BASE_URL, 'https://api.switchfiber.ph')
+    }
   })
 
   it('staging without BACKEND_API_URL sets noindex, serves Disallow-all robots.txt, and fails closed with 503', async () => {

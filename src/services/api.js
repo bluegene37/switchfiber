@@ -12,10 +12,23 @@ const apiClient = axios.create({
   timeout: Number(typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_TIMEOUT) || 60000,
 })
 */
+/*
 // Gene - Oct 5, 2026: Updated production fallback API URL to use the new domain https://admin.switchfiber.ph/api
 const apiClient = axios.create({
   baseURL: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
     (typeof import.meta !== 'undefined' && import.meta.env?.DEV ? '/api' : 'https://admin.switchfiber.ph/api'),
+  headers: {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json'
+  },
+  // Allow up to 60 seconds for large unpaginated backend datasets, or customize via env
+  timeout: Number(typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_TIMEOUT) || 60000,
+})
+*/
+// Gene - Dec, 7, 2026: use api.switchfiber.ph as production API fallback
+const apiClient = axios.create({
+  baseURL: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
+    (typeof import.meta !== 'undefined' && import.meta.env?.DEV ? '/api' : 'https://api.switchfiber.ph/api'),
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json'

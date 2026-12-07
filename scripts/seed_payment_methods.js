@@ -1,7 +1,9 @@
 // Gene - Nov 6, 2026: Seeder script for standard Payment Methods and Transaction Payment Types in SwitchFiber
 import https from 'https';
 
-const API_BASE = 'https://admin.switchfiber.ph/api';
+// const API_BASE = 'https://admin.switchfiber.ph/api';
+// Gene - Dec, 7, 2026: point payment method seed script to api.switchfiber.ph
+const API_BASE = 'https://api.switchfiber.ph/api';
 
 export const paymentMethodsSeedData = [
   {

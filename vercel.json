@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://admin.switchfiber.ph/api/:path*"
+      "destination": "https://api.switchfiber.ph/api/:path*"
     },
     {
       "source": "/openapi/:path*",
-      "destination": "https://admin.switchfiber.ph/openapi/:path*"
+      "destination": "https://api.switchfiber.ph/openapi/:path*"
     },
     {
       "source": "/(.*)",

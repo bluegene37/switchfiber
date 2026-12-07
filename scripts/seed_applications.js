@@ -3,7 +3,9 @@ import https from 'https';
 const agent = new https.Agent({ rejectUnauthorized: false });
 // const API_BASE = 'https://103.249.198.50:8090/api';
 // Gene - Oct 5, 2026: Updated API URL to https://admin.switchfiber.ph/api
-const API_BASE = 'https://admin.switchfiber.ph/api';
+// const API_BASE = 'https://admin.switchfiber.ph/api';
+// Gene - Dec, 7, 2026: point application seed script to api.switchfiber.ph
+const API_BASE = 'https://api.switchfiber.ph/api';
 
 export const applicationsSeedData = [
   {

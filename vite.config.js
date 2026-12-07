@@ -119,6 +119,7 @@ export default defineConfig(({ mode }) => {
           secure: false // ignores self-signed cert in dev mode
         }
         */
+        /*
         // Gene - Oct 5, 2026: Updated dev proxy targets to use the production domain https://admin.switchfiber.ph with valid CA SSL
         '/api/': {
           target: env.VITE_API_URL || 'https://admin.switchfiber.ph',
@@ -127,6 +128,18 @@ export default defineConfig(({ mode }) => {
         },
         '/openapi/': {
           target: env.VITE_API_URL || 'https://admin.switchfiber.ph',
+          changeOrigin: true,
+          secure: true
+        }
+        */
+        // Gene - Dec, 7, 2026: proxy local dev API requests to api.switchfiber.ph
+        '/api/': {
+          target: env.VITE_API_URL || 'https://api.switchfiber.ph',
+          changeOrigin: true,
+          secure: true
+        },
+        '/openapi/': {
+          target: env.VITE_API_URL || 'https://api.switchfiber.ph',
           changeOrigin: true,
           secure: true
         }

@@ -348,3 +348,18 @@ test('Pack D Dashboard Data Health and DynamicApiTable guards are wired cleanly'
   assert.match(table, /ensureInventoryItemsLookupLoaded/)
   assert.match(table, /ensureBillingDetailsLookupLoaded/)
 })
+
+// Gene - Dec, 7, 2026: check Home (Landing.vue) renders DataHealthCard via shared useDataHealth composable
+test('Home (Landing.vue) wires Data Health & Needs Attention via useDataHealth without unbounded /Applications GET', () => {
+  const landing = read('src/views/Landing.vue')
+  assert.match(landing, /<DataHealthCard/)
+  assert.match(landing, /useDataHealth/)
+  assert.match(landing, /handleHealthNavigate/)
+  assert.match(landing, /loadDataHealth/)
+
+  const composable = read('src/composables/useDataHealth.js')
+  assert.match(composable, /buildDataHealthItems/)
+  assert.match(composable, /ApplicationService\.filterApplications/)
+  assert.match(composable, /parseCoordinates/)
+  assert.doesNotMatch(composable, /apiClient\.get\(['"]\/Applications['"]\)/)
+})

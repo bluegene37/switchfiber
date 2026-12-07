@@ -6,7 +6,9 @@ import { DEFAULT_STATUSES, normalizeStatusType, normalizeStatusPayload } from '.
 // Gene - Nov, 26, 2026: Use token-aware matching so 'inprogress' matches legacy variants and fail fast on repeated 500 responses
 import { DEFAULT_STATUSES, normalizeStatusType, normalizeStatusToken, normalizeStatusPayload } from '../src/services/status.js'
 
-const API_BASE = 'https://admin.switchfiber.ph/api'
+// const API_BASE = 'https://admin.switchfiber.ph/api'
+// Gene - Dec, 7, 2026: point status seed script to api.switchfiber.ph
+const API_BASE = 'https://api.switchfiber.ph/api'
 
 function makeRequest(url, method = 'GET', payload = null) {
   return new Promise((resolve, reject) => {
