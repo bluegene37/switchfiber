@@ -20,6 +20,8 @@ import {
   hasAccessLevel,
   isSuperAdminAccessLevel
 } from '../constants/accessLevelCatalog.js'
+// Gene - Dec, 11, 2026: role helper for Live/Staging quick-switch visibility
+import { isEnvironmentSwitchAdminRole } from '../utils/appEnvironment.js'
 
 // Gene - Oct, 16, 2026: Added client-side localStorage access level permission helpers for menus not yet seeded in backend /api/Menus
 export const getClientAccessLevelMenuPermissions = () => {
@@ -146,6 +148,18 @@ const currentAccessLevelSlug = computed(() => {
 const hasRole = (...codes) => {
   return hasAccessLevel(resolvedLevelName.value || currentUser(), ...codes)
 }
+
+// Gene - Dec, 11, 2026: allow Super Admin, Developer, and Admin roles to switch between Live and Staging
+const canSwitchEnvironment = computed(() => {
+  const authStore = useAuthStore()
+  if (!authStore.isAuthenticated) return false
+  if (isSuperAdmin.value) return true
+  const roleSource = resolvedLevelName.value || authStore.user
+  return (
+    hasRole('SA1', 'super_admin', 'DEV1', 'developer') ||
+    isEnvironmentSwitchAdminRole(roleSource)
+  )
+})
 
 // Fallback menu when no stored permissions are usable:
 // When the API is down ('error'): only Settings (+ settings actions). Dashboard is strictly excluded.
@@ -559,7 +573,9 @@ export const canAccess = (code) => {
 }
 
 
-export { isApiDown, apiErrorDetails }
+// export { isApiDown, apiErrorDetails }
+// Gene - Dec, 11, 2026: export canSwitchEnvironment at module scope so auth banner reads it without re-fetching permissions
+export { isApiDown, apiErrorDetails, canSwitchEnvironment }
 
 const handleUpdateEvent = (event) => {
   if (event?.detail && typeof event.detail === 'object') {
@@ -669,6 +685,8 @@ export function usePermissions() {
     hasAccessLevel,
     // Gene - Oct, 16, 2026: Export client access level menu permission helpers
     getClientAccessLevelMenuPermissions,
-    setClientAccessLevelMenuPermission
+    setClientAccessLevelMenuPermission,
+    // Gene - Dec, 11, 2026: expose quick-switch role gate from usePermissions
+    canSwitchEnvironment
   }
 }

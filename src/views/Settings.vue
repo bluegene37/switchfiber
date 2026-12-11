@@ -19,6 +19,24 @@
         </div>
         <!-- Gene - Dec, 2, 2026: Display live release version & build pill in Settings header -->
         <div class="d-flex align-items-center gap-2 flex-wrap flex-shrink-0">
+          <!-- Gene - Dec, 11, 2026: quick-switch links in Settings header for admin users -->
+          <template v-if="showEnvQuickSwitch">
+            <a
+              v-for="target in switchTargets"
+              :key="target.key"
+              :href="target.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="badge rounded-pill border text-decoration-none px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5 sfa-tracker-settings-env-switch-link"
+              :class="target.tone === 'warning' ? 'bg-warning bg-opacity-10 text-warning-emphasis border-warning border-opacity-25' : 'bg-success bg-opacity-10 text-success border-success border-opacity-25'"
+              style="font-size: 0.78rem;"
+              :title="`Open ${target.fullName} (${target.host}) in a new tab`"
+            >
+              <i :class="['pi', target.icon]" style="font-size: 0.75rem;" aria-hidden="true"></i>
+              <span class="fw-semibold">{{ target.compactActionLabel }}</span>
+              <i class="pi pi-external-link" style="font-size: 0.68rem;" aria-hidden="true"></i>
+            </a>
+          </template>
           <!-- Gene - Dec, 11, 2026: show active server/DB target pill only for Super Admin -->
           <button
             v-if="isSuperAdmin"
@@ -1160,6 +1178,12 @@
             <InputText :modelValue="apiUrl" readonly class="w-100 p-inputtext-sm bg-body-tertiary font-monospace" />
           </div>
           -->
+          <!-- Gene - Dec, 11, 2026: show Live/Staging switch card for admin users -->
+          <EnvironmentQuickSwitchCard
+            v-if="canSwitchEnvironment"
+            :envSwitch="envSwitch"
+            @copied="handleServerInfoCopied"
+          />
           <!-- Gene - Dec, 11, 2026: show server and database target details to Super Admin only -->
           <DeveloperServerInfoCard
             v-if="isSuperAdmin"
@@ -1522,7 +1546,9 @@ import Password from 'primevue/password'
 
 const authStore = useAuthStore()
 const { isDark, toggleTheme } = useTheme()
-const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
+// const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
+// Gene - Dec, 11, 2026: include canSwitchEnvironment for admin quick-switch controls
+const { canAccessTheme, canAccessSettings, isSuperAdmin, canSwitchEnvironment, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
 const toast = useToast()
 */
 // Gene - Nov, 25, 2026: Added ApplicationConfiguration store, theme customizer controls, and PrimeVue CRUD dialogs
@@ -1535,6 +1561,9 @@ import { useTheme } from '../composables/useTheme'
 import { usePermissions } from '../composables/usePermissions'
 import apiClient from '../services/api'
 import DeveloperServerInfoCard from '../components/DeveloperServerInfoCard.vue'
+// Gene - Dec, 11, 2026: card and composable for admin Live/Staging quick switch
+import EnvironmentQuickSwitchCard from '../components/EnvironmentQuickSwitchCard.vue'
+import { useEnvironmentSwitch } from '../composables/useEnvironmentSwitch'
 import {
   fetchRuntimeServerInfo,
   getCurrentClientServerEnv,
@@ -1583,7 +1612,9 @@ const {
   THEME_PALETTES,
   MASTER_THEME_COLOR
 } = useTheme()
-const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
+// const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
+// Gene - Dec, 11, 2026: include canSwitchEnvironment for admin quick-switch controls
+const { canAccessTheme, canAccessSettings, isSuperAdmin, canSwitchEnvironment, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
 const toast = useToast()
 
 const isRetrying = ref(false)
@@ -1637,6 +1668,7 @@ const user = computed(() => authStore.user)
 const runtimeServerInfo = ref(null)
 const isRefreshingServerInfo = ref(false)
 const observedApiTick = ref(0)
+const { envSwitch, showEnvQuickSwitch, switchTargets } = useEnvironmentSwitch({ runtimeInfo: runtimeServerInfo })
 
 const loadRuntimeServerInfo = async ({ includeConfigs = false } = {}) => {
   if (!isSuperAdmin.value) return

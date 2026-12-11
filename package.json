@@ -1,7 +1,7 @@
 {
   "name": "switchfiber",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Enterprise-grade Fiber Internet Service Provider (ISP) management, geospatial mapping, and operations platform.",
   "author": "SwitchFiber Team",
   "license": "MIT",

@@ -111,6 +111,22 @@ export function sanitizeOriginForRuntimeInfo(rawUrl, { maskNonLoopbackIp = false
   }
 }
 
+// Gene - Dec, 11, 2026: sanitize optional Live/Staging admin URLs for /runtime-info
+export function sanitizeRuntimeAppUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return ''
+  const trimmed = rawUrl.trim()
+  if (!trimmed || trimmed.startsWith('/')) return ''
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return ''
+    const origin = `${parsed.protocol}//${parsed.host}`
+    const cleanPath = String(parsed.pathname || '').replace(/\/+$/, '')
+    return cleanPath && cleanPath !== '/' ? `${origin}${cleanPath}` : origin
+  } catch {
+    return ''
+  }
+}
+
 export function sanitizeRuntimeDbField(rawValue, fieldType = 'name') {
   if (rawValue === null || rawValue === undefined) return ''
   const trimmed = String(rawValue).trim()
@@ -168,6 +184,21 @@ export function resolveServerRuntimeInfo({
   const fallbackMasked = sanitizeOriginForRuntimeInfo(resolvedFallbackBackendUrl, { maskNonLoopbackIp: true })
   const hasFallbackServer = Boolean(primary.origin && fallbackRaw.origin && primary.origin !== fallbackRaw.origin)
 
+  // return {
+  //   appEnv: resolvedAppEnv,
+  //   isNonProduction,
+  //   appVersion: SERVER_APP_VERSION,
+  //   proxyMode: 'azure-node-proxy',
+  //   backendConfigured: Boolean(resolvedBackendBaseUrl),
+  //   apiServerOrigin: primary.origin,
+  //   apiServerHost: primary.host,
+  //   hasFallbackServer,
+  //   fallbackServerHost: hasFallbackServer ? fallbackMasked.host : '',
+  //   databaseName: sanitizeRuntimeDbField(env?.BACKEND_DB_NAME || env?.DATABASE_NAME || env?.DB_NAME || '', 'name'),
+  //   databaseServer: sanitizeRuntimeDbField(env?.BACKEND_DB_SERVER || env?.DATABASE_SERVER || env?.DB_SERVER || '', 'server'),
+  //   serverLabel: sanitizeRuntimeDbField(env?.SERVER_LABEL || env?.BACKEND_SERVER_LABEL || '', 'name')
+  // }
+  // Gene - Dec, 11, 2026: include optional Live/Staging admin URL overrides in /runtime-info
   return {
     appEnv: resolvedAppEnv,
     isNonProduction,
@@ -180,7 +211,9 @@ export function resolveServerRuntimeInfo({
     fallbackServerHost: hasFallbackServer ? fallbackMasked.host : '',
     databaseName: sanitizeRuntimeDbField(env?.BACKEND_DB_NAME || env?.DATABASE_NAME || env?.DB_NAME || '', 'name'),
     databaseServer: sanitizeRuntimeDbField(env?.BACKEND_DB_SERVER || env?.DATABASE_SERVER || env?.DB_SERVER || '', 'server'),
-    serverLabel: sanitizeRuntimeDbField(env?.SERVER_LABEL || env?.BACKEND_SERVER_LABEL || '', 'name')
+    serverLabel: sanitizeRuntimeDbField(env?.SERVER_LABEL || env?.BACKEND_SERVER_LABEL || '', 'name'),
+    liveAppUrl: sanitizeRuntimeAppUrl(env?.LIVE_APP_URL || env?.PRODUCTION_APP_URL || ''),
+    stagingAppUrl: sanitizeRuntimeAppUrl(env?.STAGING_APP_URL || '')
   }
 }
 

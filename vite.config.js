@@ -5,7 +5,8 @@ import { fileURLToPath, URL } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 // Gene - Dec, 11, 2026: reuse runtime info sanitizers for Vite dev /runtime-info middleware
-import { sanitizeOriginForRuntimeInfo, sanitizeRuntimeDbField } from './server.js'
+// import { sanitizeOriginForRuntimeInfo, sanitizeRuntimeDbField } from './server.js'
+import { sanitizeOriginForRuntimeInfo, sanitizeRuntimeAppUrl, sanitizeRuntimeDbField } from './server.js'
 
 function resolveBuildMetadata(env = {}) {
   let pkgVersion = '1.0.0'
@@ -76,6 +77,27 @@ function devRuntimeInfoPlugin(env, buildMeta, apiProxyTarget) {
 
         const primary = sanitizeOriginForRuntimeInfo(apiProxyTarget)
         const explicitAppEnv = String(env.VITE_APP_ENV || '').trim().toLowerCase()
+        // const payload = {
+        //   appEnv: explicitAppEnv,
+        //   isNonProduction: Boolean(explicitAppEnv && explicitAppEnv !== 'production'),
+        //   appVersion: `v${buildMeta.version}`,
+        //   proxyMode: 'vite-dev-proxy',
+        //   backendConfigured: Boolean(primary.origin),
+        //   apiServerOrigin: primary.origin,
+        //   apiServerHost: primary.host,
+        //   hasFallbackServer: false,
+        //   fallbackServerHost: '',
+        //   databaseName: sanitizeRuntimeDbField(
+        //     env.VITE_DB_NAME || env.VITE_DATABASE_NAME || env.DATABASE_NAME || env.DB_NAME || '',
+        //     'name'
+        //   ),
+        //   databaseServer: sanitizeRuntimeDbField(
+        //     env.VITE_DB_SERVER || env.VITE_DATABASE_SERVER || env.DATABASE_SERVER || env.DB_SERVER || '',
+        //     'server'
+        //   ),
+        //   serverLabel: sanitizeRuntimeDbField(env.VITE_SERVER_LABEL || env.SERVER_LABEL || '', 'name')
+        // }
+        // Gene - Dec, 11, 2026: expose optional Live/Staging URL overrides in Vite dev /runtime-info
         const payload = {
           appEnv: explicitAppEnv,
           isNonProduction: Boolean(explicitAppEnv && explicitAppEnv !== 'production'),
@@ -94,7 +116,11 @@ function devRuntimeInfoPlugin(env, buildMeta, apiProxyTarget) {
             env.VITE_DB_SERVER || env.VITE_DATABASE_SERVER || env.DATABASE_SERVER || env.DB_SERVER || '',
             'server'
           ),
-          serverLabel: sanitizeRuntimeDbField(env.VITE_SERVER_LABEL || env.SERVER_LABEL || '', 'name')
+          serverLabel: sanitizeRuntimeDbField(env.VITE_SERVER_LABEL || env.SERVER_LABEL || '', 'name'),
+          liveAppUrl: sanitizeRuntimeAppUrl(
+            env.LIVE_APP_URL || env.PRODUCTION_APP_URL || env.VITE_LIVE_APP_URL || env.VITE_PRODUCTION_APP_URL || ''
+          ),
+          stagingAppUrl: sanitizeRuntimeAppUrl(env.STAGING_APP_URL || env.VITE_STAGING_APP_URL || '')
         }
 
         res.statusCode = 200

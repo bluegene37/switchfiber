@@ -348,10 +348,18 @@
 
         <!-- Profile Dropdown Card -->
         <Transition name="dropdown-fade">
+          <!--
           <div 
             v-if="isDropdownOpen" 
             class="position-absolute end-0 mt-2 p-2 shadow-lg border rounded-3 bg-body sfa-tracker-navbar-user-menu-panel"
             style="min-width: 220px; z-index: 1100; top: 100%;"
+          >
+          -->
+          <!-- Gene - Dec, 11, 2026: widen profile menu slightly so Staging/Live hostnames fit -->
+          <div 
+            v-if="isDropdownOpen" 
+            class="position-absolute end-0 mt-2 p-2 shadow-lg border rounded-3 bg-body sfa-tracker-navbar-user-menu-panel"
+            style="min-width: 256px; z-index: 1100; top: 100%;"
           >
             <div class="px-3 py-2 border-bottom mb-1 bg-body-tertiary rounded-2">
               <div class="fw-bold small text-body">{{ userDisplayName }}</div>
@@ -366,6 +374,46 @@
               <i class="pi pi-cog text-secondary"></i>
               <span class="small fw-medium">Settings</span>
             </button>
+
+            <!-- Gene - Dec, 11, 2026: admin quick switch between Live and Staging in a new tab -->
+            <div v-if="showEnvQuickSwitch" class="sfa-tracker-navbar-env-switch">
+              <div class="dropdown-divider my-1"></div>
+              <div class="px-3 py-1 d-flex align-items-center justify-content-between gap-2">
+                <span class="text-secondary fw-semibold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Environment</span>
+                <span
+                  class="badge rounded-pill px-2 py-0.5 font-monospace border"
+                  :class="envDropdownBadgeClass"
+                  style="font-size: 0.64rem;"
+                >
+                  {{ envSwitch.currentShortTag }}
+                </span>
+              </div>
+              <a
+                v-for="target in switchTargets"
+                :key="target.key"
+                :href="target.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="w-100 text-body text-decoration-none d-flex align-items-center justify-content-between gap-2 rounded-2 py-2 px-3 hover-dropdown-item"
+                :title="`Open ${target.fullName} (${target.host}) in a new tab`"
+                @click="isDropdownOpen = false"
+              >
+                <div class="d-flex align-items-center gap-2.5 min-w-0">
+                  <span
+                    class="rounded-2 d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                    :class="target.tone === 'warning' ? 'bg-warning bg-opacity-10 text-warning-emphasis' : 'bg-success bg-opacity-10 text-success'"
+                    style="width: 28px; height: 28px;"
+                  >
+                    <i :class="['pi', target.icon]" style="font-size: 0.8rem;" aria-hidden="true"></i>
+                  </span>
+                  <div class="min-w-0 text-start">
+                    <div class="small fw-semibold lh-sm text-truncate">{{ target.actionLabel }}</div>
+                    <div class="text-secondary font-monospace text-truncate" style="font-size: 0.68rem;">{{ target.host }}</div>
+                  </div>
+                </div>
+                <i class="pi pi-external-link text-secondary flex-shrink-0" style="font-size: 0.72rem;" aria-hidden="true"></i>
+              </a>
+            </div>
 
             <div class="dropdown-divider my-1"></div>
 
@@ -423,8 +471,22 @@ import apiClient from '../services/api'
 import { MONITORED_ENDPOINTS, probePathFor } from '../models/monitoredEndpoints'
 // Gene - Dec, 2, 2026: Import release version helper for Profile Dropdown version display
 import { getAppVersionInfo } from '../utils/appVersion'
+// Gene - Dec, 11, 2026: quick-switch state for Live/Staging links in profile menu
+import { useEnvironmentSwitch } from '../composables/useEnvironmentSwitch'
 
 const appVersionInfo = computed(() => getAppVersionInfo())
+const { envSwitch, showEnvQuickSwitch, switchTargets } = useEnvironmentSwitch()
+
+const envDropdownBadgeClass = computed(() => {
+  const tone = envSwitch.value?.currentBadgeTone
+  if (tone === 'warning') {
+    return 'bg-warning bg-opacity-10 text-warning-emphasis border-warning border-opacity-25'
+  }
+  if (tone === 'info') {
+    return 'bg-info bg-opacity-10 text-info-emphasis border-info border-opacity-25'
+  }
+  return 'bg-success bg-opacity-10 text-success border-success border-opacity-25'
+})
 
 const props = defineProps({
   isCollapsed: {
