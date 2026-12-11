@@ -213,7 +213,9 @@
       <div v-if="!isCollapsed" class="text-center pt-2 pb-1 text-muted user-select-none" style="font-size: 0.68rem; opacity: 0.75;">
         <!-- <span>SwitchFiber &bull; Crafted by <strong class="fw-semibold text-body-secondary">HarmonyITC</strong></span> -->
         <!-- Gene - Nov, 26, 2026: Use dynamic brand name from ApplicationConfiguration -->
-        <span>{{ appConfigStore.brandName }} &bull; Crafted by <strong class="fw-semibold text-body-secondary">HarmonyITC</strong></span>
+        <!-- <span>{{ appConfigStore.brandName }} &bull; Crafted by <strong class="fw-semibold text-body-secondary">HarmonyITC</strong></span> -->
+        <!-- Gene - Dec, 11, 2026: link HarmonyITC credit in sidebar footer to harmonyitc.dev -->
+        <span>{{ appConfigStore.brandName }} &bull; Crafted by <a href="https://harmonyitc.dev/" target="_blank" rel="noopener noreferrer" class="fw-semibold text-body-secondary text-decoration-none harmony-credit-link" title="Visit HarmonyITC (https://harmonyitc.dev/)">HarmonyITC</a></span>
         <!-- Gene - Dec, 6, 2026: show version, build number, and build timestamp in sidebar footer -->
         <div
           class="mt-1 font-monospace sfa-tracker-sidebar-version"
@@ -487,6 +489,12 @@ watch(() => props.isCollapsed, (collapsed) => {
 
 .hover-bg:hover {
   background-color: var(--bs-secondary-bg);
+}
+
+/* Gene - Dec, 11, 2026: hover style for external credit link */
+.harmony-credit-link:hover {
+  color: var(--bs-primary) !important;
+  text-decoration: underline !important;
 }
 
 .sidebar-wrapper {

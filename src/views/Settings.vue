@@ -1211,9 +1211,24 @@
           <div class="card border border-primary border-opacity-25 rounded-4 shadow-sm bg-body overflow-hidden">
             <div class="p-3 bg-primary bg-opacity-10 border-bottom border-primary border-opacity-15 d-flex align-items-center justify-content-between flex-wrap gap-2">
               <div class="d-flex align-items-center gap-2">
+                <!--
                 <span class="badge bg-primary text-white rounded-pill px-2.5 py-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">
                   <i class="pi pi-bolt me-1"></i>HarmonyITC
                 </span>
+                -->
+                <!-- Gene - Dec, 11, 2026: link HarmonyITC badge to harmonyitc.dev -->
+                <a
+                  href="https://harmonyitc.dev/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="badge bg-primary text-white rounded-pill px-2.5 py-1 text-decoration-none d-inline-flex align-items-center gap-1 harmony-badge-link"
+                  style="font-size: 0.72rem; letter-spacing: 0.5px;"
+                  title="Visit HarmonyITC (https://harmonyitc.dev/)"
+                >
+                  <i class="pi pi-bolt" aria-hidden="true"></i>
+                  <span>HarmonyITC</span>
+                  <i class="pi pi-external-link" style="font-size: 0.62rem;" aria-hidden="true"></i>
+                </a>
                 <span class="fw-bold text-body small">Engineered with Harmony</span>
               </div>
               <span class="badge bg-body text-secondary border border-secondary border-opacity-25 rounded-pill px-2.5 py-1 font-monospace" style="font-size: 0.68rem;">
@@ -1254,7 +1269,19 @@
                       </div>
                       <div>
                         <div class="d-flex align-items-center gap-1.5">
-                          <span class="fw-bold text-body" style="font-size: 0.88rem;">Gene</span>
+                          <!-- <span class="fw-bold text-body" style="font-size: 0.88rem;">Gene</span> -->
+                          <!-- Gene - Dec, 11, 2026: link Gene credit to genexis.dev -->
+                          <a
+                            href="https://genexis.dev/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="fw-bold text-body text-decoration-none d-inline-flex align-items-center gap-1 harmony-credit-link"
+                            style="font-size: 0.88rem;"
+                            title="Visit Gene's website (https://genexis.dev/)"
+                          >
+                            <span>Gene</span>
+                            <i class="pi pi-external-link text-secondary" style="font-size: 0.64rem;" aria-hidden="true"></i>
+                          </a>
                           <span class="badge rounded-pill px-2 py-0.5" style="font-size: 0.65rem; background-color: rgba(13, 110, 253, 0.15) !important; color: #0d6efd !important; border: 1px solid rgba(13, 110, 253, 0.25) !important;">Frontend</span>
                         </div>
                         <div class="text-secondary" style="font-size: 0.75rem;">Frontend Craftsmanship & UI</div>
@@ -1263,6 +1290,20 @@
                     <p class="small text-muted mb-0 mt-auto fst-italic" style="font-size: 0.75rem; line-height: 1.4;">
                       "Splicing reactive pixels with purpose, intuitive flows, and sub-second feedback."
                     </p>
+                    <div class="mt-2 pt-2 border-top border-opacity-50">
+                      <a
+                        href="https://genexis.dev/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1 font-monospace harmony-credit-link"
+                        style="font-size: 0.7rem;"
+                        title="Visit Gene's website (https://genexis.dev/)"
+                      >
+                        <i class="pi pi-globe" style="font-size: 0.68rem;" aria-hidden="true"></i>
+                        <span>genexis.dev</span>
+                        <i class="pi pi-external-link" style="font-size: 0.6rem;" aria-hidden="true"></i>
+                      </a>
+                    </div>
                   </div>
                 </div>
 
@@ -1275,7 +1316,19 @@
                       </div>
                       <div>
                         <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                          <span class="fw-bold text-body" style="font-size: 0.88rem;">Bry</span>
+                          <!-- <span class="fw-bold text-body" style="font-size: 0.88rem;">Bry</span> -->
+                          <!-- Gene - Dec, 11, 2026: link Bry credit to bimwebsite.vercel.app -->
+                          <a
+                            href="https://bimwebsite.vercel.app/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="fw-bold text-body text-decoration-none d-inline-flex align-items-center gap-1 harmony-credit-link"
+                            style="font-size: 0.88rem;"
+                            title="Visit Bry's website (https://bimwebsite.vercel.app/)"
+                          >
+                            <span>Bry</span>
+                            <i class="pi pi-external-link text-secondary" style="font-size: 0.64rem;" aria-hidden="true"></i>
+                          </a>
                           <span class="badge rounded-pill px-2 py-0.5 text-wrap text-start" style="font-size: 0.65rem; background-color: rgba(245, 158, 11, 0.18) !important; color: #d97706 !important; border: 1px solid rgba(245, 158, 11, 0.3) !important;">UX / Polish, Documentation</span>
                         </div>
                         <div class="text-secondary" style="font-size: 0.75rem;">Systems Polish, User Experience & Documentation</div>
@@ -1284,6 +1337,20 @@
                     <p class="small text-muted mb-0 mt-auto fst-italic" style="font-size: 0.75rem; line-height: 1.4;">
                       "Polishing every edge and ergonomic detail so the experience feels smooth as glass."
                     </p>
+                    <div class="mt-2 pt-2 border-top border-opacity-50">
+                      <a
+                        href="https://bimwebsite.vercel.app/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-secondary text-decoration-none d-inline-flex align-items-center gap-1 font-monospace harmony-credit-link"
+                        style="font-size: 0.7rem;"
+                        title="Visit Bry's website (https://bimwebsite.vercel.app/)"
+                      >
+                        <i class="pi pi-globe" style="font-size: 0.68rem;" aria-hidden="true"></i>
+                        <span>bimwebsite.vercel.app</span>
+                        <i class="pi pi-external-link" style="font-size: 0.6rem;" aria-hidden="true"></i>
+                      </a>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1292,10 +1359,24 @@
               <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2 text-secondary" style="font-size: 0.78rem;">
                 <div class="d-flex align-items-center gap-2">
                   <i class="pi pi-bolt text-primary"></i>
-                  <span>Custom-crafted exclusively for <strong class="text-danger">SwitchFiber</strong> by <strong>HarmonyITC</strong>.</span>
+                  <!-- <span>Custom-crafted exclusively for <strong class="text-danger">SwitchFiber</strong> by <strong>HarmonyITC</strong>.</span> -->
+                  <!-- Gene - Dec, 11, 2026: link HarmonyITC and member names in motto footer -->
+                  <span>Custom-crafted exclusively for <strong class="text-danger">SwitchFiber</strong> by <a href="https://harmonyitc.dev/" target="_blank" rel="noopener noreferrer" class="fw-bold text-body text-decoration-none harmony-credit-link" title="Visit HarmonyITC (https://harmonyitc.dev/)">HarmonyITC</a>.</span>
                 </div>
+                <!--
                 <span class="badge bg-body-secondary text-secondary border border-secondary border-opacity-25 rounded-pill px-2.5 py-1 font-monospace" style="font-size: 0.68rem;">
                   © 2026 HarmonyITC • Paulo &bull; Gene &bull; Bry
+                </span>
+                -->
+                <span class="badge bg-body-secondary text-secondary border border-secondary border-opacity-25 rounded-pill px-2.5 py-1 font-monospace d-inline-flex align-items-center flex-wrap gap-1" style="font-size: 0.68rem;">
+                  <span>© 2026</span>
+                  <a href="https://harmonyitc.dev/" target="_blank" rel="noopener noreferrer" class="text-secondary text-decoration-none fw-semibold harmony-credit-link" title="Visit HarmonyITC (https://harmonyitc.dev/)">HarmonyITC</a>
+                  <span>•</span>
+                  <span>Paulo</span>
+                  <span>&bull;</span>
+                  <a href="https://genexis.dev/" target="_blank" rel="noopener noreferrer" class="text-secondary text-decoration-none fw-semibold harmony-credit-link" title="Visit Gene's website (https://genexis.dev/)">Gene</a>
+                  <span>&bull;</span>
+                  <a href="https://bimwebsite.vercel.app/" target="_blank" rel="noopener noreferrer" class="text-secondary text-decoration-none fw-semibold harmony-credit-link" title="Visit Bry's website (https://bimwebsite.vercel.app/)">Bry</a>
                 </span>
               </div>
             </div>
@@ -1546,9 +1627,7 @@ import Password from 'primevue/password'
 
 const authStore = useAuthStore()
 const { isDark, toggleTheme } = useTheme()
-// const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
-// Gene - Dec, 11, 2026: include canSwitchEnvironment for admin quick-switch controls
-const { canAccessTheme, canAccessSettings, isSuperAdmin, canSwitchEnvironment, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
+const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
 const toast = useToast()
 */
 // Gene - Nov, 25, 2026: Added ApplicationConfiguration store, theme customizer controls, and PrimeVue CRUD dialogs
@@ -2610,5 +2689,14 @@ const updatePassword = async () => {
 }
 @keyframes spin {
   100% { transform: rotate(360deg); }
+}
+
+/* Gene - Dec, 11, 2026: hover styles for HarmonyITC and team website links */
+.harmony-credit-link:hover {
+  color: var(--bs-primary) !important;
+  text-decoration: underline !important;
+}
+.harmony-badge-link:hover {
+  filter: brightness(0.92);
 }
 </style>

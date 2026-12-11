@@ -157,6 +157,30 @@ describe('API Offline & Settings Parking Suite', () => {
       assert.ok(sidebarSource.includes('HarmonyITC'), 'Sidebar.vue must include HarmonyITC')
       assert.ok(sidebarSource.includes('Crafted by'), 'Sidebar.vue must include Crafted by')
     })
+
+    // Gene - Dec, 11, 2026: verify HarmonyITC, Gene, and Bry credit links open externally in new tabs
+    test('Sidebar.vue and Settings.vue link HarmonyITC, Gene, and Bry credits to their websites', () => {
+      const stripHtmlComments = (src) => src.replace(/<!--[\s\S]*?-->/g, '')
+      const sidebarTpl = stripHtmlComments(sidebarSource.slice(0, sidebarSource.indexOf('<script')))
+      const settingsTpl = stripHtmlComments(settingsSource.slice(0, settingsSource.indexOf('<script')))
+
+      assert.match(
+        sidebarTpl,
+        /<a[^>]*href="https:\/\/harmonyitc\.dev\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>HarmonyITC<\/a>/
+      )
+      assert.match(
+        settingsTpl,
+        /<a[^>]*href="https:\/\/harmonyitc\.dev\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>[\s\S]*?HarmonyITC[\s\S]*?<\/a>/
+      )
+      assert.match(
+        settingsTpl,
+        /<a[^>]*href="https:\/\/genexis\.dev\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>[\s\S]*?Gene[\s\S]*?<\/a>/
+      )
+      assert.match(
+        settingsTpl,
+        /<a[^>]*href="https:\/\/bimwebsite\.vercel\.app\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>[\s\S]*?Bry[\s\S]*?<\/a>/
+      )
+    })
   })
 })
 
