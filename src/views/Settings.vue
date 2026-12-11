@@ -18,7 +18,20 @@
           <p class="small text-secondary mt-1 mb-0">Customize application theme colors, manage user profile, security, and system preferences.</p>
         </div>
         <!-- Gene - Dec, 2, 2026: Display live release version & build pill in Settings header -->
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <div class="d-flex align-items-center gap-2 flex-wrap flex-shrink-0">
+          <!-- Gene - Dec, 11, 2026: show active server/DB target pill only for Super Admin -->
+          <button
+            v-if="isSuperAdmin"
+            type="button"
+            class="badge rounded-pill border px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5 font-monospace sfa-tracker-settings-server-badge"
+            :class="serverBadgeClass"
+            style="font-size: 0.78rem; cursor: pointer;"
+            :title="serverDbInfo.pillTooltip"
+            @click="openSystemServerInfo"
+          >
+            <i class="pi pi-database" style="font-size: 0.75rem;" aria-hidden="true"></i>
+            <span class="fw-semibold">{{ serverDbInfo.pillText }}</span>
+          </button>
           <span
             class="badge rounded-pill bg-body border text-secondary px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5 font-monospace sfa-tracker-settings-version-badge"
             style="font-size: 0.78rem;"
@@ -1141,10 +1154,21 @@
             <div><strong>Connection Status:</strong> Connected & Operational (Online)</div>
           </div>
 
+          <!--
           <div class="mb-3">
             <label class="form-label small fw-semibold text-secondary">Target API Endpoint Host</label>
             <InputText :modelValue="apiUrl" readonly class="w-100 p-inputtext-sm bg-body-tertiary font-monospace" />
           </div>
+          -->
+          <!-- Gene - Dec, 11, 2026: show server and database target details to Super Admin only -->
+          <DeveloperServerInfoCard
+            v-if="isSuperAdmin"
+            :info="serverDbInfo"
+            :isRefreshing="isRefreshingServerInfo"
+            :isApiDown="isApiDown"
+            @refresh="loadRuntimeServerInfo({ includeConfigs: true })"
+            @copied="handleServerInfoCopied"
+          />
 
           <div class="p-3 rounded-3 bg-body-tertiary border text-secondary small mb-3">
             <div class="row g-2">
@@ -1502,12 +1526,22 @@ const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDeta
 const toast = useToast()
 */
 // Gene - Nov, 25, 2026: Added ApplicationConfiguration store, theme customizer controls, and PrimeVue CRUD dialogs
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+// import { ref, computed, onMounted, watch, nextTick } from 'vue'
+// Gene - Dec, 11, 2026: add onUnmounted and developer server/DB diagnostic imports
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useAppConfigStore } from '../stores/appConfig'
 import { useTheme } from '../composables/useTheme'
 import { usePermissions } from '../composables/usePermissions'
 import apiClient from '../services/api'
+import DeveloperServerInfoCard from '../components/DeveloperServerInfoCard.vue'
+import {
+  fetchRuntimeServerInfo,
+  getCurrentClientServerEnv,
+  getObservedApiMeta,
+  onObservedApiMetaChange,
+  resolveServerDatabaseInfo
+} from '../utils/serverDatabaseInfo'
 /*
 import {
   APPLICATION_CONFIG_PRESETS,
@@ -1598,7 +1632,73 @@ const user = computed(() => authStore.user)
 // Gene - Oct 5, 2026: Updated fallback API URL to https://admin.switchfiber.ph
 // const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://admin.switchfiber.ph')
 // Gene - Dec, 7, 2026: default displayed API URL to api.switchfiber.ph
-const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://api.switchfiber.ph')
+// const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://api.switchfiber.ph')
+// Gene - Dec, 11, 2026: resolve runtime server and database target for Super Admin diagnostics
+const runtimeServerInfo = ref(null)
+const isRefreshingServerInfo = ref(false)
+const observedApiTick = ref(0)
+
+const loadRuntimeServerInfo = async ({ includeConfigs = false } = {}) => {
+  if (!isSuperAdmin.value) return
+  isRefreshingServerInfo.value = true
+  try {
+    runtimeServerInfo.value = await fetchRuntimeServerInfo()
+    if (includeConfigs && !isApiDown.value) {
+      await appConfigStore.loadConfigs({ force: true })
+    }
+  } finally {
+    isRefreshingServerInfo.value = false
+  }
+}
+
+watch(
+  isSuperAdmin,
+  (allowed) => {
+    if (allowed) {
+      loadRuntimeServerInfo()
+    } else {
+      runtimeServerInfo.value = null
+    }
+  },
+  { immediate: true }
+)
+
+const serverDbInfo = computed(() => {
+  void observedApiTick.value
+  return resolveServerDatabaseInfo({
+    runtimeInfo: runtimeServerInfo.value,
+    observedHeaders: getObservedApiMeta(),
+    appConfigs: appConfigStore.configs,
+    ...getCurrentClientServerEnv(),
+    clientBaseUrl: apiClient.defaults.baseURL
+  })
+})
+
+const apiUrl = computed(() => serverDbInfo.value.apiServerUrl || 'https://api.switchfiber.ph')
+
+const serverBadgeClass = computed(() => {
+  const sev = serverDbInfo.value?.badgeSeverity
+  if (sev === 'danger') {
+    return 'bg-danger bg-opacity-10 text-danger border-danger border-opacity-25'
+  }
+  if (sev === 'warning') {
+    return 'bg-warning bg-opacity-10 text-warning-emphasis border-warning border-opacity-25'
+  }
+  return 'bg-info bg-opacity-10 text-info-emphasis border-info border-opacity-25'
+})
+
+const openSystemServerInfo = () => {
+  activeSection.value = 'system'
+}
+
+const handleServerInfoCopied = ({ label, value }) => {
+  toast.add({
+    severity: 'info',
+    summary: 'Copied to Clipboard',
+    detail: `${label} (${value}) copied!`,
+    life: 2500
+  })
+}
 
 const isSavingProfile = ref(false)
 const isUpdatingPassword = ref(false)
@@ -2173,10 +2273,31 @@ onMounted(() => {
 })
 */
 // Gene - Nov, 25, 2026: Ensure ApplicationConfiguration records are loaded when entering Settings
+/*
 onMounted(() => {
   loadUserProfile()
   if (!appConfigStore.isLoaded && !isApiDown.value) {
     appConfigStore.loadConfigs()
+  }
+})
+*/
+// Gene - Dec, 11, 2026: subscribe to passive API header updates while Settings is open
+let stopObservedMeta = null
+
+onMounted(() => {
+  loadUserProfile()
+  if (!appConfigStore.isLoaded && !isApiDown.value) {
+    appConfigStore.loadConfigs()
+  }
+  stopObservedMeta = onObservedApiMetaChange(() => {
+    observedApiTick.value += 1
+  })
+})
+
+onUnmounted(() => {
+  if (stopObservedMeta) {
+    stopObservedMeta()
+    stopObservedMeta = null
   }
 })
 

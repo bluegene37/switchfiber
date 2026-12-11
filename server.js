@@ -67,6 +67,123 @@ export function resolveServerProxyConfig(env = process.env, explicitAppEnv) {
   }
 }
 
+// Gene - Dec, 11, 2026: self-contained runtime info sanitizers for Azure deploy bundle
+const RUNTIME_DB_URI_RE = /^(postgres(?:ql)?|mysql|mssql|sqlserver|mongodb(?:\+srv)?|mariadb|oracle|sqlite):\/\//i
+const RUNTIME_CONN_STR_RE = /(?:^|[;\s])(?:server|data\s*source|database|initial\s*catalog|password|pwd|user\s*id|uid|host|addr|address|network\s*address|secret|token|accountkey)\s*=/i
+const RUNTIME_CRED_INLINE_RE = /(?:password|pwd|user\s*id|uid|secret|accountkey|access[_-]?key|token)\s*=|\/\/[^/\s:@]+:[^/\s@]+@/i
+const RUNTIME_SERVER_CONN_KEYS = new Set(['server', 'data source', 'host', 'addr', 'address', 'network address'])
+const RUNTIME_DB_CONN_KEYS = new Set(['database', 'initial catalog', 'db', 'catalog'])
+
+const SAFE_UPSTREAM_DIAG_HEADERS = [
+  ['x-database-name', 'X-Database-Name'],
+  ['x-db-name', 'X-Db-Name'],
+  ['x-database-server', 'X-Database-Server'],
+  ['x-db-server', 'X-Db-Server'],
+  ['x-server-name', 'X-Server-Name'],
+  ['x-app-env', 'X-App-Env'],
+  ['x-environment', 'X-Environment']
+]
+
+function maskRuntimeIpv4Host(host) {
+  const m = String(host || '').trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d+))?$/)
+  if (!m) return host
+  const [, a, b, c, d, port] = m
+  const octets = [Number(a), Number(b), Number(c), Number(d)]
+  if (octets.some((n) => n < 0 || n > 255) || octets[0] === 127) return host
+  return `${a}.${b}.*.*${port ? `:${port}` : ''}`
+}
+
+export function sanitizeOriginForRuntimeInfo(rawUrl, { maskNonLoopbackIp = false } = {}) {
+  const empty = { origin: '', host: '' }
+  if (typeof rawUrl !== 'string') return empty
+  const trimmed = rawUrl.trim()
+  if (!trimmed || trimmed.startsWith('/')) return empty
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return empty
+    const host = maskNonLoopbackIp ? maskRuntimeIpv4Host(parsed.host) : parsed.host
+    return {
+      origin: `${parsed.protocol}//${host}`,
+      host
+    }
+  } catch {
+    return empty
+  }
+}
+
+export function sanitizeRuntimeDbField(rawValue, fieldType = 'name') {
+  if (rawValue === null || rawValue === undefined) return ''
+  const trimmed = String(rawValue).trim()
+  if (!trimmed) return ''
+
+  if (RUNTIME_DB_URI_RE.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      if (fieldType === 'server') {
+        return String(parsed.host || '').trim().slice(0, 120)
+      }
+      const dbSegment = decodeURIComponent(String(parsed.pathname || '').replace(/^\/+/, '').split('/')[0] || '')
+      if (!dbSegment || RUNTIME_CRED_INLINE_RE.test(dbSegment)) return ''
+      return dbSegment.trim().slice(0, 120)
+    } catch {
+      return ''
+    }
+  }
+
+  if ((trimmed.includes('=') && trimmed.includes(';')) || RUNTIME_CONN_STR_RE.test(trimmed)) {
+    const allowedKeys = fieldType === 'server' ? RUNTIME_SERVER_CONN_KEYS : RUNTIME_DB_CONN_KEYS
+    const parts = trimmed.split(';')
+    for (const part of parts) {
+      const eqIdx = part.indexOf('=')
+      if (eqIdx <= 0) continue
+      const key = part.slice(0, eqIdx).trim().toLowerCase().replace(/\s+/g, ' ')
+      if (!allowedKeys.has(key)) continue
+      const val = part.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '').trim()
+      if (!val || RUNTIME_CRED_INLINE_RE.test(val)) return ''
+      return val.slice(0, 120)
+    }
+    return ''
+  }
+
+  if (RUNTIME_CRED_INLINE_RE.test(trimmed)) return ''
+  return trimmed.slice(0, 120)
+}
+
+export function resolveServerRuntimeInfo({
+  env = process.env,
+  appEnv,
+  backendBaseUrl,
+  fallbackBackendUrl
+} = {}) {
+  const envConfig = resolveServerProxyConfig(env, appEnv)
+  const resolvedAppEnv = envConfig.appEnv
+  const isNonProduction = envConfig.isNonProduction
+  const resolvedBackendBaseUrl =
+    backendBaseUrl !== undefined ? String(backendBaseUrl || '').trim() : envConfig.backendBaseUrl
+  const resolvedFallbackBackendUrl =
+    fallbackBackendUrl !== undefined ? String(fallbackBackendUrl || '').trim() : envConfig.fallbackBackendUrl
+
+  const primary = sanitizeOriginForRuntimeInfo(resolvedBackendBaseUrl)
+  const fallbackRaw = sanitizeOriginForRuntimeInfo(resolvedFallbackBackendUrl)
+  const fallbackMasked = sanitizeOriginForRuntimeInfo(resolvedFallbackBackendUrl, { maskNonLoopbackIp: true })
+  const hasFallbackServer = Boolean(primary.origin && fallbackRaw.origin && primary.origin !== fallbackRaw.origin)
+
+  return {
+    appEnv: resolvedAppEnv,
+    isNonProduction,
+    appVersion: SERVER_APP_VERSION,
+    proxyMode: 'azure-node-proxy',
+    backendConfigured: Boolean(resolvedBackendBaseUrl),
+    apiServerOrigin: primary.origin,
+    apiServerHost: primary.host,
+    hasFallbackServer,
+    fallbackServerHost: hasFallbackServer ? fallbackMasked.host : '',
+    databaseName: sanitizeRuntimeDbField(env?.BACKEND_DB_NAME || env?.DATABASE_NAME || env?.DB_NAME || '', 'name'),
+    databaseServer: sanitizeRuntimeDbField(env?.BACKEND_DB_SERVER || env?.DATABASE_SERVER || env?.DB_SERVER || '', 'server'),
+    serverLabel: sanitizeRuntimeDbField(env?.SERVER_LABEL || env?.BACKEND_SERVER_LABEL || '', 'name')
+  }
+}
+
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 SwitchFiber-Admin/1.0'
 
@@ -417,6 +534,9 @@ async function handleProxyRequest(
       upstream.status === 504 ||
       primaryWasCfChallenge)
 
+  // Gene - Dec, 11, 2026: track proxy failover state and forward safe DB/server diagnostic headers
+  let usedFailover = false
+
   if (shouldFailover) {
     console.warn(
       `[Proxy] Upstream ${primaryUrl.origin} returned ${
@@ -439,6 +559,7 @@ async function handleProxyRequest(
       (fallback.status < 500 || upstream.networkError || primaryWasCfChallenge)
     ) {
       upstream = fallback
+      usedFailover = true
     }
   }
 
@@ -452,6 +573,13 @@ async function handleProxyRequest(
   }
 
   res.statusCode = upstream.status
+  res.setHeader('X-Proxy-Failover', usedFailover ? '1' : '0')
+  for (const [incomingKey, outgoingKey] of SAFE_UPSTREAM_DIAG_HEADERS) {
+    const val = upstream.headers?.[incomingKey]
+    if (typeof val === 'string' && val.trim()) {
+      res.setHeader(outgoingKey, val.trim())
+    }
+  }
   if (upstream.headers['content-type']) {
     res.setHeader('Content-Type', upstream.headers['content-type'])
   }
@@ -579,6 +707,36 @@ export function createAppServer({
       // Gene - Dec, 2, 2026: Expose active release version in health check header
       res.setHeader('X-App-Version', SERVER_APP_VERSION)
       sendText(res, 200, 'healthy\n', { isHead: req.method === 'HEAD' })
+      return
+    }
+
+    // Gene - Dec, 11, 2026: expose sanitized runtime proxy and DB target info
+    if (rawPathPart === '/runtime-info') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.setHeader('Allow', 'GET, HEAD')
+        res.setHeader('Cache-Control', 'no-store')
+        sendText(res, 405, 'Method Not Allowed')
+        return
+      }
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('X-App-Env', resolvedAppEnv)
+      res.setHeader('X-App-Version', SERVER_APP_VERSION)
+      if (req.method === 'HEAD') {
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.end()
+        return
+      }
+      sendJson(
+        res,
+        200,
+        resolveServerRuntimeInfo({
+          env,
+          appEnv: resolvedAppEnv,
+          backendBaseUrl: resolvedBackendBaseUrl,
+          fallbackBackendUrl: resolvedFallbackBackendUrl
+        })
+      )
       return
     }
 

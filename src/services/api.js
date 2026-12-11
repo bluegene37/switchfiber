@@ -1,4 +1,6 @@
 import axios from 'axios'
+// Gene - Dec, 11, 2026: capture safe server/DB headers passively for Super-Admin diagnostics
+import { recordObservedApiHeaders } from '../utils/serverDatabaseInfo.js'
 
 /*
 const apiClient = axios.create({
@@ -219,8 +221,31 @@ const simplifyServerFieldError = (message) => {
 }
 
 // Response interceptor
+/*
 apiClient.interceptors.response.use((response) => {
   releaseNavController(response.config)
+  let data = response.data
+  if (typeof data === 'string') {
+    const trimmed = data.trim()
+    if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+      try {
+        data = JSON.parse(trimmed)
+      } catch (e) {
+        // If parsing fails, retain original raw string
+      }
+    }
+  }
+  return data
+}, (error) => {
+*/
+// Gene - Dec, 11, 2026: record safe server/DB diagnostic headers on responses
+apiClient.interceptors.response.use((response) => {
+  releaseNavController(response.config)
+  try {
+    recordObservedApiHeaders(response?.headers, response?.config)
+  } catch {
+    // Ignore diagnostic header parsing errors
+  }
   let data = response.data
   if (typeof data === 'string') {
     const trimmed = data.trim()
