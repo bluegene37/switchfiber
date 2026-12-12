@@ -329,6 +329,91 @@ export const isV2SupportedClientFilterField = (endpoint, field) => {
   return (config.supportedFilters || []).some(f => f.toLowerCase() === target)
 }
 
+// Gene - Dec, 12, 2026: check v2 sort whitelist and build minimal pageSize=1 status count requests
+export const isV2SortableColumn = (endpoint, col) => {
+  const config = getV2ReadEndpointConfig(endpoint)
+  if (!config) return true
+  const compact = normalizeStatusKey(col)
+  if (!compact) return false
+  return (config.sortFields || []).some(f => normalizeStatusKey(f) === compact)
+}
+
+export const buildV2StatusCountRequests = (endpoint, tabValues = [], options = {}) => {
+  const config = getV2ReadEndpointConfig(endpoint)
+  if (!config) return []
+
+  const {
+    search = '',
+    filterParams = {},
+    clientFilters = {},
+    statusField = '',
+    internalFromDate = null,
+    internalToDate = null,
+    fresh = false
+  } = options || {}
+
+  const baseFilterParams = filterParams && typeof filterParams === 'object'
+    ? { ...filterParams }
+    : {}
+  delete baseFilterParams.status
+
+  const allowedKeys = new Set([
+    ...(config.supportedFilters || []),
+    config.statusParam || 'status',
+    ...Object.values(config.alternateStatusParams || {})
+  ])
+
+  const list = Array.isArray(tabValues) ? tabValues : []
+  const seenTokens = new Set()
+  const requests = []
+
+  for (const rawTab of list) {
+    const tabValue = rawTab === null || rawTab === undefined ? '' : String(rawTab).trim()
+    const token = normalizeStatusKey(tabValue)
+    if (seenTokens.has(token)) continue
+    seenTokens.add(token)
+
+    const built = buildV2ListParams(endpoint, {
+      pageNumber: 1,
+      pageSize: 1,
+      search,
+      filterParams: baseFilterParams,
+      clientFilters,
+      selectedStatusFilter: tabValue,
+      statusField,
+      internalFromDate,
+      internalToDate,
+      fresh
+    })
+    if (!built) continue
+
+    const countParams = {
+      pageNumber: 1,
+      pageSize: 1
+    }
+    if (built.params.search) countParams.search = built.params.search
+    if (built.params.fromDate) countParams.fromDate = built.params.fromDate
+    if (built.params.toDate) countParams.toDate = built.params.toDate
+    for (const key of allowedKeys) {
+      if (built.params[key] !== undefined) {
+        countParams[key] = built.params[key]
+      }
+    }
+    if (built.params.fresh === true) {
+      countParams.fresh = true
+    }
+
+    requests.push({
+      tabValue,
+      token,
+      path: built.path,
+      params: countParams
+    })
+  }
+
+  return requests
+}
+
 /**
  * Normalize a `/api/v2` paged response envelope.
  */

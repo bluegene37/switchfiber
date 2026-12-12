@@ -950,3 +950,102 @@
  * @property {string|null} image
  */
 
+// Gene - Dec, 12, 2026: add generic PagedResult envelope and ServiceOrder read model for /api/v2
+/**
+ * @template T
+ * @typedef {Object} PagedResult
+ * @property {T[]} items
+ * @property {number} pageNumber
+ * @property {number} pageSize
+ * @property {number} totalCount
+ * @property {number} totalPages
+ * @property {boolean} hasPreviousPage
+ * @property {boolean} hasNextPage
+ */
+
+/**
+ * @typedef {Object} ServiceOrder
+ * @property {number|string} id
+ * @property {string|null} createdDate
+ * @property {string|null} createdBy
+ * @property {string|null} accountNumber
+ * @property {string|null} dateInstalled
+ * @property {string|null} fullName
+ * @property {string|null} contactNumber
+ * @property {string|null} emailAddress
+ * @property {string|null} address
+ * @property {string|null} plan
+ * @property {string|null} provider
+ * @property {string|null} username
+ * @property {string|null} connectionType
+ * @property {string|null} routerModemSN
+ * @property {string|null} lcp
+ * @property {string|null} nap
+ * @property {string|null} port
+ * @property {string|null} vlan
+ * @property {string|null} supportStatus
+ * @property {string|null} concern
+ * @property {string|null} connectionRemarks
+ * @property {string|null} priorityLevel
+ * @property {string|null} visitStatus
+ * @property {string|null} visitBy
+ * @property {string|null} visitWith
+ * @property {string|null} visitWithOthers
+ * @property {string|null} visitRemarks
+ * @property {string|null} modifiedBy
+ * @property {string|null} modifiedDate
+ * @property {string|null} userEmail
+ * @property {string|null} requestedBy
+ * @property {string|null} assignedEmail
+ * @property {string|null} startTimestamp
+ * @property {string|null} stopTimestamp
+ * @property {string|null} duration
+ * @property {string|null} repairCategory
+ * @property {string|null} newRouterModemSN
+ * @property {string|null} newLCP
+ * @property {string|null} newNAP
+ * @property {string|null} newPORT
+ * @property {string|null} newVLAN
+ * @property {string|null} routerModel
+ * @property {string|null} clientSignature
+ * @property {string|null} newPLAN
+ * @property {string|null} supportRemarks
+ * @property {string|null} pulloutRemarks
+ * @property {string|null} pulloutRouterModel
+ * @property {string|null} pulloutRouterModelSN
+ * @property {string|null} pulloutCPESN
+ * @property {string|null} itemName
+ * @property {number|string|null} itemQuantity
+ * @property {string|null} itemName1
+ * @property {number|string|null} itemQuantity1
+ * @property {string|null} itemName2
+ * @property {number|string|null} itemQuantity2
+ * @property {string|null} itemName3
+ * @property {number|string|null} itemQuantity3
+ * @property {string|null} itemName4
+ * @property {number|string|null} itemQuantity4
+ * @property {string|null} itemName5
+ * @property {number|string|null} itemQuantity5
+ * @property {string|null} itemName6
+ * @property {number|string|null} itemQuantity6
+ * @property {string|null} itemName7
+ * @property {number|string|null} itemQuantity7
+ * @property {string|null} itemName8
+ * @property {number|string|null} itemQuantity8
+ * @property {string|null} itemName9
+ * @property {number|string|null} itemQuantity9
+ * @property {string|null} itemName10
+ * @property {number|string|null} itemQuantity10
+ * @property {string|null} image1
+ * @property {string|null} image2
+ * @property {string|null} image3
+ * @property {number|string|null} serviceCharge
+ * @property {string|null} barangay
+ * @property {string|null} city
+ * @property {string|null} addressCoordinates
+ * @property {string|null} houseFrontPicture
+ * @property {string|null} techModifiedDate
+ * @property {string|null} assignedBy
+ * @property {string|null} assignedDate
+ */
+

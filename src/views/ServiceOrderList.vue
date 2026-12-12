@@ -89,6 +89,15 @@
             >
               {{ preset.label }}
             </button>
+            <!-- Gene - Dec, 12, 2026: explicit All date option omits fromDate/toDate from /api/v2/ServiceOrders -->
+            <button
+              type="button"
+              class="btn-date-preset"
+              :class="{ 'active': isAllDatesActive }"
+              @click="applyAllDates"
+            >
+              All
+            </button>
           </div>
 
           <!-- Assigned filter: shows the user's name, filters on assignedEmail -->
@@ -138,9 +147,11 @@
         :hide-create-button="false"
         :create-button-in-toolbar="false"
         hide-status-filter
+        sync-url-query
         create-button-label="Create Service Order"
         @reset-filters="clearAllFilters"
         @select-status="onSelectStatus"
+        @mutated="onTableMutated"
       />
     </div>
   </div>
@@ -157,7 +168,11 @@ import DynamicApiTable from '../components/DynamicApiTable.vue'
 import { DATE_PRESETS, CUSTOM_PRESET, resolveDatePreset } from '../utils/dateRangePresets'
 // Gene - Nov, 27, 2026: Import shared list date/status filter composable, formatDateParam, and normalizeStatusToken (Phase 1 modular refactor)
 import { useListDateFilters, useStatusTabNavigation } from '../composables/useListDateStatusFilters'
-import { formatDateParam } from '../utils/formatters'
+// import { formatDateParam } from '../utils/formatters'
+// Gene - Dec, 12, 2026: use formatLocalYmd for yyyy-MM-dd v2 dates, parallel status counts, and URL query sync
+import { formatDateParam, formatLocalYmd } from '../utils/formatters'
+import { useV2StatusCounts } from '../composables/useV2StatusCounts'
+import { patchRouteQuery, parseLocalYmd } from '../utils/urlQuerySync'
 import { normalizeStatusToken } from '../services/status'
 import { useStatusStore } from '../stores/statuses'
 import { buildStatusFilterTabs } from '../utils/tableQuickStatus'
@@ -194,9 +209,13 @@ const {
 // which already holds the /Users lookup for the Assigned Email form field and
 // every distinct email in the loaded rows (so technician accounts that have
 // no /Users record are not lost).
-const selectedAssignedEmail = ref(null)
+// const selectedAssignedEmail = ref(null)
+// Gene - Dec, 12, 2026: hydrate assigned filter from URL query and expose explicit All date flag
+const selectedAssignedEmail = ref(route.query.assignedEmail ? String(route.query.assignedEmail).trim() : null)
 const assignedOptions = computed(() => apiTableRef.value?.assignedEmailFilterOptions || [])
 const clientFilters = computed(() => ({ assignedEmail: selectedAssignedEmail.value || '' }))
+const isAllDatesActive = computed(() => !fromDate.value && !toDate.value && selectedDatePreset.value !== CUSTOM_PRESET)
+const applyAllDates = () => resetDateFilters()
 
 // The lifecycle Service Orders keep in `visitStatus` — the same three statuses the
 // sidebar sub-menu offers. Values are spelled the way the data carries them
@@ -254,14 +273,46 @@ const routeStatusSlug = () => {
 // const isActiveTab = (value) => normStatus(selectedStatus.value) === normStatus(value)
 
 // Counts for the status tabs, computed by the table over the set it already holds
-const statusCounts = computed(() => {
-  if (isDedicatedStatusRoute.value) return null
-  const table = apiTableRef.value
-  if (!table || !table.hasFetched) return null
-  return table.statusCounts || null
+// const statusCounts = computed(() => {
+//   if (isDedicatedStatusRoute.value) return null
+//   const table = apiTableRef.value
+//   if (!table || !table.hasFetched) return null
+//   return table.statusCounts || null
+// })
+// Gene - Dec, 12, 2026: parallel pageSize=1 status tab counts for /api/v2/ServiceOrders
+const isDedicatedStatusRoute = computed(() => !!ROUTE_STATUS[routeStatusSlug()])
+
+const v2StatusCounts = useV2StatusCounts({
+  endpoint: 'ServiceOrders',
+  tabValues: computed(() => (statusTabs.value || []).map(t => t.value)),
+  scopeParams: computed(() => ({
+    search: apiTableRef.value?.globalSearchTerm || '',
+    filterParams: {
+      fromDate: formatLocalYmd(fromDate.value),
+      toDate: formatLocalYmd(toDate.value)
+    },
+    clientFilters: clientFilters.value,
+    statusField: 'visitStatus'
+  })),
+  activeStatus: selectedStatus,
+  activeTotalCount: computed(() => apiTableRef.value?.v2TotalCount ?? null),
+  isMainFetching: computed(() => {
+    const table = apiTableRef.value
+    return !table || !table.hasFetched || Boolean(table.isFetchingList)
+  }),
+  enabled: computed(() => !isDedicatedStatusRoute.value)
 })
 
-const isDedicatedStatusRoute = computed(() => !!ROUTE_STATUS[routeStatusSlug()])
+const statusCounts = computed(() => {
+  if (isDedicatedStatusRoute.value) return null
+  return v2StatusCounts
+})
+
+const onTableMutated = () => {
+  if (!isDedicatedStatusRoute.value) {
+    v2StatusCounts.refreshCounts({ fresh: true })
+  }
+}
 
 const { isActiveTab, setStatusFilter, onSelectStatus } = useStatusTabNavigation({
   selectedStatus,
@@ -320,14 +371,26 @@ watch([() => route.path, () => route.query.status], () => {
 // const onSelectStatus = (status) => setStatusFilter(status)
 // const formatDateParam = (dateVal, isEnd = false) => { ... }
 
+// const activeFilterParams = computed(() => {
+//   const params = {}
+//   if (selectedStatus.value && selectedStatus.value.trim() !== '') {
+//     params.status = selectedStatus.value.trim()
+//   }
+//   const f = formatDateParam(fromDate.value, false)
+//   if (f) params.fromDate = f
+//   const t = formatDateParam(toDate.value, true)
+//   if (t) params.toDate = t
+//   return params
+// })
+// Gene - Dec, 12, 2026: send plain yyyy-MM-dd local dates for /api/v2/ServiceOrders
 const activeFilterParams = computed(() => {
   const params = {}
   if (selectedStatus.value && selectedStatus.value.trim() !== '') {
     params.status = selectedStatus.value.trim()
   }
-  const f = formatDateParam(fromDate.value, false)
+  const f = formatLocalYmd(fromDate.value)
   if (f) params.fromDate = f
-  const t = formatDateParam(toDate.value, true)
+  const t = formatLocalYmd(toDate.value)
   if (t) params.toDate = t
   return params
 })
@@ -339,14 +402,131 @@ const activeFilterParams = computed(() => {
 // applyDatePreset('this_week')
 
 // Gene - Nov, 26, 2026: Bypass default 'This Week' date window when navigating from Subscribers to active or historical Service Orders
-watch(
-  () => [route.query.allDates, route.query.locateServiceOrderId],
-  ([allDates, locateId]) => {
-    if (String(allDates || '') === '1' || String(locateId || '').trim() !== '') {
-      resetDateFilters()
+// watch(
+//   () => [route.query.allDates, route.query.locateServiceOrderId],
+//   ([allDates, locateId]) => {
+//     if (String(allDates || '') === '1' || String(locateId || '').trim() !== '') {
+//       resetDateFilters()
+//     }
+//   },
+//   { immediate: true }
+// )
+// Gene - Dec, 12, 2026: sync date range and assigned filter with URL query for refresh and Back/Forward
+const matchPresetForDates = (fromYmd, toYmd) => {
+  for (const preset of DATE_PRESETS) {
+    if (preset.id === CUSTOM_PRESET) continue
+    const range = resolveDatePreset(preset.id)
+    if (range && formatLocalYmd(range.from) === fromYmd && formatLocalYmd(range.to) === toYmd) {
+      return preset.id
     }
+  }
+  return CUSTOM_PRESET
+}
+
+let isHydratingFromUrl = false
+
+const hydrateFiltersFromRouteQuery = () => {
+  isHydratingFromUrl = true
+  try {
+    const qAssigned = route.query.assignedEmail ? String(route.query.assignedEmail).trim() : null
+    if (selectedAssignedEmail.value !== qAssigned) {
+      selectedAssignedEmail.value = qAssigned
+    }
+
+    const allDatesFlag = String(route.query.allDates || '') === '1'
+    const locateId = String(route.query.locateServiceOrderId || '').trim()
+    if (allDatesFlag || locateId !== '') {
+      if (fromDate.value !== null || toDate.value !== null || selectedDatePreset.value !== '') {
+        resetDateFilters()
+      }
+      return
+    }
+
+    const rawFrom = String(route.query.fromDate || route.query.dateFrom || '').trim()
+    const rawTo = String(route.query.toDate || route.query.dateTo || '').trim()
+    if (rawFrom || rawTo) {
+      const nextFrom = parseLocalYmd(rawFrom)
+      const nextTo = parseLocalYmd(rawTo)
+      const curFromYmd = formatLocalYmd(fromDate.value)
+      const curToYmd = formatLocalYmd(toDate.value)
+      const nextFromYmd = formatLocalYmd(nextFrom)
+      const nextToYmd = formatLocalYmd(nextTo)
+      if (curFromYmd !== nextFromYmd) fromDate.value = nextFrom
+      if (curToYmd !== nextToYmd) toDate.value = nextTo
+      selectedDatePreset.value = matchPresetForDates(nextFromYmd, nextToYmd)
+      return
+    }
+
+    const defaultPresetId = DATE_PRESETS[1]?.id || 'today'
+    const defRange = resolveDatePreset(defaultPresetId)
+    if (defRange) {
+      const defFromYmd = formatLocalYmd(defRange.from)
+      const defToYmd = formatLocalYmd(defRange.to)
+      if (formatLocalYmd(fromDate.value) !== defFromYmd) fromDate.value = defRange.from
+      if (formatLocalYmd(toDate.value) !== defToYmd) toDate.value = defRange.to
+      selectedDatePreset.value = defaultPresetId
+    }
+  } finally {
+    isHydratingFromUrl = false
+  }
+}
+
+watch(
+  () => [
+    route.path,
+    route.query.allDates,
+    route.query.locateServiceOrderId,
+    route.query.fromDate,
+    route.query.toDate,
+    route.query.dateFrom,
+    route.query.dateTo,
+    route.query.assignedEmail
+  ],
+  () => {
+    hydrateFiltersFromRouteQuery()
   },
   { immediate: true }
+)
+
+watch(
+  [selectedStatus, fromDate, toDate, selectedDatePreset, selectedAssignedEmail],
+  () => {
+    if (isHydratingFromUrl) return
+    if (String(route.query.locateServiceOrderId || '').trim() !== '') return
+    const fromYmd = formatLocalYmd(fromDate.value)
+    const toYmd = formatLocalYmd(toDate.value)
+    const defaultPresetId = DATE_PRESETS[1]?.id || ''
+    const defRange = defaultPresetId ? resolveDatePreset(defaultPresetId) : null
+    const matchesDefaultRange = Boolean(
+      defRange &&
+      selectedDatePreset.value !== CUSTOM_PRESET &&
+      fromYmd === formatLocalYmd(defRange.from) &&
+      toYmd === formatLocalYmd(defRange.to)
+    )
+
+    const patch = {
+      status: !isDedicatedStatusRoute.value && selectedStatus.value ? selectedStatus.value.trim() : undefined,
+      assignedEmail: selectedAssignedEmail.value ? String(selectedAssignedEmail.value).trim() : undefined,
+      dateFrom: undefined,
+      dateTo: undefined
+    }
+
+    if (!fromYmd && !toYmd) {
+      patch.allDates = '1'
+      patch.fromDate = undefined
+      patch.toDate = undefined
+    } else if (matchesDefaultRange) {
+      patch.allDates = undefined
+      patch.fromDate = undefined
+      patch.toDate = undefined
+    } else {
+      patch.allDates = undefined
+      patch.fromDate = fromYmd || undefined
+      patch.toDate = toYmd || undefined
+    }
+
+    patchRouteQuery(router, patch, route.path)
+  }
 )
 
 const clearAllFilters = () => {

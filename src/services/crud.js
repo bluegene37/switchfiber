@@ -55,6 +55,11 @@ export const getById = (endpoint, id, config = {}) => {
   return apiClient.get(`${toPath(endpoint)}/${id}`, config)
 }
 
+// Gene - Dec, 12, 2026: read single record from /api/v2/{endpoint}/{id}
+export const getByIdV2 = (endpoint, id, config = {}) => {
+  return apiClient.get(`${toV2Path(endpoint)}/${id}`, config)
+}
+
 // /** POST /{endpoint} */
 // export const create = (endpoint, payload, config = {}) => {
 //   return apiClient.post(toPath(endpoint), payload, config)
@@ -132,8 +137,9 @@ export const requestWithRouteFallback = async (verb, path, altPath, payload) => 
   }
 }
 
-// export const CrudService = { toPath, list, getById, create, update, remove, requestWithRouteFallback }
-// Gene - Dec, 12, 2026: expose toV2Path and listV2 alongside v1 CRUD methods
-export const CrudService = { toPath, toV2Path, list, listV2, getById, create, update, remove, requestWithRouteFallback }
+// export const CrudService = { toPath, toV2Path, list, getById, create, update, remove, requestWithRouteFallback }
+// export const CrudService = { toPath, toV2Path, list, listV2, getById, create, update, remove, requestWithRouteFallback }
+// Gene - Dec, 12, 2026: expose getByIdV2 alongside listV2
+export const CrudService = { toPath, toV2Path, list, listV2, getById, getByIdV2, create, update, remove, requestWithRouteFallback }
 
 export default CrudService

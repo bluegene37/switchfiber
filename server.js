@@ -84,6 +84,19 @@ const RUNTIME_DB_CONN_KEYS = new Set(['database', 'initial catalog', 'db', 'cata
 //   ['x-environment', 'X-Environment']
 // ]
 // Gene - Dec, 12, 2026: forward v2 read API source, version, and elapsed time headers
+// const SAFE_UPSTREAM_DIAG_HEADERS = [
+//   ['x-database-name', 'X-Database-Name'],
+//   ['x-db-name', 'X-Db-Name'],
+//   ['x-database-server', 'X-Database-Server'],
+//   ['x-db-server', 'X-Db-Server'],
+//   ['x-server-name', 'X-Server-Name'],
+//   ['x-app-env', 'X-App-Env'],
+//   ['x-environment', 'X-Environment'],
+//   ['x-readapi-source', 'X-ReadApi-Source'],
+//   ['x-api-version', 'X-Api-Version'],
+//   ['x-elapsed-ms', 'X-Elapsed-Ms']
+// ]
+// Gene - Dec, 12, 2026: also forward ETag, X-Total-Count, and X-Cache-Status from /api/v2 and v1 ETag endpoints
 const SAFE_UPSTREAM_DIAG_HEADERS = [
   ['x-database-name', 'X-Database-Name'],
   ['x-db-name', 'X-Db-Name'],
@@ -94,7 +107,10 @@ const SAFE_UPSTREAM_DIAG_HEADERS = [
   ['x-environment', 'X-Environment'],
   ['x-readapi-source', 'X-ReadApi-Source'],
   ['x-api-version', 'X-Api-Version'],
-  ['x-elapsed-ms', 'X-Elapsed-Ms']
+  ['x-elapsed-ms', 'X-Elapsed-Ms'],
+  ['etag', 'ETag'],
+  ['x-total-count', 'X-Total-Count'],
+  ['x-cache-status', 'X-Cache-Status']
 ]
 
 function maskRuntimeIpv4Host(host) {
@@ -771,6 +787,37 @@ function shouldGzipProxyResponse(req, status, upstreamHeaders, knownByteLength) 
   return true
 }
 
+// function writeProxyHeaders(
+//   res,
+//   status,
+//   upstreamHeaders,
+//   { usedFailover, isGzip, includeContentLength, contentLengthValue }
+// ) {
+//   res.statusCode = status
+//   res.setHeader('X-Proxy-Failover', usedFailover ? '1' : '0')
+//   for (const [incomingKey, outgoingKey] of SAFE_UPSTREAM_DIAG_HEADERS) {
+//     const val = upstreamHeaders?.[incomingKey]
+//     if (typeof val === 'string' && val.trim()) {
+//       res.setHeader(outgoingKey, val.trim())
+//     }
+//   }
+//   if (upstreamHeaders?.['content-type']) {
+//     res.setHeader('Content-Type', upstreamHeaders['content-type'])
+//   }
+//   if (upstreamHeaders?.['content-disposition']) {
+//     res.setHeader('Content-Disposition', upstreamHeaders['content-disposition'])
+//   }
+//   if (upstreamHeaders?.['content-encoding'] && !isGzip) {
+//     res.setHeader('Content-Encoding', upstreamHeaders['content-encoding'])
+//   }
+//   if (isGzip) {
+//     res.setHeader('Content-Encoding', 'gzip')
+//     res.setHeader('Vary', 'Origin, Accept-Encoding')
+//   } else if (includeContentLength && contentLengthValue !== undefined) {
+//     res.setHeader('Content-Length', contentLengthValue)
+//   }
+// }
+// Gene - Dec, 12, 2026: preserve upstream Cache-Control or enable ETag revalidation (private, no-cache) instead of forced no-store
 function writeProxyHeaders(
   res,
   status,
@@ -784,6 +831,14 @@ function writeProxyHeaders(
     if (typeof val === 'string' && val.trim()) {
       res.setHeader(outgoingKey, val.trim())
     }
+  }
+  const upstreamCacheControl = upstreamHeaders?.['cache-control']
+  if (typeof upstreamCacheControl === 'string' && upstreamCacheControl.trim()) {
+    res.setHeader('Cache-Control', upstreamCacheControl.trim())
+  } else if (upstreamHeaders?.['etag'] || status === 304) {
+    res.setHeader('Cache-Control', 'private, no-cache')
+  } else {
+    res.setHeader('Cache-Control', 'no-store')
   }
   if (upstreamHeaders?.['content-type']) {
     res.setHeader('Content-Type', upstreamHeaders['content-type'])
@@ -927,10 +982,12 @@ async function handleProxyRequest(
   { backendBaseUrl, fallbackBackendUrl, upstreamTimeoutMs, maxBodyBytes }
 ) {
   res.setHeader('Vary', 'Origin')
-  res.setHeader('Cache-Control', 'no-store')
+  // res.setHeader('Cache-Control', 'no-store')
+  // Gene - Dec, 12, 2026: let writeProxyHeaders forward ETag/Cache-Control and keep no-store only for proxy error responses
 
   const method = String(req.method || 'GET').toUpperCase()
   if (!PROXY_ALLOWED_METHODS.has(method)) {
+    res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Allow', PROXY_ALLOW_HEADER)
     sendJson(res, 405, { error: 'Method Not Allowed' })
     return
@@ -991,6 +1048,7 @@ async function handleProxyRequest(
     if (primaryFailed) {
       const errMsg = primary.errorMessage || primaryBuf.errorMessage || 'Upstream network error'
       console.error(`[Proxy] Upstream connection failure on ${method} ${upstreamPath}: ${errMsg}`)
+      res.setHeader('Cache-Control', 'no-store')
       sendJson(res, 502, {
         error: 'Bad Gateway',
         message: 'Unable to reach the SwitchFiber API server.'
@@ -1046,6 +1104,7 @@ async function handleProxyRequest(
   if (primaryFailed) {
     const errMsg = fallback.errorMessage || fallbackBuf.errorMessage || primary.errorMessage || primaryBuf.errorMessage || 'Upstream network error'
     console.error(`[Proxy] Upstream connection failure on ${method} ${upstreamPath}: ${errMsg}`)
+    res.setHeader('Cache-Control', 'no-store')
     sendJson(res, 502, {
       error: 'Bad Gateway',
       message: 'Unable to reach the SwitchFiber API server.'

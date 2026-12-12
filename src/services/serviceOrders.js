@@ -3,6 +3,8 @@ import apiClient from './api.js'
 import { dataUriToBlob } from '../utils/imageActions.js'
 // Gene - Dec, 2, 2026: Import formatLocalDateIso so calendar dates do not shift backward in UTC+8
 import { formatLocalDateIso } from '../utils/formatters.js'
+// Gene - Dec, 12, 2026: parse /api/v2 paged envelopes for ServiceOrders reads
+import { parseV2PagedResponse } from '../utils/v2ReadApi.js'
 
 const SERVICE_ORDER_AUDIT_TIMESTAMP_KEYS = new Set(['createddate', 'modifieddate'])
 
@@ -353,13 +355,42 @@ export function buildServiceOrderMultipartFormData({
  * Adheres strictly to REST conventions (/api/ServiceOrders).
  */
 export const ServiceOrderService = {
-  async getServiceOrders() {
-    const res = await apiClient.get('/ServiceOrders')
+  // async getServiceOrders() {
+  //   const res = await apiClient.get('/ServiceOrders')
+  //   const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])
+  //   return list.map(normalizeServiceOrder)
+  // },
+  // Gene - Dec, 12, 2026: allow optional filter params/config on v1 list for on-demand full exports
+  async getServiceOrders(params = undefined, config = {}) {
+    const reqConfig = params ? { ...config, params } : config
+    const res = await apiClient.get('/ServiceOrders', reqConfig)
     const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])
     return list.map(normalizeServiceOrder)
   },
-  async getServiceOrderById(id) {
-    const res = await apiClient.get(`/ServiceOrders/${id}`)
+  // Gene - Dec, 12, 2026: fetch paginated ServiceOrders and counts from /api/v2/ServiceOrders
+  async getServiceOrdersPaged(params = {}, config = {}) {
+    const res = await apiClient.get('/v2/ServiceOrders', { ...config, params })
+    const paged = parseV2PagedResponse(res)
+    return {
+      ...paged,
+      items: paged.items.map(normalizeServiceOrder)
+    }
+  },
+  async getServiceOrderCount(params = {}, config = {}) {
+    const res = await apiClient.get('/v2/ServiceOrders', {
+      ...config,
+      params: { ...(params || {}), pageNumber: 1, pageSize: 1 }
+    })
+    return parseV2PagedResponse(res).totalCount
+  },
+  // async getServiceOrderById(id) {
+  //   const res = await apiClient.get(`/ServiceOrders/${id}`)
+  //   const record = res?.data || res
+  //   return normalizeServiceOrder(record)
+  // },
+  // Gene - Dec, 12, 2026: read single ServiceOrder from /api/v2/ServiceOrders/{id}
+  async getServiceOrderById(id, config = {}) {
+    const res = await apiClient.get(`/v2/ServiceOrders/${id}`, config)
     const record = res?.data || res
     return normalizeServiceOrder(record)
   },

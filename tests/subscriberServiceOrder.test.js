@@ -211,4 +211,67 @@ describe('useServiceOrderStore Cache & Draft Handoff + UI Wiring', () => {
     assert.ok(serviceOrderListSrc.includes('route.query.allDates'))
     assert.ok(serviceOrderListSrc.includes('route.query.locateServiceOrderId'))
   })
+
+  // Gene - Dec, 12, 2026: verify targeted v2 ServiceOrders lookups replace eager v1 full-table loads
+  test('useServiceOrderStore loads active orders and per-subscriber / per-assignee lookups via /v2/ServiceOrders', async () => {
+    const requests = []
+    apiClient.get = async (url, cfg = {}) => {
+      requests.push({ url, params: cfg.params || {} })
+      if (url === '/v2/ServiceOrders' && cfg.params?.visitStatus === 'Scheduled') {
+        return { items: [{ id: 201, accountNumber: 'ACCT-9', visitStatus: 'Scheduled' }], totalCount: 1, pageNumber: 1, pageSize: 500, totalPages: 1 }
+      }
+      if (url === '/v2/ServiceOrders' && cfg.params?.accountNumber === 'ACCT-9') {
+        return {
+          items: [
+            { id: 201, accountNumber: 'ACCT-9', visitStatus: 'Scheduled' },
+            { id: 150, accountNumber: 'ACCT-9', visitStatus: 'Done' }
+          ],
+          totalCount: 2,
+          pageNumber: 1,
+          pageSize: 50,
+          totalPages: 1
+        }
+      }
+      if (url === '/v2/ServiceOrders' && cfg.params?.assignedEmail === 'tech@switchfiber.ph') {
+        return {
+          items: [{ id: 202, accountNumber: 'ACCT-10', visitStatus: 'In Progress', assignedEmail: 'tech@switchfiber.ph' }],
+          totalCount: 1,
+          pageNumber: 1,
+          pageSize: 100,
+          totalPages: 1
+        }
+      }
+      return { items: [], totalCount: 0, pageNumber: 1, pageSize: 50, totalPages: 0 }
+    }
+
+    const store = useServiceOrderStore()
+    await store.ensureActiveServiceOrdersLoaded()
+    await store.ensureActiveServiceOrdersLoaded()
+    assert.equal(requests.length, 4)
+    assert.ok(requests.every(r => r.url === '/v2/ServiceOrders'))
+    assert.equal(store.serviceOrders.length, 1)
+
+    await store.ensureSubscriberServiceOrdersLoaded({ accountNumber: 'ACCT-9' })
+    await store.ensureSubscriberServiceOrdersLoaded({ accountNumber: 'ACCT-9' })
+    assert.equal(requests.length, 5)
+    assert.equal(store.serviceOrders.length, 2)
+
+    await store.ensureAssignedEmailServiceOrdersLoaded('tech@switchfiber.ph')
+    assert.equal(requests.length, 6)
+    assert.equal(store.serviceOrders.length, 3)
+
+    store.invalidateListCache()
+    assert.equal(store.activeOrdersLoaded, false)
+    assert.equal(store.serviceOrders.length, 0)
+
+    const activeTableScript = dynamicTableSrc
+      .slice(dynamicTableSrc.indexOf('<script setup>'))
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    assert.doesNotMatch(
+      activeTableScript,
+      /ensureServiceOrdersLoaded\(/,
+      'DynamicApiTable must not trigger full v1 ensureServiceOrdersLoaded()'
+    )
+  })
 })

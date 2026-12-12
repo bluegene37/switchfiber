@@ -491,7 +491,9 @@ describe('Azure App Service Server - Staging & Environment Isolation (server.js)
       const chunks = []
       req.on('data', (c) => chunks.push(c))
       req.on('end', () => {
-        const record = { method: req.method, url: req.url, body: Buffer.concat(chunks) }
+        // const record = { method: req.method, url: req.url, body: Buffer.concat(chunks) }
+        // Gene - Dec, 12, 2026: record incoming request headers for conditional ETag checks
+        const record = { method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks) }
         primaryRequests.push(record)
         if (primaryHandler) {
           primaryHandler(record, req, res)
@@ -686,5 +688,46 @@ describe('Azure App Service Server - Staging & Environment Isolation (server.js)
     assert.equal(res.headers.get('x-elapsed-ms'), '14')
     assert.equal(body.totalCount, 1)
     assert.equal(primaryRequests[0].url, '/api/v2/Payments?pageNumber=1&pageSize=50&fresh=true')
+  })
+
+  // Gene - Dec, 12, 2026: verify ETag, X-Total-Count, X-Cache-Status, and 304 Not Modified forwarding
+  it('forwards ETag, X-Total-Count, X-Cache-Status, and 304 revalidation without forcing no-store', async () => {
+    primaryHandler = (record, _req, res) => {
+      if (record.headers['if-none-match'] === '"so-v1-etag-1"') {
+        res.statusCode = 304
+        res.setHeader('ETag', '"so-v1-etag-1"')
+        res.end()
+        return
+      }
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json')
+      res.setHeader('ETag', '"so-v1-etag-1"')
+      res.setHeader('X-Total-Count', '17309')
+      res.setHeader('X-Cache-Status', 'HIT')
+      res.end(JSON.stringify({ items: [{ id: 1 }], totalCount: 17309 }))
+    }
+
+    const prodUrl = await startTestServer({
+      appEnv: 'production',
+      backendBaseUrl: primaryUrl,
+      fallbackBackendUrl: fallbackUrl
+    })
+
+    const firstRes = await fetch(`${prodUrl}/api/v2/ServiceOrders?pageNumber=1&pageSize=50`)
+    // Gene - Dec, 12, 2026: drain response bodies so keep-alive sockets close after assertions
+    await firstRes.text()
+    assert.equal(firstRes.status, 200)
+    assert.equal(firstRes.headers.get('etag'), '"so-v1-etag-1"')
+    assert.equal(firstRes.headers.get('x-total-count'), '17309')
+    assert.equal(firstRes.headers.get('x-cache-status'), 'HIT')
+    assert.equal(firstRes.headers.get('cache-control'), 'private, no-cache')
+
+    const revalRes = await fetch(`${prodUrl}/api/ServiceOrders`, {
+      headers: { 'If-None-Match': '"so-v1-etag-1"' }
+    })
+    await revalRes.text()
+    assert.equal(revalRes.status, 304)
+    assert.equal(revalRes.headers.get('etag'), '"so-v1-etag-1"')
+    assert.equal(primaryRequests[1].headers['if-none-match'], '"so-v1-etag-1"')
   })
 })

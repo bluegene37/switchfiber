@@ -400,6 +400,7 @@
         :class="['small highlight-selected-row', densityClass]"
       >
       -->
+      <!--
       <DataTable class="sfa-tracker-table-datatable" 
         ref="dt"
         :value="filteredData" 
@@ -429,6 +430,38 @@
         filterDisplay="menu"
         :globalFilterFields="displayedColumns"
         :class="['small highlight-selected-row', densityClass]"
+      >
+      -->
+      <!-- Gene - Dec, 12, 2026: dim table slightly during v2 page fetches while keeping previous rows visible -->
+      <DataTable class="sfa-tracker-table-datatable" 
+        ref="dt"
+        :value="filteredData" 
+        :lazy="isV2ReadMode"
+        :totalRecords="isV2ReadMode ? v2TotalCount : filteredRecordsCount"
+        @page="handleDataTablePage"
+        @sort="handleDataTableSort"
+        scrollable
+        resizableColumns
+        columnResizeMode="expand"
+        @column-resize-end="onColumnResizeEnd"
+        :pt="dataTableResizePt"
+        :size="tableSize"
+        :paginator="true" 
+        :rows="rowsPerPage" 
+        v-model:first="firstRowIndex"
+        v-model:sortField="sortField"
+        v-model:sortOrder="sortOrder"
+        paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
+        v-model:selection="selectedRow"
+        selectionMode="single"
+        @row-select="handleRowSelect"
+        @row-unselect="handleRowUnselect"
+        @row-click="handleRowClick"
+        @selection-change="handleSelectionChange"
+        :dataKey="tableDataKey"
+        filterDisplay="menu"
+        :globalFilterFields="displayedColumns"
+        :class="['small highlight-selected-row', densityClass, { 'opacity-75': isFetchingPage }]"
       >
       <template #header>
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 gap-md-3 py-1.5 table-toolbar sfa-tracker-table-toolbar">
@@ -551,7 +584,13 @@
 
             <!-- Combined Rows Per Page & Dynamic Record Range Summary Counter -->
             <div class="d-flex align-items-center gap-2 border rounded-3 px-2.5 bg-body-tertiary shadow-xs small table-record-summary-chip">
-              <i class="pi pi-database text-primary opacity-75 flex-shrink-0" style="font-size: 0.8rem;"></i>
+              <i
+                :class="[
+                  'pi flex-shrink-0',
+                  isFetchingPage ? 'pi-spin pi-spinner text-primary' : 'pi-database text-primary opacity-75'
+                ]"
+                style="font-size: 0.8rem;"
+              ></i>
               <span class="text-secondary text-nowrap">
                 Showing <strong class="text-body">{{ recordRangeStart }}</strong> to <strong class="text-body">{{ recordRangeEnd }}</strong> of <strong class="text-body">{{ filteredRecordsCount }}</strong>
               </span>
@@ -567,6 +606,7 @@
                   class="form-select form-select-sm paginator-rows-select shadow-none border bg-body"
                   aria-label="Rows per page"
                   v-tooltip.bottom="'Rows per page'"
+                  @change="hasExplicitPageSize = true"
                 >
                   <option v-for="opt in rowOptions" :key="opt" :value="opt">{{ opt }}</option>
                 </select>
@@ -694,12 +734,29 @@
         :bodyClass="[isStatusColumn(col) ? 'text-center' : '', `sfa-cell-${String(col).toLowerCase()}`]"
       >
       -->
+      <!--
       <Column class="sfa-tracker-table-col-data"
         v-for="col in displayedColumns"
         :key="col"
         :field="col"
         :header="formatLabel(col)"
         :sortable="col !== 'kycRisk'"
+        :frozen="isLeftFrozenColumn(col)"
+        alignFrozen="left"
+        :style="getDynamicColumnStyle(col)"
+        :pt="getDynamicColumnPt(col)"
+        :class="isLeftFrozenColumn(col) ? 'frozen-left-col' : ''"
+        :headerClass="[isStatusColumn(col) ? 'text-center' : '', `sfa-header-${String(col).toLowerCase()}`]"
+        :bodyClass="[isStatusColumn(col) ? 'text-center' : '', `sfa-cell-${String(col).toLowerCase()}`]"
+      >
+      -->
+      <!-- Gene - Dec, 12, 2026: limit v2 table sorting to backend-supported sortFields -->
+      <Column class="sfa-tracker-table-col-data"
+        v-for="col in displayedColumns"
+        :key="col"
+        :field="col"
+        :header="formatLabel(col)"
+        :sortable="col !== 'kycRisk' && (!isV2ReadMode || isV2SortableColumn(endpoint, col))"
         :frozen="isLeftFrozenColumn(col)"
         alignFrozen="left"
         :style="getDynamicColumnStyle(col)"
@@ -4227,7 +4284,9 @@
             </div>
           </div>
 
-          <div v-if="serviceOrderStore.isLoading && !serviceOrderStore.hasLoadedList" class="small text-secondary d-flex align-items-center gap-2 py-1">
+          <!-- <div v-if="serviceOrderStore.isLoading && !serviceOrderStore.hasLoadedList" class="small text-secondary d-flex align-items-center gap-2 py-1"> -->
+          <!-- Gene - Dec, 12, 2026: check per-subscriber loading state for targeted v2 lookup -->
+          <div v-if="serviceOrderStore.isSubscriberLoading(viewFormData)" class="small text-secondary d-flex align-items-center gap-2 py-1">
             <i class="pi pi-spin pi-spinner"></i>
             <span>Checking Service Order history…</span>
           </div>
@@ -8168,14 +8227,25 @@ import {
   evaluateInventoryWarnings
 } from '../utils/operationsGuards'
 // Gene - Dec, 12, 2026: import read-only /api/v2 query builder and response parser
+// import {
+//   getV2ReadEndpointConfig,
+//   buildV2ListParams,
+//   parseV2PagedResponse,
+//   clampV2PageSize,
+//   resolveV2SortField,
+//   isV2SupportedClientFilterField
+// } from '../utils/v2ReadApi'
 import {
   getV2ReadEndpointConfig,
   buildV2ListParams,
   parseV2PagedResponse,
   clampV2PageSize,
   resolveV2SortField,
-  isV2SupportedClientFilterField
+  isV2SupportedClientFilterField,
+  isV2SortableColumn,
+  toV2DateString
 } from '../utils/v2ReadApi'
+import { patchRouteQuery } from '../utils/urlQuerySync'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -8319,10 +8389,17 @@ const props = defineProps({
   kycFilter: {
     type: String,
     default: ''
+  },
+  // Gene - Dec, 12, 2026: keep page, pageSize, sort, and search synced with URL query
+  syncUrlQuery: {
+    type: Boolean,
+    default: false
   }
 })
 
-const emit = defineEmits(['row-select', 'row-unselect', 'reset-filters', 'data-loaded', 'select-status', 'widen-date-range', 'created'])
+// const emit = defineEmits(['row-select', 'row-unselect', 'reset-filters', 'data-loaded', 'select-status', 'widen-date-range', 'created'])
+// Gene - Dec, 12, 2026: emit mutated after create/edit/delete/quick-status/refresh
+const emit = defineEmits(['row-select', 'row-unselect', 'reset-filters', 'data-loaded', 'select-status', 'widen-date-range', 'created', 'mutated'])
 
 // Filter-param keys that are resolved client-side rather than sent to the API.
 const DATE_FILTER_PARAM_KEYS = ['fromDate', 'toDate', 'dateFrom', 'dateTo', 'DateFrom', 'DateTo']
@@ -8812,6 +8889,12 @@ const isV2ReadMode = computed(() => Boolean(v2ReadConfig.value))
 const v2TotalCount = ref(0)
 const v2TotalPages = ref(0)
 const v2PageNumber = ref(1)
+const v2HasPreviousPage = ref(false)
+const v2HasNextPage = ref(false)
+const hasLoadedOnce = ref(false)
+const isFetchingPage = ref(false)
+let activeListAbortController = null
+let lastDispatchedV2Signature = ''
 let lastV2FetchedEndpoint = ''
 let lastV2FetchedFilterKey = ''
 const error = ref(null)
@@ -11336,35 +11419,73 @@ const columnPopover = ref(null)
 const density = ref('default') // 'compact' | 'default' | 'comfortable'
 const visibleColumns = ref([])
 const selectedStatusFilter = ref('')
-const firstRowIndex = ref(0)
+// const firstRowIndex = ref(0)
 
 // Unique per instance so the rows-per-page label binds to its own select —
 // AccessLevelManagement renders two of these tables on one page.
 const tableId = useId()
 
+// Gene - Dec, 12, 2026: read route early so URL query can seed initial pageSize, page, and search before first fetch
+const route = useRoute()
+const router = useRouter()
+
+const parseUrlPositiveInt = (val) => {
+  const n = Number.parseInt(String(val ?? ''), 10)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 /*
 const rowsPerPage = ref(50)
 */
 // Gene - Nov, 26, 2026: Initialize and sync default rowsPerPage from ApplicationConfiguration (ROWS1)
-const rowsPerPage = ref(appConfigStore.defaultTableRows || 50)
-const rowOptions = ref([5, 10, 20, 50, 100])
+// const rowsPerPage = ref(appConfigStore.defaultTableRows || 50)
+// const rowOptions = ref([5, 10, 20, 50, 100])
+// watch(
+//   () => appConfigStore.defaultTableRows,
+//   (nextRows, prevRows) => {
+//     if (!nextRows || nextRows <= 0) return
+//     if (rowsPerPage.value === (prevRows || 50) || rowsPerPage.value === 50) {
+//       rowsPerPage.value = nextRows
+//     }
+//     if (!rowOptions.value.includes(nextRows)) {
+//       rowOptions.value = [...rowOptions.value, nextRows].sort((a, b) => a - b)
+//     }
+//   },
+//   { immediate: true }
+// )
+// Gene - Dec, 12, 2026: default v2 URL-synced tables to 50 rows, add 25 option, and hydrate page/pageSize from URL
+const initialUrlPageSize = props.syncUrlQuery ? parseUrlPositiveInt(route?.query?.pageSize) : null
+const hasExplicitPageSize = ref(Boolean(initialUrlPageSize))
+const rowsPerPage = ref(
+  initialUrlPageSize
+    ? clampV2PageSize(initialUrlPageSize, 50)
+    : (props.syncUrlQuery ? 50 : (appConfigStore.defaultTableRows || 50))
+)
+const rowOptions = ref(
+  [5, 10, 20, 25, 50, 100, ...(rowsPerPage.value && ![5, 10, 20, 25, 50, 100].includes(rowsPerPage.value) ? [rowsPerPage.value] : [])]
+    .sort((a, b) => a - b)
+)
+const initialUrlPage = props.syncUrlQuery ? parseUrlPositiveInt(route?.query?.page) : null
+const firstRowIndex = ref(initialUrlPage && initialUrlPage > 1 ? (initialUrlPage - 1) * rowsPerPage.value : 0)
+
 watch(
   () => appConfigStore.defaultTableRows,
   (nextRows, prevRows) => {
     if (!nextRows || nextRows <= 0) return
-    if (rowsPerPage.value === (prevRows || 50) || rowsPerPage.value === 50) {
-      rowsPerPage.value = nextRows
-    }
     if (!rowOptions.value.includes(nextRows)) {
       rowOptions.value = [...rowOptions.value, nextRows].sort((a, b) => a - b)
+    }
+    if (props.syncUrlQuery || hasExplicitPageSize.value) return
+    if (rowsPerPage.value === (prevRows || 50) || rowsPerPage.value === 50) {
+      rowsPerPage.value = nextRows
     }
   },
   { immediate: true }
 )
 
-const route = useRoute()
+// const route = useRoute()
 // Gene - Nov, 16, 2026: Router instance for navigating from Applications rows to linked Job Orders
-const router = useRouter()
+// const router = useRouter()
 const initialQuerySearch = route?.query?.search || route?.query?.q || null
 
 const filters = ref({
@@ -11399,14 +11520,33 @@ const clearGlobalSearch = () => {
   filters.value.global.value = null
 }
 
-watch(() => route?.query?.search || route?.query?.q, (newSearch) => {
+// watch(() => route?.query?.search || route?.query?.q, (newSearch) => {
+//   if (newSearch !== undefined) {
+//     if (searchDebounceTimeout) {
+//       clearTimeout(searchDebounceTimeout)
+//     }
+//     const cleanSearch = String(newSearch || '').trim()
+//     searchInput.value = cleanSearch
+//     filters.value.global.value = cleanSearch || null
+//   }
+// })
+// Gene - Dec, 12, 2026: also clear search on browser Back/Forward when URL search param is removed
+watch(() => route?.query?.search ?? route?.query?.q, (newSearch) => {
   if (newSearch !== undefined) {
     if (searchDebounceTimeout) {
       clearTimeout(searchDebounceTimeout)
     }
     const cleanSearch = String(newSearch || '').trim()
-    searchInput.value = cleanSearch
+    if (searchInput.value !== cleanSearch) searchInput.value = cleanSearch
     filters.value.global.value = cleanSearch || null
+    return
+  }
+  if (props.syncUrlQuery && filters.value.global.value !== null) {
+    if (searchDebounceTimeout) {
+      clearTimeout(searchDebounceTimeout)
+    }
+    searchInput.value = ''
+    filters.value.global.value = null
   }
 })
 
@@ -12676,8 +12816,30 @@ const resolveDefaultSortOrder = () => {
   return (isV2ReadMode.value || isApplicationEndpoint.value) ? -1 : 1
 }
 
-const sortField = ref(props.defaultSortField || 'id')
-const sortOrder = ref(resolveDefaultSortOrder())
+// const sortField = ref(props.defaultSortField || 'id')
+// const sortOrder = ref(resolveDefaultSortOrder())
+// Gene - Dec, 12, 2026: hydrate initial sortField and sortOrder from URL query when syncUrlQuery is enabled
+const resolveInitialSortField = () => {
+  if (props.syncUrlQuery && isV2ReadMode.value && route?.query?.sortBy) {
+    const rawSort = String(route.query.sortBy).trim()
+    if (isV2SortableColumn(props.endpoint, rawSort)) {
+      return resolveV2SortField(v2ReadConfig.value, rawSort)
+    }
+  }
+  return props.defaultSortField || 'id'
+}
+
+const resolveInitialSortOrder = () => {
+  if (props.syncUrlQuery && isV2ReadMode.value && route?.query?.sortDir) {
+    const dir = String(route.query.sortDir).trim().toLowerCase()
+    if (dir === 'asc') return 1
+    if (dir === 'desc') return -1
+  }
+  return resolveDefaultSortOrder()
+}
+
+const sortField = ref(resolveInitialSortField())
+const sortOrder = ref(resolveInitialSortOrder())
 
 watch([() => props.endpoint, () => props.defaultSortOrder], () => {
   sortOrder.value = resolveDefaultSortOrder()
@@ -12690,6 +12852,8 @@ watch(displayedColumns, (newCols) => {
     const match = newCols.find(c => c.toLowerCase() === sortField.value.toLowerCase())
     if (match) {
       sortField.value = match
+    } else if (isV2ReadMode.value && isV2SortableColumn(props.endpoint, sortField.value)) {
+      sortField.value = resolveV2SortField(v2ReadConfig.value, sortField.value)
     } else if (newCols.some(c => c.toLowerCase() === 'id')) {
       sortField.value = newCols.find(c => c.toLowerCase() === 'id')
     } else if (!props.defaultSortField) {
@@ -12697,6 +12861,40 @@ watch(displayedColumns, (newCols) => {
     }
   }
 }, { immediate: true })
+
+// Gene - Dec, 12, 2026: restore page, pageSize, sortBy, and sortDir on browser Back/Forward
+watch(
+  () => [route?.query?.page, route?.query?.pageSize, route?.query?.sortBy, route?.query?.sortDir],
+  ([qPage, qSize, qSortBy, qSortDir]) => {
+    if (!props.syncUrlQuery || !isV2ReadMode.value) return
+    const nextSize = parseUrlPositiveInt(qSize)
+    const targetSize = nextSize ? clampV2PageSize(nextSize, 50) : 50
+    if (rowsPerPage.value !== targetSize) {
+      hasExplicitPageSize.value = Boolean(nextSize)
+      if (!rowOptions.value.includes(targetSize)) {
+        rowOptions.value = [...rowOptions.value, targetSize].sort((a, b) => a - b)
+      }
+      rowsPerPage.value = targetSize
+    }
+    const nextPage = parseUrlPositiveInt(qPage) || 1
+    const targetFirst = (nextPage - 1) * targetSize
+    if (firstRowIndex.value !== targetFirst) {
+      firstRowIndex.value = targetFirst
+    }
+    const targetSortField = qSortBy && isV2SortableColumn(props.endpoint, String(qSortBy))
+      ? resolveV2SortField(v2ReadConfig.value, String(qSortBy))
+      : (props.defaultSortField || 'id')
+    if (String(sortField.value || '').toLowerCase() !== String(targetSortField).toLowerCase()) {
+      sortField.value = targetSortField
+    }
+    const targetSortOrder = String(qSortDir || '').toLowerCase() === 'asc'
+      ? 1
+      : (String(qSortDir || '').toLowerCase() === 'desc' ? -1 : resolveDefaultSortOrder())
+    if (sortOrder.value !== targetSortOrder) {
+      sortOrder.value = targetSortOrder
+    }
+  }
+)
 
 const clearAllFilters = () => {
   if (searchDebounceTimeout) {
@@ -12724,7 +12922,7 @@ const clearAllFilters = () => {
   */
   // Gene - Nov, 16, 2026: Reset consumed locate key and clear locate/search/date query parameters on Reset
   consumedLocateKey.value = ''
-  if (router?.replace && route?.query && (
+  if (!props.syncUrlQuery && router?.replace && route?.query && (
     route.query.search !== undefined ||
     route.query.q !== undefined ||
     route.query.locateJobOrderId !== undefined ||
@@ -12938,18 +13136,43 @@ const recordRangeEnd = computed(() => {
   return Math.min(firstRowIndex.value + rowsPerPage.value, filteredRecordsCount.value)
 })
 
+// const handleDataTablePage = (event) => {
+//   if (!event) return
+//   if (typeof event.first === 'number') {
+//     firstRowIndex.value = event.first
+//   }
+//   if (isV2ReadMode.value) {
+//     fetchData({ silent: true })
+//   }
+// }
+// Gene - Dec, 12, 2026: let the unified v2 watcher trigger the single page fetch after first/rows update
 const handleDataTablePage = (event) => {
   if (!event) return
+  if (typeof event.rows === 'number' && event.rows > 0 && event.rows !== rowsPerPage.value) {
+    hasExplicitPageSize.value = true
+    rowsPerPage.value = event.rows
+  }
   if (typeof event.first === 'number') {
     firstRowIndex.value = event.first
   }
-  if (isV2ReadMode.value) {
-    fetchData({ silent: true })
-  }
 }
 
+// const handleDataTableSort = (event) => {
+//   if (!event) return
+//   if (event.sortField !== undefined) {
+//     sortField.value = event.sortField
+//   }
+//   if (event.sortOrder !== undefined) {
+//     sortOrder.value = event.sortOrder
+//   }
+//   firstRowIndex.value = 0
+// }
+// Gene - Dec, 12, 2026: ignore non-whitelisted v2 sort fields before updating sort state
 const handleDataTableSort = (event) => {
   if (!event) return
+  if (isV2ReadMode.value && event.sortField && !isV2SortableColumn(props.endpoint, event.sortField)) {
+    return
+  }
   if (event.sortField !== undefined) {
     sortField.value = event.sortField
   }
@@ -12959,7 +13182,12 @@ const handleDataTableSort = (event) => {
   firstRowIndex.value = 0
 }
 
+// watch([() => filters.value.global?.value, selectedStatusFilter, selectedAccessLevelFilter, connectionFilter, rowsPerPage], () => {
+//   firstRowIndex.value = 0
+// })
+// Gene - Dec, 12, 2026: let the unified v2 watcher handle page-1 resets atomically without extra triggers
 watch([() => filters.value.global?.value, selectedStatusFilter, selectedAccessLevelFilter, connectionFilter, rowsPerPage], () => {
+  if (isV2ReadMode.value) return
   firstRowIndex.value = 0
 })
 
@@ -15116,12 +15344,106 @@ const formatExportCell = (row, col, { blankAgreement = '-' } = {}) => {
   return val !== null && val !== undefined ? String(val) : '-'
 }
 
-const fetchExportRows = async () => {
+// const fetchExportRows = async () => {
+//   const localRows = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
+//   if (!isV2ReadMode.value || v2TotalCount.value <= (Array.isArray(data.value) ? data.value.length : 0)) {
+//     return localRows || []
+//   }
+//   try {
+//     const req = buildV2ListParams(props.endpoint, {
+//       pageNumber: 1,
+//       pageSize: clampV2PageSize(v2TotalCount.value, 500),
+//       search: filters.value.global?.value,
+//       sortField: sortField.value,
+//       sortOrder: sortOrder.value,
+//       filterParams: props.filterParams,
+//       clientFilters: props.clientFilters,
+//       selectedStatusFilter: selectedStatusFilter.value,
+//       statusField: props.statusField || primaryStatusFilterColumn.value,
+//       internalFromDate: internalFromDate.value,
+//       internalToDate: internalToDate.value
+//     })
+//     if (!req) return localRows || []
+//     const res = await CrudService.listV2(req.path, req.params)
+//     let rows = parseV2PagedResponse(res).items
+//     if (isServiceOrderEndpoint.value && Array.isArray(rows)) {
+//       rows = rows.map(normalizeServiceOrder)
+//     }
+//     if (v2TotalCount.value > rows.length) {
+//       toast.add({
+//         severity: 'info',
+//         summary: 'Export capped at 500 rows',
+//         detail: `Exported the first ${rows.length} of ${v2TotalCount.value} matching records. Narrow filters to export a smaller set.`,
+//         life: 4500
+//       })
+//     }
+//     return applyFilters(rows)
+//   } catch (err) {
+//     console.warn('[DynamicApiTable] v2 export fetch failed, falling back to current page:', err)
+//     return localRows || []
+//   }
+// }
+// Gene - Dec, 12, 2026: use on-demand v1 GET /api/ServiceOrders (with ETag, no fresh=true) only when exporting >500 ServiceOrders to CSV/Excel
+const filterAndSortExportRows = (rows, { fromYmd = '', toYmd = '' } = {}) => {
+  let out = Array.isArray(rows) ? rows : []
+  const rawStatus = String(props.filterParams?.status || selectedStatusFilter.value || '').trim()
+  if (rawStatus) {
+    const targetToken = normalizeStatusToken(rawStatus)
+    out = out.filter(r => normalizeStatusToken(rowFilterStatusOf(r)) === targetToken)
+  }
+  if (activeClientFilters.value.length) {
+    out = out.filter(matchesClientFilters)
+  }
+  if (fromYmd || toYmd) {
+    const fromTime = fromYmd ? startOfDay(new Date(`${fromYmd}T00:00:00`)).getTime() : null
+    const toTime = toYmd ? endOfDay(new Date(`${toYmd}T00:00:00`)).getTime() : null
+    out = out.filter(r => isRowInDateRange(r, fromTime, toTime))
+  }
+  const q = String(filters.value.global?.value || '').trim().toLowerCase()
+  if (q) {
+    out = out.filter((r) => {
+      const haystack = [r.accountNumber, r.fullName, r.username, r.concern, r.contactNumber]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }
+  const sf = resolveV2SortField(v2ReadConfig.value, sortField.value)
+  const dir = Number(sortOrder.value) < 0 ? -1 : 1
+  return [...out].sort((a, b) => {
+    const av = a?.[sf] ?? ''
+    const bv = b?.[sf] ?? ''
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
+    const an = Number(av)
+    const bn = Number(bv)
+    if (sf === 'id' && Number.isFinite(an) && Number.isFinite(bn)) return (an - bn) * dir
+    return String(av).localeCompare(String(bv)) * dir
+  })
+}
+
+const fetchExportRows = async ({ allowV1FullExport = false } = {}) => {
   const localRows = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
   if (!isV2ReadMode.value || v2TotalCount.value <= (Array.isArray(data.value) ? data.value.length : 0)) {
     return localRows || []
   }
   try {
+    if (allowV1FullExport && isServiceOrderEndpoint.value && v2TotalCount.value > 500) {
+      const fromYmd = toV2DateString(
+        props.filterParams?.fromDate || props.filterParams?.dateFrom || props.filterParams?.DateFrom || internalFromDate.value
+      )
+      const toYmd = toV2DateString(
+        props.filterParams?.toDate || props.filterParams?.dateTo || props.filterParams?.DateTo || internalToDate.value
+      )
+      const v1Params = {}
+      if (fromYmd) v1Params.fromDate = fromYmd
+      if (toYmd) v1Params.toDate = toYmd
+      const allRows = await ServiceOrderService.getServiceOrders(
+        Object.keys(v1Params).length ? v1Params : undefined
+      )
+      return filterAndSortExportRows(allRows, { fromYmd, toYmd })
+    }
+
     const req = buildV2ListParams(props.endpoint, {
       pageNumber: 1,
       pageSize: clampV2PageSize(v2TotalCount.value, 500),
@@ -15168,7 +15490,7 @@ const exportCSV = async () => {
     }
     return
   }
-  const targetData = await fetchExportRows()
+  const targetData = await fetchExportRows({ allowV1FullExport: true })
   const targetCols = displayedColumns.value && displayedColumns.value.length > 0 ? displayedColumns.value : columns.value
   const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`
   const headerLine = targetCols.map(col => escapeCsv(formatLabel(col))).join(',')
@@ -15190,7 +15512,7 @@ const exportCSV = async () => {
 const exportExcel = async () => {
   try {
     // const targetData = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
-    const targetData = await fetchExportRows()
+    const targetData = await fetchExportRows({ allowV1FullExport: true })
     const targetCols = displayedColumns.value && displayedColumns.value.length > 0 ? displayedColumns.value : columns.value
 
     const exportData = (targetData || []).map(row => {
@@ -19498,9 +19820,16 @@ const openCreateDialog = (prefill = null) => {
     ? prefill
     : null
   clearFieldSearch('create')
-  // Gene - Dec, 5, 2026: load open Service Orders in background so duplicate ticket check runs on Create
-  if (isServiceOrderEndpoint.value) {
-    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  // // Gene - Dec, 5, 2026: load open Service Orders in background so duplicate ticket check runs on Create
+  // if (isServiceOrderEndpoint.value) {
+  //   serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  // }
+  // Gene - Dec, 12, 2026: load only prefilled subscriber tickets via /api/v2 instead of all 17k rows
+  if (isServiceOrderEndpoint.value && prefillData) {
+    serviceOrderStore.ensureSubscriberServiceOrdersLoaded({
+      accountNumber: prefillData.accountNumber ?? prefillData.accountNo,
+      username: prefillData.username
+    }).catch(() => {})
   }
   // Gene - Dec, 5, 2026: warm Pack D operational lookups on Create open
   if (isJobOrderEndpoint.value || isBillingEndpoint.value) {
@@ -21400,7 +21729,8 @@ const saveData = async () => {
     // Refresh table
     // await fetchData()
     // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-create refresh
-    await fetchData({ fresh: true })
+    await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+    emit('mutated', { action: 'create', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when creating records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
     if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
@@ -22064,6 +22394,13 @@ const openViewDialog = (record) => {
   autoLocateOnOpen('view')
   pendingDialogImageFetch.view = fetchAndAttachImagesForDialog('view', normRecord)
   displayViewDialog.value = true
+  // Gene - Dec, 12, 2026: fetch Service Order history for this subscriber on demand via /api/v2
+  if (isRadiusUserEndpoint.value) {
+    serviceOrderStore.ensureSubscriberServiceOrdersLoaded({
+      accountNumber: normRecord?.accountNo ?? normRecord?.accountNumber ?? normRecord?.billingDetails?.accountNo,
+      username: normRecord?.username ?? normRecord?.name ?? normRecord?.radiusUser?.name
+    }).catch(() => {})
+  }
   if ((!usersList.value || usersList.value.length === 0) && (!userStore.users || userStore.users.length === 0)) {
     userStore.fetchUsers().catch(() => {})
   }
@@ -22098,14 +22435,28 @@ const openEditDialog = async (record) => {
     const disp = getAccessLevelDisplayName(editFormData.value)
     if (disp) editFormData.value.name = disp
   }
-  // Gene - Dec, 5, 2026: load JobOrders and ServiceOrders in background on Users Edit so email-change warnings show open ticket counts
+  // // Gene - Dec, 5, 2026: load JobOrders and ServiceOrders in background on Users Edit so email-change warnings show open ticket counts
+  // if (isUserEndpoint.value) {
+  //   ensureJobOrdersLookupLoaded()
+  //   serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  // }
+  // // Gene - Dec, 5, 2026: preload Service Orders on ServiceOrder Edit and linked JO on Application Edit
+  // if (isServiceOrderEndpoint.value) {
+  //   serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+  // }
+  // Gene - Dec, 12, 2026: load only targeted /api/v2 ServiceOrders for this user email or subscriber
   if (isUserEndpoint.value) {
     ensureJobOrdersLookupLoaded()
-    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+    const targetEmail = String(normRecord?.email || normRecord?.userEmail || '').trim()
+    if (targetEmail) {
+      serviceOrderStore.ensureAssignedEmailServiceOrdersLoaded(targetEmail).catch(() => {})
+    }
   }
-  // Gene - Dec, 5, 2026: preload Service Orders on ServiceOrder Edit and linked JO on Application Edit
   if (isServiceOrderEndpoint.value) {
-    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+    serviceOrderStore.ensureSubscriberServiceOrdersLoaded({
+      accountNumber: normRecord?.accountNumber ?? normRecord?.accountNo,
+      username: normRecord?.username
+    }).catch(() => {})
   }
   // Gene - Dec, 5, 2026: warm Pack D operational lookups on Edit open
   if (isJobOrderEndpoint.value || isBillingEndpoint.value) {
@@ -22782,7 +23133,11 @@ const detectEditConflict = async () => {
     const getByIdConfig = (isPaymentEndpoint.value && (base.transactionID || base.transactionid))
       ? { params: { transactionID: base.transactionID || base.transactionid } }
       : {}
-    current = await CrudService.getById(props.endpoint, lookupId, getByIdConfig)
+    // current = await CrudService.getById(props.endpoint, lookupId, getByIdConfig)
+    // Gene - Dec, 12, 2026: use /api/v2 single-record endpoint for ServiceOrders conflict check
+    current = isServiceOrderEndpoint.value
+      ? await CrudService.getByIdV2(props.endpoint, lookupId, getByIdConfig)
+      : await CrudService.getById(props.endpoint, lookupId, getByIdConfig)
   } catch {
     // A failed pre-check must not block a legitimate save.
     return null
@@ -23915,7 +24270,8 @@ const saveEdit = async () => {
     try {
       // await fetchData()
       // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-edit refresh
-      await fetchData({ fresh: true })
+      await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+      emit('mutated', { action: 'update', endpoint: props.endpoint })
       if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
       if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
       if (isStatusEndpoint.value) await fetchStatusesLookup(true)
@@ -23949,7 +24305,12 @@ const confirmDelete = (record) => {
     if (!assignableUsersSource.value.length) fetchUsersLookup()
   } else if (ep === 'users' || ep === 'user') {
     ensureJobOrdersLookupLoaded()
-    serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+    // serviceOrderStore.ensureServiceOrdersLoaded().catch(() => {})
+    // Gene - Dec, 12, 2026: fetch only ServiceOrders assigned to the deleted user via /api/v2
+    const targetEmail = String(record?.email || record?.userEmail || '').trim()
+    if (targetEmail) {
+      serviceOrderStore.ensureAssignedEmailServiceOrdersLoaded(targetEmail).catch(() => {})
+    }
   } else if (ep === 'discounttypes' || ep === 'discounttype') {
     if (!plansList.value.length) fetchFormLookups()
     ensurePromotionsLookupLoaded()
@@ -24043,7 +24404,8 @@ const deleteRecord = async () => {
     await CrudService.remove(props.endpoint, targetId, deleteReqConfig)
     // await fetchData()
     // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-delete refresh
-    await fetchData({ fresh: true })
+    await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+    emit('mutated', { action: 'delete', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when deleting records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
     if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
@@ -24073,19 +24435,73 @@ let fetchToken = 0
 // `silent` skips the full-page skeleton so the toolbar stays visible during a manual refresh
 // const fetchData = async ({ silent = false } = {}) => {
 // Gene - Dec, 12, 2026: support read-only /api/v2 pagination and fresh=true cache bypass
+// const fetchData = async ({ silent = false, fresh = false } = {}) => {
+//   const token = ++fetchToken
+//   if (!silent) {
+//     loading.value = true
+//     hasFetched.value = false
+//     firstRowIndex.value = 0
+//   } else if (isV2ReadMode.value && !refreshing.value) {
+//     hasFetched.value = false
+//   }
+//   error.value = null
+//   try {
+//     let url = `/${props.endpoint}`
+//     let params = undefined
+//     const serverParams = { ...serverFilterParams.value }
+//     let unwrappedData = []
+//
+//     if (isV2ReadMode.value) {
+//       const safePageSize = clampV2PageSize(rowsPerPage.value, 50)
+//       const pageNumber = Math.floor((Number(firstRowIndex.value) || 0) / safePageSize) + 1
+//       const v2Req = buildV2ListParams(props.endpoint, {
+//         pageNumber,
+//         pageSize: safePageSize,
+//         search: filters.value.global?.value,
+//         sortField: sortField.value,
+//         sortOrder: sortOrder.value,
+//         filterParams: props.filterParams,
+//         clientFilters: props.clientFilters,
+//         selectedStatusFilter: selectedStatusFilter.value,
+//         statusField: props.statusField || primaryStatusFilterColumn.value,
+//         internalFromDate: internalFromDate.value,
+//         internalToDate: internalToDate.value,
+//         fresh
+//       })
+//       lastV2FetchedEndpoint = props.endpoint
+//       lastV2FetchedFilterKey = JSON.stringify(serverParams)
+//       params = v2Req.params
+//
+//       const response = await CrudService.listV2(v2Req.path, v2Req.params)
+//       if (token !== fetchToken) return
+//
+//       const parsed = parseV2PagedResponse(response)
+//       if (parsed.items.length === 0 && parsed.totalCount > 0 && parsed.totalPages > 0 && pageNumber > parsed.totalPages) {
+//         firstRowIndex.value = (parsed.totalPages - 1) * safePageSize
+//         return await fetchData({ silent, fresh })
+//       }
+//       unwrappedData = parsed.items
+//       v2TotalCount.value = parsed.totalCount
+//       v2TotalPages.value = parsed.totalPages
+//       v2PageNumber.value = parsed.pageNumber
+//     } else {
+// Gene - Dec, 12, 2026: cancel superseded list reads via AbortController and keep previous page rows mounted while loading
 const fetchData = async ({ silent = false, fresh = false } = {}) => {
+  if (activeListAbortController) {
+    activeListAbortController.abort()
+    activeListAbortController = null
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  activeListAbortController = controller
   const token = ++fetchToken
   if (!silent) {
     loading.value = true
-    // Mark the dataset unconfirmed for the duration of the request. The skeleton
-    // replaces the table while `loading` is true, so the previous filter's rows
-    // stay in `data` (dropping them would collapse `allRawColumns` onto the
-    // static fallback and prune the user's visible-column selection) but nothing
-    // derived from them can be asserted as the current result.
     hasFetched.value = false
-    firstRowIndex.value = 0
-  } else if (isV2ReadMode.value && !refreshing.value) {
-    hasFetched.value = false
+    if (!isV2ReadMode.value) {
+      firstRowIndex.value = 0
+    }
+  } else {
+    isFetchingPage.value = true
   }
   error.value = null
   try {
@@ -24093,6 +24509,7 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
     let params = undefined
     const serverParams = { ...serverFilterParams.value }
     let unwrappedData = []
+    const reqConfig = controller ? { signal: controller.signal } : {}
 
     if (isV2ReadMode.value) {
       const safePageSize = clampV2PageSize(rowsPerPage.value, 50)
@@ -24111,12 +24528,18 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
         internalToDate: internalToDate.value,
         fresh
       })
+      const baseSigParams = Object.keys(v2Req.params)
+        .filter(k => k !== 'fresh' && k !== 'pageNumber')
+        .sort()
+        .map(k => `${k}=${v2Req.params[k]}`)
+        .join('&')
+      lastDispatchedV2Signature = `${v2Req.path}|${baseSigParams}|pageNumber=${v2Req.params.pageNumber}`
       lastV2FetchedEndpoint = props.endpoint
       lastV2FetchedFilterKey = JSON.stringify(serverParams)
       params = v2Req.params
 
-      const response = await CrudService.listV2(v2Req.path, v2Req.params)
-      if (token !== fetchToken) return
+      const response = await CrudService.listV2(v2Req.path, v2Req.params, reqConfig)
+      if (token !== fetchToken || controller?.signal?.aborted) return
 
       const parsed = parseV2PagedResponse(response)
       if (parsed.items.length === 0 && parsed.totalCount > 0 && parsed.totalPages > 0 && pageNumber > parsed.totalPages) {
@@ -24127,6 +24550,9 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
       v2TotalCount.value = parsed.totalCount
       v2TotalPages.value = parsed.totalPages
       v2PageNumber.value = parsed.pageNumber
+      v2HasPreviousPage.value = parsed.hasPreviousPage
+      v2HasNextPage.value = parsed.hasNextPage
+      hasLoadedOnce.value = true
     } else {
       // Date bounds only go upstream for endpoints that opted in via
       // `serverDateFilter` (older /filter backends returned an empty array as soon
@@ -24150,11 +24576,11 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
       // const response = await CrudService.list(url, params)
       // Gene - Nov, 23, 2026: Ensure AccessLevel lookup settles alongside Users list before rendering scoped views (e.g., Tech) to prevent flashing non-matching rows
       const [response] = hasAccessLevelNameScope.value
-        ? await Promise.all([CrudService.list(url, params), fetchAccessLevelsLookup()])
-        : [await CrudService.list(url, params)]
+        ? await Promise.all([CrudService.list(url, params, reqConfig), fetchAccessLevelsLookup()])
+        : [await CrudService.list(url, params, reqConfig)]
 
       // A newer fetch was started while this one was in flight — discard this result
-      if (token !== fetchToken) return
+      if (token !== fetchToken || controller?.signal?.aborted) return
 
       unwrappedData = response
       if (response && !Array.isArray(response) && typeof response === 'object') {
@@ -24346,18 +24772,25 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
     }
 
     // Gene - Nov, 16, 2026: Auto-locate and open the linked Job Order after data settles when arriving from Applications
-    if (!silent && token === fetchToken) {
-      loading.value = false
+    if (token === fetchToken) {
+      isFetchingPage.value = false
+      if (!silent) loading.value = false
     }
     await locateTargetRecordFromRoute()
   } catch (err) {
     if (token !== fetchToken) return
-    // Canceled because the user navigated away — not a data failure.
-    if (err.isCanceled) return
+    // Canceled because the user navigated away or issued a newer query — not a failure.
+    if (err.isCanceled || err.name === 'CanceledError' || err.name === 'AbortError' || controller?.signal?.aborted) return
     console.error(`Error for ${props.endpoint}:`, err)
     error.value = err.message || 'Failed to fetch data'
   } finally {
-    if (!silent && token === fetchToken) loading.value = false
+    if (token === fetchToken) {
+      if (activeListAbortController === controller) {
+        activeListAbortController = null
+      }
+      isFetchingPage.value = false
+      if (!silent) loading.value = false
+    }
   }
 }
 
@@ -24370,6 +24803,7 @@ const refreshData = async () => {
     // await fetchData({ silent: true })
     // Gene - Dec, 12, 2026: bypass 15s v2 cache on manual refresh
     await fetchData({ silent: true, fresh: true })
+    emit('mutated', { action: 'refresh', endpoint: props.endpoint })
     // The dialog lookups are re-requested on the next open rather than here, so
     // Refresh stays a single request for the rows the user is actually looking at.
     invalidateLookups()
@@ -24786,8 +25220,8 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
 //     })
 //
 //     // fetchData({ silent: true }).catch(() => {})
-  // Gene - Dec, 12, 2026: bypass 15s v2 cache after quick-status update
-  fetchData({ silent: true, fresh: true }).catch(() => {})
+//   // Gene - Dec, 12, 2026: keep commented legacy saveQuickStatus inactive
+//   // fetchData({ silent: true, fresh: true }).catch(() => {})
 //   } catch (err) {
 //     console.error(`Error quick-updating status for ${props.endpoint} #${recordId}:`, err)
 //     quickStatusError.value = err?.message || 'Failed to update status. Please try again.'
@@ -24902,8 +25336,8 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
 //     })
 //
 //     // fetchData({ silent: true }).catch(() => {})
-  // Gene - Dec, 12, 2026: bypass 15s v2 cache after quick-status update
-  fetchData({ silent: true, fresh: true }).catch(() => {})
+//   // Gene - Dec, 12, 2026: keep commented legacy saveQuickStatus inactive
+//   // fetchData({ silent: true, fresh: true }).catch(() => {})
 //   } catch (err) {
 //     console.error(`Error quick-updating status for ${props.endpoint} #${recordId}:`, err)
 //     quickStatusError.value = err?.message || 'Failed to update status. Please try again.'
@@ -24998,7 +25432,11 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
 
   // fetchData({ silent: true }).catch(() => {})
   // Gene - Dec, 12, 2026: bypass 15s v2 cache after quick-status update
-  fetchData({ silent: true, fresh: true }).catch(() => {})
+  fetchData({ silent: true, fresh: true })
+    .then(() => {
+      emit('mutated', { action: 'quick-status', endpoint: props.endpoint })
+    })
+    .catch(() => {})
 
   return { effectiveStatus, displayStatus }
 }
@@ -25913,7 +26351,37 @@ watch(() => props.selectedAccessLevel, async (newVal) => {
 //   fetchData({ silent: false })
 // })
 // Gene - Dec, 12, 2026: drive v2 refetch from search, filters, sort, and pageSize while keeping search input mounted
-const v2QuerySignature = computed(() => {
+// const v2QuerySignature = computed(() => {
+//   if (!isV2ReadMode.value) return ''
+//   const req = buildV2ListParams(props.endpoint, {
+//     pageNumber: 1,
+//     pageSize: rowsPerPage.value,
+//     search: filters.value.global?.value,
+//     sortField: resolveV2SortField(v2ReadConfig.value, sortField.value),
+//     sortOrder: sortOrder.value,
+//     filterParams: props.filterParams,
+//     clientFilters: props.clientFilters,
+//     selectedStatusFilter: selectedStatusFilter.value,
+//     statusField: props.statusField || primaryStatusFilterColumn.value,
+//     internalFromDate: internalFromDate.value,
+//     internalToDate: internalToDate.value
+//   })
+//   if (!req) return ''
+//   const serialized = Object.keys(req.params).sort().map(k => `${k}=${req.params[k]}`).join('&')
+//   return `${req.path}|${serialized}`
+// })
+//
+// watch(v2QuerySignature, (nextSig) => {
+//   if (!isV2ReadMode.value || !nextSig) return
+//   firstRowIndex.value = 0
+//   const currentFilterKey = JSON.stringify(serverFilterParams.value)
+//   const keepTableMounted = hasFetched.value &&
+//     lastV2FetchedEndpoint === props.endpoint &&
+//     lastV2FetchedFilterKey === currentFilterKey
+//   fetchData({ silent: keepTableMounted })
+// })
+// Gene - Dec, 12, 2026: single unified v2 filter/sort/page watcher + URL query sync
+const v2FilterSignature = computed(() => {
   if (!isV2ReadMode.value) return ''
   const req = buildV2ListParams(props.endpoint, {
     pageNumber: 1,
@@ -25929,19 +26397,91 @@ const v2QuerySignature = computed(() => {
     internalToDate: internalToDate.value
   })
   if (!req) return ''
-  const serialized = Object.keys(req.params).sort().map(k => `${k}=${req.params[k]}`).join('&')
+  const serialized = Object.keys(req.params)
+    .filter(k => k !== 'pageNumber')
+    .sort()
+    .map(k => `${k}=${req.params[k]}`)
+    .join('&')
   return `${req.path}|${serialized}`
 })
 
-watch(v2QuerySignature, (nextSig) => {
-  if (!isV2ReadMode.value || !nextSig) return
-  firstRowIndex.value = 0
-  const currentFilterKey = JSON.stringify(serverFilterParams.value)
-  const keepTableMounted = hasFetched.value &&
-    lastV2FetchedEndpoint === props.endpoint &&
-    lastV2FetchedFilterKey === currentFilterKey
-  fetchData({ silent: keepTableMounted })
+const v2RequestedPageNumber = computed(() => {
+  const safeSize = clampV2PageSize(rowsPerPage.value, 50)
+  return Math.floor((Number(firstRowIndex.value) || 0) / safeSize) + 1
 })
+
+const syncTableUrlQuery = () => {
+  if (!props.syncUrlQuery || !isV2ReadMode.value || !router?.replace) return
+  const cfg = v2ReadConfig.value
+  const safeSize = clampV2PageSize(rowsPerPage.value, 50)
+  const page = v2RequestedPageNumber.value
+  const searchVal = String(filters.value.global?.value || '').trim()
+  const resolvedSort = resolveV2SortField(cfg, sortField.value)
+  const resolvedDir = Number(sortOrder.value) < 0 ? 'desc' : 'asc'
+  const defaultSort = cfg?.defaultSortBy || 'id'
+  const defaultDir = cfg?.defaultSortDir || 'desc'
+  const isDefaultSort = resolvedSort === defaultSort && resolvedDir === defaultDir
+
+  patchRouteQuery(
+    router,
+    {
+      search: searchVal || undefined,
+      q: undefined,
+      page: page > 1 ? String(page) : undefined,
+      pageSize: safeSize !== 50 ? String(safeSize) : undefined,
+      sortBy: isDefaultSort ? undefined : resolvedSort,
+      sortDir: isDefaultSort ? undefined : resolvedDir
+    },
+    route?.path || ''
+  )
+}
+
+watch(
+  [v2FilterSignature, v2RequestedPageNumber],
+  ([nextFilterSig, nextPage], [prevFilterSig]) => {
+    if (!isV2ReadMode.value || !nextFilterSig) return
+    if (prevFilterSig !== undefined && nextFilterSig !== prevFilterSig && firstRowIndex.value !== 0) {
+      firstRowIndex.value = 0
+      return
+    }
+    syncTableUrlQuery()
+    const fullSig = `${nextFilterSig}|pageNumber=${nextPage}`
+    if (fullSig === lastDispatchedV2Signature) return
+    fetchData({ silent: hasLoadedOnce.value })
+  }
+)
+
+watch(() => props.endpoint, () => {
+  hasLoadedOnce.value = false
+  lastDispatchedV2Signature = ''
+  v2TotalCount.value = 0
+  v2TotalPages.value = 0
+  v2PageNumber.value = 1
+  v2HasPreviousPage.value = false
+  v2HasNextPage.value = false
+  firstRowIndex.value = 0
+})
+
+let soConflictDebounceTimer = null
+watch(
+  () => [displayCreateDialog.value, isServiceOrderEndpoint.value, formData.value?.accountNumber, formData.value?.username],
+  ([isOpen, isSo, acct, user]) => {
+    if (soConflictDebounceTimer) {
+      clearTimeout(soConflictDebounceTimer)
+      soConflictDebounceTimer = null
+    }
+    if (!isOpen || !isSo) return
+    const cleanAcct = String(acct || '').trim()
+    const cleanUser = String(user || '').trim()
+    if (!cleanAcct && !cleanUser) return
+    soConflictDebounceTimer = setTimeout(() => {
+      serviceOrderStore.ensureSubscriberServiceOrdersLoaded({
+        accountNumber: cleanAcct,
+        username: cleanUser
+      }).catch(() => {})
+    }, 300)
+  }
+)
 
 watch(fetchSourceKey, () => {
   if (isV2ReadMode.value) return
@@ -26131,6 +26671,13 @@ onMounted(() => {
 onUnmounted(() => {
   if (searchDebounceTimeout) {
     clearTimeout(searchDebounceTimeout)
+  }
+  if (soConflictDebounceTimer) {
+    clearTimeout(soConflictDebounceTimer)
+  }
+  if (activeListAbortController) {
+    activeListAbortController.abort()
+    activeListAbortController = null
   }
   window.removeEventListener('accesslevelmenu-updated', fetchCurrentUserPermissions)
 })
@@ -27430,11 +27977,21 @@ const getSubscriberSoSummary = (record) => {
   return getSubscriberServiceOrderHistory(rec, subscriberServiceOrderIndex.value)
 }
 
+// watch(
+//   [isRadiusUserEndpoint, hasFetched],
+//   ([isRadius, fetched]) => {
+//     if (isRadius && fetched) {
+//       serviceOrderStore.ensureServiceOrdersLoaded()
+//     }
+//   },
+//   { immediate: true }
+// )
+// Gene - Dec, 12, 2026: load only open/active Service Orders via /api/v2 on Subscribers list
 watch(
   [isRadiusUserEndpoint, hasFetched],
   ([isRadius, fetched]) => {
     if (isRadius && fetched) {
-      serviceOrderStore.ensureServiceOrdersLoaded()
+      serviceOrderStore.ensureActiveServiceOrdersLoaded().catch(() => {})
     }
   },
   { immediate: true }
@@ -27538,6 +28095,13 @@ defineExpose({
   assignedEmailFilterOptions,
   hasFetched,
   lastFetchedParams,
+  v2TotalCount,
+  v2TotalPages,
+  v2PageNumber,
+  v2HasPreviousPage,
+  v2HasNextPage,
+  isFetchingList: computed(() => loading.value || isFetchingPage.value),
+  globalSearchTerm: computed(() => String(filters.value.global?.value || '').trim()),
   // Gene - Oct 13, 2026: Expose sync menu and access level code methods for parent management views
   syncMenuCodesViaApi,
   syncAccessLevelCodesViaApi

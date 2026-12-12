@@ -154,7 +154,9 @@ describe('DynamicApiTable Access Level Scoping Wiring', () => {
     const activeScript = stripBlockComments(dynamicTableSrc)
     assert.match(activeScript, /accessLevelNames:\s*\{\s*type:\s*Array/)
     assert.match(activeScript, /const rawName = String\(item\.name \|\| item\.Name \|\| ''\)\.trim\(\)/)
-    assert.match(activeScript, /hasAccessLevelNameScope\.value\s*\?\s*await Promise\.all\(\[CrudService\.list\(url,\s*params\),\s*fetchAccessLevelsLookup\(\)\]\)/)
+    // assert.match(activeScript, /hasAccessLevelNameScope\.value\s*\?\s*await Promise\.all\(\[CrudService\.list\(url,\s*params\),\s*fetchAccessLevelsLookup\(\)\]\)/)
+    // Gene - Dec, 12, 2026: allow optional reqConfig passed for AbortController cancellation
+    assert.match(activeScript, /hasAccessLevelNameScope\.value\s*\?\s*await Promise\.all\(\[CrudService\.list\(url,\s*params(?:,\s*reqConfig)?\),\s*fetchAccessLevelsLookup\(\)\]\)/)
     assert.match(activeScript, /const scopedData = computed\(/)
     assert.match(activeScript, /const filteredData = computed\(\(\) => applyFilters\(scopedData\.value\)\)/)
     assert.match(activeScript, /return Array\.isArray\(scopedData\.value\) \? scopedData\.value\.length : 0/)

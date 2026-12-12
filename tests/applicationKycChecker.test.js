@@ -421,7 +421,9 @@ describe('Structural Integration Wiring across DynamicApiTable, ApplicationKycCa
     assert.match(activeScript, /formatKycExportText\(getApplicationKycEvaluation\(row\)\)/)
     assert.match(activeScript, /applicationKycCounts/)
 
-    assert.match(activeTemplate, /:sortable="col !== 'kycRisk'"/)
+    // assert.match(activeTemplate, /:sortable="col !== 'kycRisk'"/)
+    // Gene - Dec, 12, 2026: sortable now also checks v2 endpoint sort whitelist
+    assert.match(activeTemplate, /:sortable="col !== 'kycRisk' && \(!isV2ReadMode \|\| isV2SortableColumn\(endpoint, col\)\)"/)
     assert.match(activeTemplate, /v-else-if="isApplicationEndpoint && col === 'kycRisk'"/)
     assert.match(activeTemplate, /sfa-kyc-badge-trigger/)
     assert.match(activeTemplate, /<ApplicationKycCard[\s\S]*?@mark-status="handleApplicationKycStatusAction"/)

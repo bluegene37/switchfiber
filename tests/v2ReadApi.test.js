@@ -6,7 +6,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import apiClient from '../src/services/api.js'
-import { CrudService, toV2Path, listV2 } from '../src/services/crud.js'
+import { CrudService, toV2Path, listV2, getByIdV2 } from '../src/services/crud.js'
+import { ServiceOrderService } from '../src/services/serviceOrders.js'
 import {
   V2_READ_ENDPOINTS,
   getV2ReadEndpointConfig,
@@ -16,6 +17,8 @@ import {
   resolveV2SortField,
   buildV2ListParams,
   isV2SupportedClientFilterField,
+  isV2SortableColumn,
+  buildV2StatusCountRequests,
   parseV2PagedResponse
 } from '../src/utils/v2ReadApi.js'
 
@@ -89,6 +92,51 @@ describe('v2ReadApi endpoint registry & helpers', () => {
     const payCfg = getV2ReadEndpointConfig('Payments')
     assert.equal(resolveV2SortField(payCfg, 'transactionid'), 'transactionID')
     assert.equal(resolveV2SortField(payCfg, 'receivedPayment'), 'receivedPayment')
+  })
+
+  // Gene - Dec, 12, 2026: test v2 sort whitelist helper and pageSize=1 status count builder
+  it('validates sortable columns against v2 sortFields while leaving v1 endpoints sortable', () => {
+    assert.equal(isV2SortableColumn('ServiceOrders', 'createdDate'), true)
+    assert.equal(isV2SortableColumn('ServiceOrders', 'visit_status'), true)
+    assert.equal(isV2SortableColumn('ServiceOrders', 'concern'), false)
+    assert.equal(isV2SortableColumn('ServiceOrders', 'kycRisk'), false)
+    assert.equal(isV2SortableColumn('Users', 'anything'), true)
+  })
+
+  it('builds deduplicated pageSize=1 status count requests with yyyy-MM-dd dates and optional fresh', () => {
+    const reqs = buildV2StatusCountRequests(
+      'ServiceOrders',
+      ['', 'Scheduled', 'In Progress', 'inprogress', 'Done'],
+      {
+        search: 'juan',
+        filterParams: { status: 'Scheduled', fromDate: '2026-12-01', toDate: '2026-12-12' },
+        clientFilters: { assignedEmail: 'tech1@switchfiber.ph' },
+        statusField: 'visitStatus',
+        fresh: false
+      }
+    )
+
+    assert.equal(reqs.length, 4)
+    assert.deepEqual(reqs[0], {
+      tabValue: '',
+      token: '',
+      path: '/v2/ServiceOrders',
+      params: {
+        pageNumber: 1,
+        pageSize: 1,
+        search: 'juan',
+        fromDate: '2026-12-01',
+        toDate: '2026-12-12',
+        assignedEmail: 'tech1@switchfiber.ph'
+      }
+    })
+    assert.equal(reqs[2].params.visitStatus, 'inprogress')
+    assert.equal('fresh' in reqs[2].params, false)
+    assert.equal('sortBy' in reqs[2].params, false)
+
+    const freshReqs = buildV2StatusCountRequests('ServiceOrders', ['Done'], { fresh: true })
+    assert.equal(freshReqs[0].params.fresh, true)
+    assert.equal(freshReqs[0].params.visitStatus, 'Done')
   })
 })
 
@@ -290,17 +338,34 @@ describe('parseV2PagedResponse & CrudService.listV2', () => {
     assert.equal(parseV2PagedResponse([{ id: 1 }]).totalCount, 1)
   })
 
-  it('routes CrudService.listV2 to /v2 while leaving writes on v1', async () => {
+  it('routes CrudService.listV2 and getByIdV2 to /v2 while leaving writes on v1', async () => {
     assert.equal(toV2Path('Payments'), '/v2/Payments')
     assert.equal(toV2Path('/v2/Invoice'), '/v2/Invoice')
 
     await listV2('BillingDetails', { pageNumber: 1, pageSize: 50 })
+    await getByIdV2('ServiceOrders', 42)
     await CrudService.create('BillingDetails', { accountNo: '2026001' })
 
     assert.deepEqual(calls, [
       ['get', '/v2/BillingDetails', { params: { pageNumber: 1, pageSize: 50 } }],
+      ['get', '/v2/ServiceOrders/42', {}],
       ['post', '/BillingDetails', { accountNo: '2026001' }, {}]
     ])
+  })
+
+  it('ServiceOrderService uses /v2/ServiceOrders for paged reads, counts, and getById while keeping v1 for export', async () => {
+    await ServiceOrderService.getServiceOrdersPaged({ pageNumber: 2, pageSize: 25 })
+    await ServiceOrderService.getServiceOrderCount({ visitStatus: 'Done' })
+    await ServiceOrderService.getServiceOrderById(77)
+    await ServiceOrderService.getServiceOrders({ fromDate: '2026-12-01' })
+
+    assert.equal(calls[0][1], '/v2/ServiceOrders')
+    assert.deepEqual(calls[0][2], { params: { pageNumber: 2, pageSize: 25 } })
+    assert.equal(calls[1][1], '/v2/ServiceOrders')
+    assert.deepEqual(calls[1][2], { params: { visitStatus: 'Done', pageNumber: 1, pageSize: 1 } })
+    assert.equal(calls[2][1], '/v2/ServiceOrders/77')
+    assert.equal(calls[3][1], '/ServiceOrders')
+    assert.deepEqual(calls[3][2], { params: { fromDate: '2026-12-01' } })
   })
 })
 
@@ -311,10 +376,27 @@ describe('Source wiring checks for v2 migration', () => {
     assert.match(dtSrc, /:totalRecords="isV2ReadMode \? v2TotalCount : filteredRecordsCount"/)
     assert.match(dtSrc, /@page="handleDataTablePage"/)
     assert.match(dtSrc, /@sort="handleDataTableSort"/)
-    assert.match(dtSrc, /CrudService\.listV2\(v2Req\.path,\s*v2Req\.params\)/)
+    // assert.match(dtSrc, /CrudService\.listV2\(v2Req\.path,\s*v2Req\.params\)/)
+    // Gene - Dec, 12, 2026: match listV2 with AbortController request config and guard against stray active fresh=true calls
+    assert.match(dtSrc, /CrudService\.listV2\(v2Req\.path,\s*v2Req\.params,\s*reqConfig\)/)
 
-    const freshCalls = dtSrc.match(/fetchData\([^)]*fresh:\s*true/g) || []
-    assert.ok(freshCalls.length >= 5, 'Create, Edit, Delete, Refresh, and QuickStatus must pass fresh: true')
+    const stripAllComments = (src) => stripBlockComments(src).replace(/^\s*\/\/.*$/gm, '')
+    // const activeTableScript = stripAllComments(dtSrc.slice(dtSrc.indexOf('<script setup>')))
+    // Gene - Dec, 12, 2026: slice raw script setup before stripping comments so image/* in template stays intact
+    const rawDtSrc = read('src/components/DynamicApiTable.vue')
+    const scriptStart = rawDtSrc.indexOf('<script setup>')
+    const scriptEnd = rawDtSrc.indexOf('</script>', scriptStart)
+    assert.ok(scriptStart !== -1 && scriptEnd !== -1, 'DynamicApiTable must contain a <script setup> block')
+    const activeTableScript = stripAllComments(rawDtSrc.slice(scriptStart, scriptEnd))
+    const freshCalls = activeTableScript.match(/fetchData\([^)]*fresh:\s*true/g) || []
+    assert.equal(freshCalls.length, 5, 'Exactly 5 active mutation/refresh handlers should pass fresh: true')
+    assert.doesNotMatch(
+      activeTableScript,
+      // /^\s*fetchData\(/m,
+      // Gene - Dec, 12, 2026: check column-0 top-level calls; indented calls live inside handlers
+      /^fetchData\(/m,
+      'No top-level stray fetchData() call may exist in DynamicApiTable <script setup>'
+    )
 
     assert.match(dtSrc, /CrudService\.create\(props\.endpoint/)
     assert.match(dtSrc, /CrudService\.update\(props\.endpoint/)
