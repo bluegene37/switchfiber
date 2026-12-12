@@ -686,7 +686,11 @@ const loadFinancialData = async () => {
 */
     // Gene - Nov 7, 2026: Query plural /Payments directly matching the updated Payments API controller
     const [invRes, billingRes, planRes, paymentRes] = await Promise.allSettled([
-      apiClient.get('/Invoices').catch(() => apiClient.get('/Invoice')),
+      // apiClient.get('/Invoices').catch(() => apiClient.get('/Invoice')),
+      // Gene - Dec, 12, 2026: read populated /Invoice first and fall back to /Invoices when empty or failed
+      apiClient.get('/Invoice')
+        .then(res => (unwrap(res).length > 0 ? res : apiClient.get('/Invoices').catch(() => res)))
+        .catch(() => apiClient.get('/Invoices')),
       apiClient.get('/BillingDetails'),
       apiClient.get('/Plans'),
       apiClient.get('/Payments')

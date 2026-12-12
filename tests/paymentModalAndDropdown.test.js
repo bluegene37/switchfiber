@@ -191,9 +191,14 @@ describe('Payments: Processed By Input Field & Fiber Plan Dropdown Linked to Pla
       src.includes("columns.value.some(c => getFieldType(c) === 'plan_dropdown') ||\n  isPaymentEndpoint.value"),
       'needsPlanLookup must include isPaymentEndpoint.value'
     )
+    // assert.ok(
+    //   src.includes('if (needsPlanLookup.value) fetchFormLookups()'),
+    //   'refreshTableLookups must call fetchFormLookups when needsPlanLookup is true'
+    // )
+    // Gene - Dec, 12, 2026: refreshTableLookups uses standalone fetchPlansLookup to avoid pulling all form lookups on mount
     assert.ok(
-      src.includes('if (needsPlanLookup.value) fetchFormLookups()'),
-      'refreshTableLookups must call fetchFormLookups when needsPlanLookup is true'
+      src.includes('if (needsPlanLookup.value) fetchPlansLookup()'),
+      'refreshTableLookups must call fetchPlansLookup when needsPlanLookup is true'
     )
   })
 

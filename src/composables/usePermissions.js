@@ -11,7 +11,9 @@ import {
   isSuperAdminName,
   extractExplicitMenuCode,
   getShortCodeForCatalogCode,
-  MENU_CODE_MAP
+  MENU_CODE_MAP,
+  // Gene - Dec, 12, 2026: exclude folder headers when computing unresolved leaf menus
+  isParentMenu
 } from '../constants/menuCatalog.js'
 // Gene - Oct 13, 2026: Import access level code helpers and display formatters
 import {
@@ -327,8 +329,11 @@ const loadMenuRegistry = async () => {
     .map(r => String(r?.name ?? r?.Name ?? '').trim())
     .filter(name => name && !matchedServerNames.has(name))
 
+  // unresolvedMenuCodes.value = SERVER_BACKED_MENU_CODES
+  //   .filter(code => !codeToIdsMap.has(code))
+  // Gene - Dec, 12, 2026: ignore parent folder groups because /api/Menus only stores leaf screens
   unresolvedMenuCodes.value = SERVER_BACKED_MENU_CODES
-    .filter(code => !codeToIdsMap.has(code))
+    .filter(code => !isParentMenu(code) && !codeToIdsMap.has(code))
 
   return idToCodesMap.size > 0 || rows.length > 0
 }
@@ -379,24 +384,46 @@ const runFetch = async () => {
       return
     }
 
+    // const levelId = userAccessLevel.value
+    // const requests = []
+    // if (levelId) {
+    //   requests.push(apiClient.get(`/AccesslevelMenu/${levelId}`, { cancelOnNavigate: false }))
+    //   requests.push(apiClient.get(`/AccessLevelMenu/${levelId}`, { cancelOnNavigate: false }))
+    // }
+    // requests.push(apiClient.get('/AccesslevelMenu', { cancelOnNavigate: false }))
+    // requests.push(apiClient.get('/AccessLevelMenu', { cancelOnNavigate: false }))
+    //
+    // const responses = await Promise.allSettled(requests)
+    // const anyFulfilled = responses.some(r => r.status === 'fulfilled')
+    // const combined = []
+    // responses.forEach(r => {
+    //   if (r.status === 'fulfilled') {
+    //     const arr = unwrap(r.value)
+    //     if (Array.isArray(arr)) combined.push(...arr)
+    //   }
+    // })
+    // Gene - Dec, 12, 2026: query /AccesslevelMenu once instead of firing 4 requests with 204s on /{levelId}
     const levelId = userAccessLevel.value
-    const requests = []
-    if (levelId) {
-      requests.push(apiClient.get(`/AccesslevelMenu/${levelId}`, { cancelOnNavigate: false }))
-      requests.push(apiClient.get(`/AccessLevelMenu/${levelId}`, { cancelOnNavigate: false }))
-    }
-    requests.push(apiClient.get('/AccesslevelMenu', { cancelOnNavigate: false }))
-    requests.push(apiClient.get('/AccessLevelMenu', { cancelOnNavigate: false }))
-
-    const responses = await Promise.allSettled(requests)
-    const anyFulfilled = responses.some(r => r.status === 'fulfilled')
-    const combined = []
-    responses.forEach(r => {
-      if (r.status === 'fulfilled') {
-        const arr = unwrap(r.value)
-        if (Array.isArray(arr)) combined.push(...arr)
+    let anyFulfilled = false
+    let combined = []
+    try {
+      const res = await apiClient.get('/AccesslevelMenu', { cancelOnNavigate: false })
+      anyFulfilled = true
+      const arr = unwrap(res)
+      if (Array.isArray(arr)) combined = arr
+    } catch (err) {
+      const status = err?.status ?? err?.response?.status
+      if (status === 404) {
+        try {
+          const fallbackRes = await apiClient.get('/AccessLevelMenu', { cancelOnNavigate: false })
+          anyFulfilled = true
+          const arr = unwrap(fallbackRes)
+          if (Array.isArray(arr)) combined = arr
+        } catch {
+          // Leave anyFulfilled false so offline fallback applies below
+        }
       }
-    })
+    }
 
     const targetIdStr = String(levelId).trim()
     const grantedIds = combined

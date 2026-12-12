@@ -392,6 +392,38 @@ export const EndpointColumns = {
     "created",
     "createdBy"
   ],
+  // Gene - Dec, 12, 2026: add Invoice fallback columns matching OpenAPI InvoiceDto
+  "Invoice": [
+    "id",
+    "accountNo",
+    "invoiceNo",
+    "invoiceDate",
+    "fullName",
+    "contactNumber",
+    "emailAddress",
+    "address",
+    "location",
+    "plan",
+    "invoiceBalance",
+    "othersandBasicCharges",
+    "totalAmount",
+    "receivedPayment",
+    "dateProcessed",
+    "processedBy",
+    "dueDate",
+    "invoiceStatus",
+    "emailStatus",
+    "smsStatus",
+    "paymentMethod",
+    "referenceNo",
+    "orNo",
+    "modifiedBy",
+    "modifiedDate",
+    "userEmail",
+    "transactionID",
+    "barangay",
+    "city"
+  ],
   "Barangays": [
     "id",
     "code",
@@ -753,5 +785,15 @@ export const EndpointColumns = {
     "description",
     "createdBy",
     "createdDate"
+  ],
+  // Gene - Dec, 12, 2026: add BillingStatuses fallback columns
+  "BillingStatuses": [
+    "id",
+    "name",
+    "description",
+    "createdDate",
+    "modifiedDate",
+    "createdBy",
+    "modifiedBy"
   ]
 }

@@ -468,7 +468,14 @@ import { usePermissions } from '../composables/usePermissions'
 // Gene - Oct 13, 2026: Import getAccessLevelDisplayName to display user role with shortCode in top navbar
 import { getAccessLevelDisplayName } from '../constants/accessLevelCatalog'
 import apiClient from '../services/api'
-import { MONITORED_ENDPOINTS, probePathFor } from '../models/monitoredEndpoints'
+// import { MONITORED_ENDPOINTS, probePathFor } from '../models/monitoredEndpoints'
+// Gene - Dec, 12, 2026: import probe concurrency and per-endpoint timeout helpers
+import {
+  MONITORED_ENDPOINTS,
+  probePathFor,
+  timeoutForProbe,
+  HEALTH_PROBE_CONCURRENCY
+} from '../models/monitoredEndpoints'
 // Gene - Dec, 2, 2026: Import release version helper for Profile Dropdown version display
 import { getAppVersionInfo } from '../utils/appVersion'
 // Gene - Dec, 11, 2026: quick-switch state for Live/Staging links in profile menu
@@ -657,7 +664,17 @@ onMounted(async () => {
     console.warn('Failed to fetch AccessLevel in Navbar:', e)
   }
 
-  refreshNotifications()
+  // refreshNotifications()
+  // Gene - Dec, 12, 2026: delay initial health checks so active page queries settle first
+  // healthInitTimer = setTimeout(() => {
+  //   healthInitTimer = null
+  //   refreshNotifications()
+  // }, 1500)
+  // Gene - Dec, 12, 2026: skip slow full-table probes on passive mount
+  healthInitTimer = setTimeout(() => {
+    healthInitTimer = null
+    refreshNotifications({ includeSlow: false })
+  }, 1500)
 })
 
 /*
@@ -699,48 +716,142 @@ const HEALTH_CHECKS = MONITORED_ENDPOINTS
 // A probe only needs to know whether the endpoint answers, so it must not wait
 // out the 60s apiClient default on an endpoint that is effectively down — that
 // slow is a failure worth reporting, not something to keep waiting on.
-const HEALTH_PROBE_TIMEOUT_MS = 15000
-
+// const HEALTH_PROBE_TIMEOUT_MS = 15000
+//
+// const apiDegraded = ref(false)
+//
+// const refreshNotifications = async () => {
+//   isCheckingHealth.value = true
+//   try {
+//     const results = await Promise.all(HEALTH_CHECKS.map(async (check) => {
+//       try {
+//         await apiClient.get(probePathFor(check), { timeout: HEALTH_PROBE_TIMEOUT_MS })
+//         return null
+//       } catch (err) {
+//         // A probe aborted by navigating away says nothing about endpoint health.
+//         if (err.isCanceled) return null
+//         return {
+//           id: check.path,
+//           title: `${check.label} unavailable`,
+//           message: err.message || 'The endpoint returned an error.',
+//           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+//           unread: true,
+//           // severity: 'danger',
+//           // Gene - Dec, 2, 2026: Flag optional telemetry probes (e.g. RadiusSession) as warnings rather than header-degrading errors
+//           optional: Boolean(check.optional),
+//           severity: check.optional ? 'warn' : 'danger',
+//           icon: 'pi-exclamation-triangle'
+//         }
+//       }
+//     }))
+//
+//     notifications.value = results.filter(Boolean)
+//     // apiDegraded.value = notifications.value.length > 0
+//     apiDegraded.value = notifications.value.some(n => !n.optional)
+//   } finally {
+//     isCheckingHealth.value = false
+//   }
+// }
+// Gene - Dec, 12, 2026: throttle health probes with bounded concurrency and per-endpoint timeouts
 const apiDegraded = ref(false)
+let healthInitTimer = null
+let healthCheckInFlight = null
 
-const refreshNotifications = async () => {
+// const refreshNotifications = async () => {
+//   if (healthCheckInFlight) return healthCheckInFlight
+//   isCheckingHealth.value = true
+//   healthCheckInFlight = (async () => {
+//     try {
+//       const results = new Array(HEALTH_CHECKS.length).fill(null)
+//       let cursor = 0
+//       const workerCount = Math.min(HEALTH_PROBE_CONCURRENCY, HEALTH_CHECKS.length)
+//       const workers = Array.from({ length: workerCount }, async () => {
+//         while (cursor < HEALTH_CHECKS.length) {
+//           const idx = cursor++
+//           const check = HEALTH_CHECKS[idx]
+//           if (!check) break
+//           try {
+//             await apiClient.get(probePathFor(check), { timeout: timeoutForProbe(check) })
+//           } catch (err) {
+//             if (err.isCanceled) continue
+//             results[idx] = {
+//               id: check.path,
+//               title: `${check.label} unavailable`,
+//               message: err.message || 'The endpoint returned an error.',
+//               time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+//               unread: true,
+//               optional: Boolean(check.optional),
+//               severity: check.optional ? 'warn' : 'danger',
+//               icon: 'pi-exclamation-triangle'
+//             }
+//           }
+//         }
+//       })
+//       await Promise.all(workers)
+//       notifications.value = results.filter(Boolean)
+//       apiDegraded.value = notifications.value.some(n => !n.optional)
+//     } finally {
+//       isCheckingHealth.value = false
+//       healthCheckInFlight = null
+//     }
+//   })()
+//   return healthCheckInFlight
+// }
+//
+// // Re-checked when the panel is opened rather than on a timer, so an idle tab
+// // is not polling four endpoints forever.
+// const toggleNotifications = () => {
+//   isNotificationOpen.value = !isNotificationOpen.value
+//   if (isNotificationOpen.value) refreshNotifications()
+// }
+// Gene - Dec, 12, 2026: only run slow full-table checks when user opens notifications
+const refreshNotifications = async ({ includeSlow = false } = {}) => {
+  if (healthCheckInFlight) return healthCheckInFlight
+  const checks = includeSlow ? HEALTH_CHECKS : HEALTH_CHECKS.filter(c => !c.slow)
   isCheckingHealth.value = true
-  try {
-    const results = await Promise.all(HEALTH_CHECKS.map(async (check) => {
-      try {
-        await apiClient.get(probePathFor(check), { timeout: HEALTH_PROBE_TIMEOUT_MS })
-        return null
-      } catch (err) {
-        // A probe aborted by navigating away says nothing about endpoint health.
-        if (err.isCanceled) return null
-        return {
-          id: check.path,
-          title: `${check.label} unavailable`,
-          message: err.message || 'The endpoint returned an error.',
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          unread: true,
-          // severity: 'danger',
-          // Gene - Dec, 2, 2026: Flag optional telemetry probes (e.g. RadiusSession) as warnings rather than header-degrading errors
-          optional: Boolean(check.optional),
-          severity: check.optional ? 'warn' : 'danger',
-          icon: 'pi-exclamation-triangle'
+  healthCheckInFlight = (async () => {
+    try {
+      const results = new Array(checks.length).fill(null)
+      let cursor = 0
+      const workerCount = Math.min(HEALTH_PROBE_CONCURRENCY, checks.length)
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (cursor < checks.length) {
+          const idx = cursor++
+          const check = checks[idx]
+          if (!check) break
+          try {
+            await apiClient.get(probePathFor(check), { timeout: timeoutForProbe(check) })
+          } catch (err) {
+            if (err.isCanceled) continue
+            results[idx] = {
+              id: check.path,
+              title: `${check.label} unavailable`,
+              message: err.message || 'The endpoint returned an error.',
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              unread: true,
+              optional: Boolean(check.optional),
+              severity: check.optional ? 'warn' : 'danger',
+              icon: 'pi-exclamation-triangle'
+            }
+          }
         }
-      }
-    }))
-
-    notifications.value = results.filter(Boolean)
-    // apiDegraded.value = notifications.value.length > 0
-    apiDegraded.value = notifications.value.some(n => !n.optional)
-  } finally {
-    isCheckingHealth.value = false
-  }
+      })
+      await Promise.all(workers)
+      notifications.value = results.filter(Boolean)
+      apiDegraded.value = notifications.value.some(n => !n.optional)
+    } finally {
+      isCheckingHealth.value = false
+      healthCheckInFlight = null
+    }
+  })()
+  return healthCheckInFlight
 }
 
 // Re-checked when the panel is opened rather than on a timer, so an idle tab
 // is not polling four endpoints forever.
 const toggleNotifications = () => {
   isNotificationOpen.value = !isNotificationOpen.value
-  if (isNotificationOpen.value) refreshNotifications()
+  if (isNotificationOpen.value) refreshNotifications({ includeSlow: true })
 }
 
 const unreadCount = computed(() => notifications.value.filter(n => n.unread).length)
@@ -785,6 +896,11 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
+  // Gene - Dec, 12, 2026: cancel pending initial health check timer if navbar unmounts early
+  if (healthInitTimer) {
+    clearTimeout(healthInitTimer)
+    healthInitTimer = null
+  }
 })
 
 const goToSettings = () => {

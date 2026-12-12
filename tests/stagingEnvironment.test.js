@@ -146,6 +146,13 @@ describe('Staging UI Banner, Router & Azure Workflow Wiring', () => {
     assert.match(routerSrc, /formatEnvironmentTitle\(baseDocumentTitle,\s*getAppEnvironment\(\)\)/)
   })
 
+  // Gene - Dec, 12, 2026: verify appConfig store keeps [ENV] prefix when rewriting document.title
+  it('appConfig store formats document.title via formatEnvironmentTitle', () => {
+    const appConfigSrc = fs.readFileSync(path.resolve(rootDir, 'src/stores/appConfig.js'), 'utf8')
+    assert.match(appConfigSrc, /import\s*\{\s*getAppEnvironment,\s*formatEnvironmentTitle\s*\}\s*from\s*['"]\.\.\/utils\/appEnvironment\.js['"]/)
+    assert.match(appConfigSrc, /formatEnvironmentTitle\(baseTitle,\s*getAppEnvironment\(\)\)/)
+  })
+
   it('staging_switchfiber-admin.yml triggers on staging branch with GitHub staging environment and Azure slot/app vars', () => {
     const workflowSrc = fs.readFileSync(
       path.resolve(rootDir, '.github/workflows/staging_switchfiber-admin.yml'),

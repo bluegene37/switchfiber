@@ -42,6 +42,16 @@
           >
             Sync Codes
           </button>
+          <!-- Gene - Dec, 12, 2026: allow seeding missing leaf menus straight from the diagnostics banner -->
+          <button
+            v-if="unresolvedMenuCodes.length > 0"
+            type="button"
+            class="btn btn-sm btn-link p-0 text-decoration-underline fw-semibold text-reset sfa-tracker-seed-missing-menus-btn"
+            :disabled="isSeedingMenus"
+            @click="handleSeedMissingMenus"
+          >
+            {{ isSeedingMenus ? 'Seeding…' : 'Seed Missing Menus' }}
+          </button>
         </div>
       </div>
 
@@ -150,12 +160,25 @@ import Button from 'primevue/button'
 import DynamicApiTable from '../components/DynamicApiTable.vue'
 */
 // Gene - Dec, 5, 2026: pull unmatched/unresolved menu diagnostics from usePermissions
+// import { ref, computed } from 'vue'
+// import Button from 'primevue/button'
+// import DynamicApiTable from '../components/DynamicApiTable.vue'
+// import { usePermissions } from '../composables/usePermissions'
+//
+// const { unmatchedServerMenus, unresolvedMenuCodes } = usePermissions()
+// Gene - Dec, 12, 2026: wire seedMissingMenus action and toast feedback into diagnostics banner
 import { ref, computed } from 'vue'
 import Button from 'primevue/button'
+import { useToast } from 'primevue/usetoast'
 import DynamicApiTable from '../components/DynamicApiTable.vue'
 import { usePermissions } from '../composables/usePermissions'
+import { useAuthStore } from '../stores/auth'
+import { CrudService } from '../services/crud'
+import { seedMissingMenus } from '../utils/menuSeeder'
 
-const { unmatchedServerMenus, unresolvedMenuCodes } = usePermissions()
+const toast = useToast()
+const authStore = useAuthStore()
+const { unmatchedServerMenus, unresolvedMenuCodes, fetchPermissions } = usePermissions()
 const showDiagnosticsDetails = ref(false)
 const hasMenuDiagnostics = computed(() => (
   unmatchedServerMenus.value.length > 0 || unresolvedMenuCodes.value.length > 0
@@ -216,6 +239,63 @@ const syncMenuCodes = async () => {
     } finally {
       isSyncingMenuCodes.value = false
     }
+  }
+}
+
+// Gene - Dec, 12, 2026: seed missing leaf catalog menus into /api/Menus and reload permissions
+const isSeedingMenus = ref(false)
+
+const handleSeedMissingMenus = async () => {
+  if (isSeedingMenus.value) return
+  isSeedingMenus.value = true
+  try {
+    // const result = await seedMissingMenus({
+    //   listMenus: () => CrudService.list('Menus'),
+    //   createMenu: (payload) => CrudService.create('Menus', payload),
+    //   loggedInUserId: authStore.user?.id || 1
+    // })
+    // Gene - Dec, 12, 2026: also grant newly seeded menus to the active user's access level
+    const currentLevelId = Number(authStore.user?.accesslevel_id || authStore.user?.accessLevelId || 0)
+    const result = await seedMissingMenus({
+      listMenus: () => CrudService.list('Menus'),
+      createMenu: (payload) => CrudService.create('Menus', payload),
+      loggedInUserId: authStore.user?.id || 1,
+      grantAccessLevelIds: currentLevelId > 0 ? [currentLevelId] : [],
+      listAccessLevelMenus: () => CrudService.list('AccesslevelMenu'),
+      createAccessLevelMenu: (payload) => CrudService.create('AccesslevelMenu', payload)
+    })
+    if (menuTableRef.value?.fetchData) {
+      await menuTableRef.value.fetchData()
+    }
+    await fetchPermissions()
+    const createdCount = result.created.length
+    const failedCount = result.failed.length
+    if (failedCount > 0) {
+      toast.add({
+        severity: 'warn',
+        summary: 'Menu Seed Partial',
+        detail: `Added ${createdCount} menu(s); ${failedCount} failed.`,
+        life: 5000
+      })
+    } else {
+      toast.add({
+        severity: 'success',
+        summary: 'Menus Seeded',
+        detail: createdCount > 0
+          ? `Added ${createdCount} missing menu(s) to /api/Menus.`
+          : 'All leaf screens are already seeded in /api/Menus.',
+        life: 4000
+      })
+    }
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Menu Seed Failed',
+      detail: err?.message || 'Could not seed missing menus.',
+      life: 5000
+    })
+  } finally {
+    isSeedingMenus.value = false
   }
 }
 </script>

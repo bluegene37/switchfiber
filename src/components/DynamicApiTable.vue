@@ -8555,7 +8555,10 @@ const isStringAuditEndpoint = computed(() => {
     ep === 'joborder' ||
     ep === 'invoices' ||
     ep === 'invoice' ||
+    // ep === 'billingstatus' ||
+    // Gene - Dec, 12, 2026: include plural BillingStatuses in string audit endpoints
     ep === 'billingstatus' ||
+    ep === 'billingstatuses' ||
     ep === 'serviceorders' ||
     ep === 'serviceorder' ||
     ep === 'service_orders' ||
@@ -16455,14 +16458,27 @@ const fetchFormLookups = () => {
   if (formLookupsPromise) return formLookupsPromise
 
   formLookupsPromise = (async () => {
-    const [menuRes, lcnapRes, lcpRes, napRes, portRes, vlanRes, planRes, lcnapPortRes, , discountsRes] = await Promise.allSettled([
+//     const [menuRes, lcnapRes, lcpRes, napRes, portRes, vlanRes, planRes, lcnapPortRes, , discountsRes] = await Promise.allSettled([
+//       CrudService.list('Menus'),
+//       CrudService.list('Lcpnaps'),
+//       CrudService.list('Lcps'),
+//       CrudService.list('Naps'),
+//       CrudService.list('Ports'),
+//       CrudService.list('Vlans'),
+//       CrudService.list('Plans'),
+//       CrudService.list('Lcpnapports'),
+//       fetchDiscountTypesLookup(),
+//       CrudService.list('Discounts')
+//     ])
+    // Gene - Dec, 12, 2026: reuse single-flight fetchPlansLookup inside fetchFormLookups
+    const [menuRes, lcnapRes, lcpRes, napRes, portRes, vlanRes, , lcnapPortRes, , discountsRes] = await Promise.allSettled([
       CrudService.list('Menus'),
       CrudService.list('Lcpnaps'),
       CrudService.list('Lcps'),
       CrudService.list('Naps'),
       CrudService.list('Ports'),
       CrudService.list('Vlans'),
-      CrudService.list('Plans'),
+      fetchPlansLookup(),
       CrudService.list('Lcpnapports'),
       fetchDiscountTypesLookup(),
       CrudService.list('Discounts')
@@ -16513,17 +16529,18 @@ const fetchFormLookups = () => {
     if (lcnapPortRes && lcnapPortRes.status === 'fulfilled') {
       lcpnapportsList.value = unwrapList(lcnapPortRes.value).map(item => ({ label: `${item.name || 'LCNAP Port #' + item.id}`, value: item.name || item.id, id: item.id }))
     }
-    if (planRes.status === 'fulfilled') {
-      plansList.value = unwrapList(planRes.value).map(item => ({
-        label: item.name ? `${item.name}${item.amount ? ' (₱' + Number(item.amount).toLocaleString() + ')' : ''}` : `Plan #${item.id}`,
-        name: item.name || `Plan #${item.id}`,
-        id: item.id,
-        amount: item.amount,
-        // Gene - Dec, 5, 2026: keep discountId on plan lookup items for delete-impact checks
-        discountId: item.discountId,
-        value: item.name || item.id
-      }))
-    }
+//     if (planRes.status === 'fulfilled') {
+//       plansList.value = unwrapList(planRes.value).map(item => ({
+//         label: item.name ? `${item.name}${item.amount ? ' (₱' + Number(item.amount).toLocaleString() + ')' : ''}` : `Plan #${item.id}`,
+//         name: item.name || `Plan #${item.id}`,
+//         id: item.id,
+//         amount: item.amount,
+//         // Gene - Dec, 5, 2026: keep discountId on plan lookup items for delete-impact checks
+//         discountId: item.discountId,
+//         value: item.name || item.id
+//       }))
+//     }
+    // Plan options are hydrated by fetchPlansLookup() above.
     if (discountsRes && discountsRes.status === 'fulfilled') {
       discountsList.value = unwrapList(discountsRes.value).map(item => ({
         label: item.fullName ? `${item.fullName} - ${item.plan || 'Discount #' + item.id}` : `Discount #${item.id}`,
@@ -16580,6 +16597,30 @@ const fetchFormLookups = () => {
   })
 
   return formLookupsPromise
+}
+
+// Gene - Dec, 12, 2026: standalone single-flight Plans lookup so table mount avoids loading all 10 form lookups
+let plansLookupPromise = null
+
+const fetchPlansLookup = (force = false) => {
+  if (!force && plansLookupPromise) return plansLookupPromise
+  plansLookupPromise = CrudService.list('Plans')
+    .then(res => {
+      plansList.value = unwrapList(res).map(item => ({
+        label: item.name ? `${item.name}${item.amount ? ' (₱' + Number(item.amount).toLocaleString() + ')' : ''}` : `Plan #${item.id}`,
+        name: item.name || `Plan #${item.id}`,
+        id: item.id,
+        amount: item.amount,
+        discountId: item.discountId,
+        value: item.name || item.id
+      }))
+      return plansList.value
+    })
+    .catch(err => {
+      console.warn('[DynamicApiTable] Failed to fetch Plans lookup:', err)
+      plansLookupPromise = null
+    })
+  return plansLookupPromise
 }
 
 // DiscountTypes resolves the label for every discounttype_dropdown column, and
@@ -17006,6 +17047,8 @@ const invalidateLookups = () => {
 // Gene - Nov, 14, 2026: Reset JobOrders assigned-email cache alongside user and lookup promises on refresh
 const invalidateLookups = () => {
   formLookupsPromise = null
+  // Gene - Dec, 12, 2026: clear cached Plans lookup promise on manual refresh
+  plansLookupPromise = null
   discountTypesPromise = null
   accessLevelsPromise = null
   usersLookupPromise = null
@@ -23994,6 +24037,8 @@ const fetchData = async ({ silent = false } = {}) => {
       inFlightAppJoChecks.clear()
       appJoSyncEpoch += 1
       bulkPreindexedEpoch = -1
+      // Gene - Dec, 12, 2026: reset bulk preindex flag on fresh Applications fetch
+      bulkPreindexSucceeded = false
       bulkPreindexPromise = null
     }
     // Gene - Nov, 16, 2026: Harvest assignedEmail from loaded JobOrders rows so dropdowns stay populated without an unbounded GET /JobOrders
@@ -25719,7 +25764,9 @@ const refreshTableLookups = () => {
   if (needsAccessLevelLookup.value) fetchAccessLevelsLookup()
   if (needsUserLookup.value) fetchUsersLookup()
   if (needsDiscountTypeLookup.value) fetchDiscountTypesLookup()
-  if (needsPlanLookup.value) fetchFormLookups()
+  // if (needsPlanLookup.value) fetchFormLookups()
+  // Gene - Dec, 12, 2026: load only Plans on mount instead of all 10 form lookups
+  if (needsPlanLookup.value) fetchPlansLookup()
   if (needsPaymentMethodLookup.value) fetchPaymentMethodsLookup()
 }
 
@@ -25731,7 +25778,9 @@ const refreshTableLookups = () => {
   if (needsAccessLevelLookup.value) fetchAccessLevelsLookup()
   if (needsUserLookup.value) fetchUsersLookup()
   if (needsDiscountTypeLookup.value) fetchDiscountTypesLookup()
-  if (needsPlanLookup.value) fetchFormLookups()
+  // if (needsPlanLookup.value) fetchFormLookups()
+  // Gene - Dec, 12, 2026: load only Plans on mount instead of all 10 form lookups
+  if (needsPlanLookup.value) fetchPlansLookup()
   if (needsPaymentMethodLookup.value) fetchPaymentMethodsLookup()
   if (needsPaymentTypeLookup.value) fetchPaymentTypesLookup()
 }
@@ -25744,7 +25793,9 @@ const refreshTableLookups = () => {
   if (needsUserLookup.value) fetchUsersLookup()
   if (hasAssignedEmailDropdown.value) fetchJobOrderAssignedEmailsLookup()
   if (needsDiscountTypeLookup.value) fetchDiscountTypesLookup()
-  if (needsPlanLookup.value) fetchFormLookups()
+  // if (needsPlanLookup.value) fetchFormLookups()
+  // Gene - Dec, 12, 2026: load only Plans on mount instead of all 10 form lookups
+  if (needsPlanLookup.value) fetchPlansLookup()
   if (needsPaymentMethodLookup.value) fetchPaymentMethodsLookup()
   if (needsPaymentTypeLookup.value) fetchPaymentTypesLookup()
 }
@@ -25805,6 +25856,8 @@ const appJobOrderLinkMap = ref({})
 const inFlightAppJoChecks = new Set()
 let appJoSyncEpoch = 0
 let bulkPreindexedEpoch = -1
+// Gene - Dec, 12, 2026: track whether bulk JobOrder preindex succeeded for current fetch epoch
+let bulkPreindexSucceeded = false
 let bulkPreindexPromise = null
 
 const displayCreateJoFromAppDialog = ref(false)
@@ -26423,11 +26476,117 @@ const checkSingleApplicationJobOrderLink = async (row, currentEpoch) => {
   }
 }
 
+// const syncVisibleApplicationJobOrderLinks = async () => {
+//   if (!isApplicationEndpoint.value || !hasFetched.value) return
+//   const currentEpoch = appJoSyncEpoch
+//
+//   // Step A: 1-call bulk pre-index per fetch epoch to avoid per-row calls on already-linked rows
+//   if (bulkPreindexedEpoch !== currentEpoch && Array.isArray(data.value) && data.value.length > 0) {
+//     if (!bulkPreindexPromise) {
+//       bulkPreindexPromise = (async () => {
+//         try {
+//           const { dateFrom, dateTo } = resolveBulkJobOrderWindowFromApplications(data.value)
+//           const res = await JobOrderService.getJobOrdersByStatusDate({
+//             dateFrom,
+//             dateTo,
+//             fromDate: dateFrom,
+//             toDate: dateTo
+//           })
+//           if (currentEpoch !== appJoSyncEpoch) return
+//           const payload = unwrapApiPayload(res)
+//           const joList = unwrapList(payload)
+//           if (joList.length > 0) {
+//             const byAppId = new Map()
+//             joList.forEach(jo => {
+//               if (!jo || typeof jo !== 'object') return
+//               const joAppId = String(jo.applicationId ?? jo.applicationIdValue ?? jo.applicationid ?? '').trim()
+//               if (joAppId && !byAppId.has(joAppId)) {
+//                 byAppId.set(joAppId, jo)
+//               }
+//             })
+//             const nextMap = { ...appJobOrderLinkMap.value }
+//             let changed = false
+//             data.value.forEach(row => {
+//               const key = getApplicationLookupId(row)
+//               if (!key) return
+//               const candidates = getApplicationCandidates(row)
+//               const matchedCand = candidates.find(c => byAppId.has(c))
+//               if (matchedCand) {
+//                 nextMap[key] = { state: 'linked', jobOrder: byAppId.get(matchedCand) }
+//                 changed = true
+//               }
+//             })
+//             if (changed) {
+//               appJobOrderLinkMap.value = nextMap
+//             }
+//           }
+//           bulkPreindexedEpoch = currentEpoch
+//         } catch (err) {
+//           if (!err?.isCanceled) {
+//             bulkPreindexedEpoch = currentEpoch
+//           }
+//         } finally {
+//           bulkPreindexPromise = null
+//         }
+//       })()
+//     }
+//     await bulkPreindexPromise
+//     if (currentEpoch !== appJoSyncEpoch) return
+//   }
+//
+//   // Step B: Verify visible slice (and currently open View Details Application) with bounded concurrency
+//   const processed = dt.value?.processedData
+//   const baseList = Array.isArray(processed) && processed.length > 0 ? processed : (filteredData.value || [])
+//   const start = Number(firstRowIndex.value) || 0
+//   const pageSize = Number(rowsPerPage.value) || 50
+//   const targets = baseList.slice(start, start + pageSize)
+//   if (displayViewDialog.value && viewFormData.value) {
+//     const modalRec = unwrapRecordArg(viewFormData.value)
+//     if (modalRec && typeof modalRec === 'object') {
+//       targets.push(modalRec)
+//     }
+//   }
+//
+//   const queue = []
+//   const seenKeys = new Set()
+//   const checkingUpdates = {}
+//
+//   targets.forEach(row => {
+//     const key = getApplicationLookupId(row)
+//     if (!key || seenKeys.has(key)) return
+//     seenKeys.add(key)
+//     const existingState = appJobOrderLinkMap.value[key]?.state
+//     if (existingState === 'linked' || existingState === 'unlinked' || existingState === 'error') return
+//     if (inFlightAppJoChecks.has(key)) return
+//     inFlightAppJoChecks.add(key)
+//     checkingUpdates[key] = { state: 'checking', jobOrder: null }
+//     queue.push(row)
+//   })
+//
+//   if (Object.keys(checkingUpdates).length > 0) {
+//     appJobOrderLinkMap.value = { ...appJobOrderLinkMap.value, ...checkingUpdates }
+//   }
+//
+//   if (queue.length === 0) return
+//
+//   const concurrency = 3
+//   let cursor = 0
+//   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+//     while (cursor < queue.length) {
+//       if (currentEpoch !== appJoSyncEpoch) break
+//       const item = queue[cursor++]
+//       if (!item) break
+//       await checkSingleApplicationJobOrderLink(item, currentEpoch)
+//     }
+//   })
+//   await Promise.allSettled(workers)
+// }
+// Gene - Dec, 12, 2026: resolve Application -> JobOrder links from the bulk status-date query without per-row 404 requests
 const syncVisibleApplicationJobOrderLinks = async () => {
   if (!isApplicationEndpoint.value || !hasFetched.value) return
   const currentEpoch = appJoSyncEpoch
 
-  // Step A: 1-call bulk pre-index per fetch epoch to avoid per-row calls on already-linked rows
+  // Step A: 1-call bulk pre-index per fetch epoch covering both linked and unlinked rows
   if (bulkPreindexedEpoch !== currentEpoch && Array.isArray(data.value) && data.value.length > 0) {
     if (!bulkPreindexPromise) {
       bulkPreindexPromise = (async () => {
@@ -26442,8 +26601,8 @@ const syncVisibleApplicationJobOrderLinks = async () => {
           if (currentEpoch !== appJoSyncEpoch) return
           const payload = unwrapApiPayload(res)
           const joList = unwrapList(payload)
+          const byAppId = new Map()
           if (joList.length > 0) {
-            const byAppId = new Map()
             joList.forEach(jo => {
               if (!jo || typeof jo !== 'object') return
               const joAppId = String(jo.applicationId ?? jo.applicationIdValue ?? jo.applicationid ?? '').trim()
@@ -26451,25 +26610,30 @@ const syncVisibleApplicationJobOrderLinks = async () => {
                 byAppId.set(joAppId, jo)
               }
             })
-            const nextMap = { ...appJobOrderLinkMap.value }
-            let changed = false
-            data.value.forEach(row => {
-              const key = getApplicationLookupId(row)
-              if (!key) return
-              const candidates = getApplicationCandidates(row)
-              const matchedCand = candidates.find(c => byAppId.has(c))
-              if (matchedCand) {
-                nextMap[key] = { state: 'linked', jobOrder: byAppId.get(matchedCand) }
-                changed = true
-              }
-            })
-            if (changed) {
-              appJobOrderLinkMap.value = nextMap
-            }
           }
+          const nextMap = { ...appJobOrderLinkMap.value }
+          let changed = false
+          data.value.forEach(row => {
+            const key = getApplicationLookupId(row)
+            if (!key) return
+            const candidates = getApplicationCandidates(row)
+            const matchedCand = candidates.find(c => byAppId.has(c))
+            if (matchedCand) {
+              nextMap[key] = { state: 'linked', jobOrder: byAppId.get(matchedCand) }
+              changed = true
+            } else if (nextMap[key]?.state !== 'linked') {
+              nextMap[key] = { state: 'unlinked', jobOrder: null }
+              changed = true
+            }
+          })
+          if (changed) {
+            appJobOrderLinkMap.value = nextMap
+          }
+          bulkPreindexSucceeded = true
           bulkPreindexedEpoch = currentEpoch
         } catch (err) {
           if (!err?.isCanceled) {
+            bulkPreindexSucceeded = false
             bulkPreindexedEpoch = currentEpoch
           }
         } finally {
@@ -26481,52 +26645,39 @@ const syncVisibleApplicationJobOrderLinks = async () => {
     if (currentEpoch !== appJoSyncEpoch) return
   }
 
-  // Step B: Verify visible slice (and currently open View Details Application) with bounded concurrency
-  const processed = dt.value?.processedData
-  const baseList = Array.isArray(processed) && processed.length > 0 ? processed : (filteredData.value || [])
-  const start = Number(firstRowIndex.value) || 0
-  const pageSize = Number(rowsPerPage.value) || 50
-  const targets = baseList.slice(start, start + pageSize)
+  // Step B: only probe an individual row when its View Details dialog is opened while unresolved
   if (displayViewDialog.value && viewFormData.value) {
     const modalRec = unwrapRecordArg(viewFormData.value)
-    if (modalRec && typeof modalRec === 'object') {
-      targets.push(modalRec)
+    const modalKey = modalRec && typeof modalRec === 'object' ? getApplicationLookupId(modalRec) : ''
+    if (modalKey) {
+      const existingState = appJobOrderLinkMap.value[modalKey]?.state
+      const needsLookup = !existingState || (!bulkPreindexSucceeded && existingState === 'unlinked')
+      if (needsLookup && !inFlightAppJoChecks.has(modalKey)) {
+        inFlightAppJoChecks.add(modalKey)
+        appJobOrderLinkMap.value = {
+          ...appJobOrderLinkMap.value,
+          [modalKey]: { state: 'checking', jobOrder: null }
+        }
+        await checkSingleApplicationJobOrderLink(modalRec, currentEpoch)
+      }
     }
   }
 
-  const queue = []
-  const seenKeys = new Set()
-  const checkingUpdates = {}
-
-  targets.forEach(row => {
-    const key = getApplicationLookupId(row)
-    if (!key || seenKeys.has(key)) return
-    seenKeys.add(key)
-    const existingState = appJobOrderLinkMap.value[key]?.state
-    if (existingState === 'linked' || existingState === 'unlinked' || existingState === 'error') return
-    if (inFlightAppJoChecks.has(key)) return
-    inFlightAppJoChecks.add(key)
-    checkingUpdates[key] = { state: 'checking', jobOrder: null }
-    queue.push(row)
-  })
-
-  if (Object.keys(checkingUpdates).length > 0) {
-    appJobOrderLinkMap.value = { ...appJobOrderLinkMap.value, ...checkingUpdates }
-  }
-
-  if (queue.length === 0) return
-
-  const concurrency = 3
-  let cursor = 0
-  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-    while (cursor < queue.length) {
-      if (currentEpoch !== appJoSyncEpoch) break
-      const item = queue[cursor++]
-      if (!item) break
-      await checkSingleApplicationJobOrderLink(item, currentEpoch)
+  // If the bulk pre-index failed, clear remaining checking states without issuing per-row 404s
+  if (!bulkPreindexSucceeded && Array.isArray(data.value) && data.value.length > 0) {
+    const fallbackUpdates = {}
+    data.value.forEach(row => {
+      const key = getApplicationLookupId(row)
+      if (!key) return
+      const existingState = appJobOrderLinkMap.value[key]?.state
+      if (!existingState || existingState === 'checking') {
+        fallbackUpdates[key] = { state: 'unlinked', jobOrder: null }
+      }
+    })
+    if (Object.keys(fallbackUpdates).length > 0) {
+      appJobOrderLinkMap.value = { ...appJobOrderLinkMap.value, ...fallbackUpdates }
     }
-  })
-  await Promise.allSettled(workers)
+  }
 }
 
 watch(

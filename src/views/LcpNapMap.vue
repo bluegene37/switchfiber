@@ -754,6 +754,27 @@ const loadData = async () => {
         unmapped.push(row)
         return
       }
+      // mapped.push({
+      //   key: `loc-${row.id}`,
+      //   id: row.id,
+      //   name: row.lcpnap || `${row.lcp || ''} ${row.nap || ''}`.trim() || `Location #${row.id}`,
+      //   lcp: row.lcp || '',
+      //   nap: row.nap || '',
+      //   lcpRecord: lcpByName.get(normalizeName(row.lcp)) || null,
+      //   napRecord: napByName.get(normalizeName(row.nap)) || null,
+      //   portTotal: row.portTotal ?? null,
+      //   lat: coords.lat,
+      //   lng: coords.lng,
+      //   street: row.street || '',
+      //   barangay: row.barangay || '',
+      //   city: row.city || '',
+      //   region: row.region || '',
+      //   modifiedBy: row.modifiedBy || row.userEmail || '',
+      //   modifiedDate: row.modifiedDate || null,
+      //   photos: buildPhotos(row),
+      //   color: lcpColor(row.lcp)
+      // })
+      // Gene - Dec, 12, 2026: track raw photo flags so photo-less sites do not fire 404 image requests
       mapped.push({
         key: `loc-${row.id}`,
         id: row.id,
@@ -772,6 +793,9 @@ const loadData = async () => {
         modifiedBy: row.modifiedBy || row.userEmail || '',
         modifiedDate: row.modifiedDate || null,
         photos: buildPhotos(row),
+        hasImage: Boolean(row.image && (typeof row.image === 'object' || String(row.image).trim())),
+        hasImage2: Boolean(row.image2 && (typeof row.image2 === 'object' || String(row.image2).trim())),
+        hasReadingImage: Boolean(row.readingImage && (typeof row.readingImage === 'object' || String(row.readingImage).trim())),
         color: lcpColor(row.lcp)
       })
     })
@@ -1034,6 +1058,100 @@ const selectSite = (site, { fly = false } = {}) => {
 }
 */
 // Gene - Oct 23, 2026: Fetch LCP NAP photos using both GetLCPNAPLocationImages and GetReadingImage endpoints with fallback support
+// const selectSite = (site, { fly = false } = {}) => {
+//   selectedSite.value = site
+//   copied.value = false
+//   refreshMarkerIcons()
+//   scrollListToSelection(site)
+//   if (fly) focusSite(site)
+//   else if (map) map.panTo([site.lat, site.lng])
+//
+//   if (site && site.id && !site._photosLoaded) {
+//     isFetchingSitePhotos.value = true
+//     LcpNapLocationService.getLcpNapLocationImages(site.id).then(async res => {
+//       const imgs = unwrapApiPayload(res)
+//       const updatedPhotos = []
+//       if (imgs && typeof imgs === 'object') {
+//         const enc1Url = fileResultToDataUrl(imgs.image)
+//         if (enc1Url) {
+//           updatedPhotos.push({
+//             label: 'Enclosure',
+//             path: imgs.image?.fileDownloadName || 'enclosure.jpg',
+//             url: enc1Url
+//           })
+//         }
+//         const enc2Url = fileResultToDataUrl(imgs.image2)
+//         if (enc2Url) {
+//           updatedPhotos.push({
+//             label: 'Enclosure 2',
+//             path: imgs.image2?.fileDownloadName || 'enclosure2.jpg',
+//             url: enc2Url
+//           })
+//         }
+//         let readingUrl = fileResultToDataUrl(imgs.readingImage)
+//         if (!readingUrl) {
+//           try {
+//             const readingBlobRes = await LcpNapLocationService.getReadingImage(site.id)
+//             if (readingBlobRes && readingBlobRes.data) {
+//               readingUrl = await blobToDataUrl(readingBlobRes.data)
+//             }
+//           } catch (_) {}
+//         }
+//         if (readingUrl) {
+//           updatedPhotos.push({
+//             label: 'Reading',
+//             path: imgs.readingImage?.fileDownloadName || 'reading.jpg',
+//             url: readingUrl
+//           })
+//         }
+//       } else {
+//         try {
+//           const readingBlobRes = await LcpNapLocationService.getReadingImage(site.id)
+//           if (readingBlobRes && readingBlobRes.data) {
+//             const readingUrl = await blobToDataUrl(readingBlobRes.data)
+//             if (readingUrl) {
+//               updatedPhotos.push({
+//                 label: 'Reading',
+//                 path: 'reading.jpg',
+//                 url: readingUrl
+//               })
+//             }
+//           }
+//         } catch (_) {}
+//       }
+//       if (updatedPhotos.length > 0) {
+//         site.photos = updatedPhotos
+//         site._photosLoaded = true
+//         if (selectedSite.value && selectedSite.value.id === site.id) {
+//           selectedSite.value.photos = updatedPhotos
+//         }
+//       }
+//     }).catch(async (err) => {
+//       console.log(`[LcpNapMap] GetLCPNAPLocationImages error for site #${site.id}:`, err)
+//       try {
+//         const readingBlobRes = await LcpNapLocationService.getReadingImage(site.id)
+//         if (readingBlobRes && readingBlobRes.data) {
+//           const readingUrl = await blobToDataUrl(readingBlobRes.data)
+//           if (readingUrl) {
+//             const updatedPhotos = [{
+//               label: 'Reading',
+//               path: 'reading.jpg',
+//               url: readingUrl
+//             }]
+//             site.photos = updatedPhotos
+//             site._photosLoaded = true
+//             if (selectedSite.value && selectedSite.value.id === site.id) {
+//               selectedSite.value.photos = updatedPhotos
+//             }
+//           }
+//         }
+//       } catch (_) {}
+//     }).finally(() => {
+//       isFetchingSitePhotos.value = false
+//     })
+//   }
+// }
+// Gene - Dec, 12, 2026: skip reading and location photo requests when a site has no image paths
 const selectSite = (site, { fly = false } = {}) => {
   selectedSite.value = site
   copied.value = false
@@ -1043,6 +1161,13 @@ const selectSite = (site, { fly = false } = {}) => {
   else if (map) map.panTo([site.lat, site.lng])
 
   if (site && site.id && !site._photosLoaded) {
+    // Gene - Dec, 12, 2026: still check GetLCPNAPLocationImages (200) for disk-backed photos; only skip GetReadingImage 404s when hasReadingImage is false
+    // const hasAnyServerPhoto = site.hasImage !== false || site.hasImage2 !== false || site.hasReadingImage !== false
+    // if (!hasAnyServerPhoto && (!Array.isArray(site.photos) || site.photos.length === 0)) {
+    //   site._photosLoaded = true
+    //   return
+    // }
+
     isFetchingSitePhotos.value = true
     LcpNapLocationService.getLcpNapLocationImages(site.id).then(async res => {
       const imgs = unwrapApiPayload(res)
@@ -1065,7 +1190,7 @@ const selectSite = (site, { fly = false } = {}) => {
           })
         }
         let readingUrl = fileResultToDataUrl(imgs.readingImage)
-        if (!readingUrl) {
+        if (!readingUrl && site.hasReadingImage !== false) {
           try {
             const readingBlobRes = await LcpNapLocationService.getReadingImage(site.id)
             if (readingBlobRes && readingBlobRes.data) {
@@ -1080,7 +1205,7 @@ const selectSite = (site, { fly = false } = {}) => {
             url: readingUrl
           })
         }
-      } else {
+      } else if (site.hasReadingImage !== false) {
         try {
           const readingBlobRes = await LcpNapLocationService.getReadingImage(site.id)
           if (readingBlobRes && readingBlobRes.data) {
@@ -1095,33 +1220,35 @@ const selectSite = (site, { fly = false } = {}) => {
           }
         } catch (_) {}
       }
+      site._photosLoaded = true
       if (updatedPhotos.length > 0) {
         site.photos = updatedPhotos
-        site._photosLoaded = true
         if (selectedSite.value && selectedSite.value.id === site.id) {
           selectedSite.value.photos = updatedPhotos
         }
       }
     }).catch(async (err) => {
       console.log(`[LcpNapMap] GetLCPNAPLocationImages error for site #${site.id}:`, err)
-      try {
-        const readingBlobRes = await LcpNapLocationService.getReadingImage(site.id)
-        if (readingBlobRes && readingBlobRes.data) {
-          const readingUrl = await blobToDataUrl(readingBlobRes.data)
-          if (readingUrl) {
-            const updatedPhotos = [{
-              label: 'Reading',
-              path: 'reading.jpg',
-              url: readingUrl
-            }]
-            site.photos = updatedPhotos
-            site._photosLoaded = true
-            if (selectedSite.value && selectedSite.value.id === site.id) {
-              selectedSite.value.photos = updatedPhotos
+      if (site.hasReadingImage !== false) {
+        try {
+          const readingBlobRes = await LcpNapLocationService.getReadingImage(site.id)
+          if (readingBlobRes && readingBlobRes.data) {
+            const readingUrl = await blobToDataUrl(readingBlobRes.data)
+            if (readingUrl) {
+              const updatedPhotos = [{
+                label: 'Reading',
+                path: 'reading.jpg',
+                url: readingUrl
+              }]
+              site.photos = updatedPhotos
+              if (selectedSite.value && selectedSite.value.id === site.id) {
+                selectedSite.value.photos = updatedPhotos
+              }
             }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
+      site._photosLoaded = true
     }).finally(() => {
       isFetchingSitePhotos.value = false
     })

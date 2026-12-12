@@ -23,6 +23,8 @@ import {
   normalizeConfigKey
 } from '../services/applicationConfiguration.js'
 import { useTheme } from '../composables/useTheme.js'
+// Gene - Dec, 12, 2026: import env helpers so config updates keep the [STAGING] tab prefix
+import { getAppEnvironment, formatEnvironmentTitle } from '../utils/appEnvironment.js'
 
 const DEFAULT_APP_TITLE = 'SwitchFiber - Admin'
 */
@@ -37,6 +39,8 @@ import {
   resolveAssetUrl
 } from '../services/applicationConfiguration.js'
 import { useTheme } from '../composables/useTheme.js'
+// Gene - Dec, 12, 2026: import env helpers so config updates keep the [STAGING] tab prefix
+import { getAppEnvironment, formatEnvironmentTitle } from '../utils/appEnvironment.js'
 
 const SITE_SETTINGS_STORAGE_KEY = 'sfa_app_site_settings_v1'
 const DEFAULT_APP_TITLE = 'SwitchFiber - Admin'
@@ -314,14 +318,24 @@ export const useAppConfigStore = defineStore('appConfig', () => {
 
     supportEmail.value = getFirstValue(['SUPPORT1', 'SUPPORT_EMAIL', 'CONTACT_EMAIL'], DEFAULT_SUPPORT_EMAIL) || DEFAULT_SUPPORT_EMAIL
 
+    // if (typeof document !== 'undefined') {
+    //   const currentTitle = String(document.title || '')
+    //   if (currentTitle.includes(' | ')) {
+    //     const pageSuffix = currentTitle.split(' | ').slice(1).join(' | ').trim()
+    //     document.title = pageSuffix ? `${appTitle.value} | ${pageSuffix}` : appTitle.value
+    //   } else {
+    //     document.title = appTitle.value
+    //   }
+    //   applyFavicon(resolveAssetUrl(faviconPath.value, getBaseUrl()))
+    // }
+    // Gene - Dec, 12, 2026: keep the [STAGING] tab prefix when app config refreshes document.title
     if (typeof document !== 'undefined') {
       const currentTitle = String(document.title || '')
-      if (currentTitle.includes(' | ')) {
-        const pageSuffix = currentTitle.split(' | ').slice(1).join(' | ').trim()
-        document.title = pageSuffix ? `${appTitle.value} | ${pageSuffix}` : appTitle.value
-      } else {
-        document.title = appTitle.value
-      }
+      const pageSuffix = currentTitle.includes(' | ')
+        ? currentTitle.split(' | ').slice(1).join(' | ').trim()
+        : ''
+      const baseTitle = pageSuffix ? `${appTitle.value} | ${pageSuffix}` : appTitle.value
+      document.title = formatEnvironmentTitle(baseTitle, getAppEnvironment())
       applyFavicon(resolveAssetUrl(faviconPath.value, getBaseUrl()))
     }
 

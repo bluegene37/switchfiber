@@ -103,6 +103,10 @@ const ENDPOINT_OVERRIDES = {
   invoices: [
     'accountNo', 'amount', 'dueDate'
   ],
+  // Gene - Dec, 12, 2026: add singular Invoice required fields matching InvoiceDto
+  invoice: [
+    'accountNo', 'totalAmount', 'dueDate'
+  ],
   /*
   // Payments columns are named by the labels the form shows, not the API
   // keys, because the data in this table is shifted one column (see the

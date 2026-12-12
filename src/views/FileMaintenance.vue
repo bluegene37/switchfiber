@@ -306,9 +306,22 @@ const routeMap = {
     hideCreate: true,
     description: 'Track technical dispatch work orders, site installations, subscriber repairs, and field service assignments.' 
   },
+  // '/invoice': { 
+  //   title: 'Invoice', 
+  //   endpoint: 'Invoices',
+  //   icon: 'pi-receipt', 
+  //   description: 'Generate customer billing statements, track invoice payment statuses, charges, and financial transaction records.' 
+  // },
+  // Gene - Dec, 12, 2026: point Invoice view to populated /api/Invoice instead of empty /api/Invoices
   '/invoice': { 
     title: 'Invoice', 
-    endpoint: 'Invoices',
+    endpoint: 'Invoice',
+    icon: 'pi-receipt', 
+    description: 'Generate customer billing statements, track invoice payment statuses, charges, and financial transaction records.' 
+  },
+  '/invoices': { 
+    title: 'Invoice', 
+    endpoint: 'Invoice',
     icon: 'pi-receipt', 
     description: 'Generate customer billing statements, track invoice payment statuses, charges, and financial transaction records.' 
   },
