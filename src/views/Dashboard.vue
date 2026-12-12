@@ -460,7 +460,9 @@ const loadCounts = async () => {
   // inherit the unbounded GET's silent 5,000-row cap.
   tasks.push((async () => {
     try {
-      const paged = await apiClient.get('/Applications/paged', { params: { pageNumber: 1, pageSize: 1 } })
+      // const paged = await apiClient.get('/Applications/paged', { params: { pageNumber: 1, pageSize: 1 } })
+      // Gene - Dec, 12, 2026: query /v2/Applications for Dashboard Applications KPI totalCount
+      const paged = await apiClient.get('/v2/Applications', { params: { pageNumber: 1, pageSize: 1 } })
       const total = Number(paged?.totalCount)
       liveCounts.value.applications = Number.isFinite(total) ? total : null
       if (!Number.isFinite(total)) failures.push('Applications')

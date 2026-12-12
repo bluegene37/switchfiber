@@ -74,6 +74,16 @@ const RUNTIME_CRED_INLINE_RE = /(?:password|pwd|user\s*id|uid|secret|accountkey|
 const RUNTIME_SERVER_CONN_KEYS = new Set(['server', 'data source', 'host', 'addr', 'address', 'network address'])
 const RUNTIME_DB_CONN_KEYS = new Set(['database', 'initial catalog', 'db', 'catalog'])
 
+// const SAFE_UPSTREAM_DIAG_HEADERS = [
+//   ['x-database-name', 'X-Database-Name'],
+//   ['x-db-name', 'X-Db-Name'],
+//   ['x-database-server', 'X-Database-Server'],
+//   ['x-db-server', 'X-Db-Server'],
+//   ['x-server-name', 'X-Server-Name'],
+//   ['x-app-env', 'X-App-Env'],
+//   ['x-environment', 'X-Environment']
+// ]
+// Gene - Dec, 12, 2026: forward v2 read API source, version, and elapsed time headers
 const SAFE_UPSTREAM_DIAG_HEADERS = [
   ['x-database-name', 'X-Database-Name'],
   ['x-db-name', 'X-Db-Name'],
@@ -81,7 +91,10 @@ const SAFE_UPSTREAM_DIAG_HEADERS = [
   ['x-db-server', 'X-Db-Server'],
   ['x-server-name', 'X-Server-Name'],
   ['x-app-env', 'X-App-Env'],
-  ['x-environment', 'X-Environment']
+  ['x-environment', 'X-Environment'],
+  ['x-readapi-source', 'X-ReadApi-Source'],
+  ['x-api-version', 'X-Api-Version'],
+  ['x-elapsed-ms', 'X-Elapsed-Ms']
 ]
 
 function maskRuntimeIpv4Host(host) {

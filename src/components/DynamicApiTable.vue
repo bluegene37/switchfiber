@@ -371,9 +371,42 @@
         :class="['small highlight-selected-row', densityClass]"
       >
       -->
+      <!-- Gene - Dec, 12, 2026: wire lazy server pagination and sorting when endpoint uses /api/v2 reads -->
+      <!--
       <DataTable class="sfa-tracker-table-datatable" 
         ref="dt"
         :value="filteredData" 
+        scrollable
+        resizableColumns
+        columnResizeMode="expand"
+        @column-resize-end="onColumnResizeEnd"
+        :pt="dataTableResizePt"
+        :size="tableSize"
+        :paginator="true" 
+        :rows="rowsPerPage" 
+        v-model:first="firstRowIndex"
+        v-model:sortField="sortField"
+        v-model:sortOrder="sortOrder"
+        paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
+        v-model:selection="selectedRow"
+        selectionMode="single"
+        @row-select="handleRowSelect"
+        @row-unselect="handleRowUnselect"
+        @row-click="handleRowClick"
+        @selection-change="handleSelectionChange"
+        :dataKey="tableDataKey"
+        filterDisplay="menu"
+        :globalFilterFields="displayedColumns"
+        :class="['small highlight-selected-row', densityClass]"
+      >
+      -->
+      <DataTable class="sfa-tracker-table-datatable" 
+        ref="dt"
+        :value="filteredData" 
+        :lazy="isV2ReadMode"
+        :totalRecords="isV2ReadMode ? v2TotalCount : filteredRecordsCount"
+        @page="handleDataTablePage"
+        @sort="handleDataTableSort"
         scrollable
         resizableColumns
         columnResizeMode="expand"
@@ -8134,6 +8167,15 @@ import {
   evaluatePromoAndDiscountWarnings,
   evaluateInventoryWarnings
 } from '../utils/operationsGuards'
+// Gene - Dec, 12, 2026: import read-only /api/v2 query builder and response parser
+import {
+  getV2ReadEndpointConfig,
+  buildV2ListParams,
+  parseV2PagedResponse,
+  clampV2PageSize,
+  resolveV2SortField,
+  isV2SupportedClientFilterField
+} from '../utils/v2ReadApi'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -8764,6 +8806,14 @@ const hasFetched = ref(false)
 // scope the loaded rows actually cover (e.g. whether a status narrowed them)
 // without racing the request that a filter change is about to trigger
 const lastFetchedParams = ref(null)
+// Gene - Dec, 12, 2026: track server-side v2 pagination counts and endpoint config
+const v2ReadConfig = computed(() => getV2ReadEndpointConfig(props.endpoint))
+const isV2ReadMode = computed(() => Boolean(v2ReadConfig.value))
+const v2TotalCount = ref(0)
+const v2TotalPages = ref(0)
+const v2PageNumber = ref(1)
+let lastV2FetchedEndpoint = ''
+let lastV2FetchedFilterKey = ''
 const error = ref(null)
 const dt = ref()
 
@@ -12068,8 +12118,15 @@ const hasDateColumn = computed(() => {
   })
 })
 
+// const hasDateFilter = computed(() => {
+//   if (props.hideDateFilter) return false
+//   if (props.filterParams?.fromDate || props.filterParams?.toDate || props.filterParams?.dateFrom || props.filterParams?.dateTo) return false
+//   return hasDateColumn.value
+// })
+// Gene - Dec, 12, 2026: hide internal date picker on v2 endpoints that do not support date filtering
 const hasDateFilter = computed(() => {
   if (props.hideDateFilter) return false
+  if (isV2ReadMode.value && !v2ReadConfig.value?.supportsDateRange) return false
   if (props.filterParams?.fromDate || props.filterParams?.toDate || props.filterParams?.dateFrom || props.filterParams?.dateTo) return false
   return hasDateColumn.value
 })
@@ -12162,6 +12219,35 @@ const viewApplicationKycEvaluation = computed(() => {
 const applyFilters = (rows, { applyDateWindow = true, applyKycFilter = true, applyGlobalSearch = true } = {}) => {
   if (!Array.isArray(rows)) return []
   let list = rows
+
+  // Gene - Dec, 12, 2026: v2 endpoints filter status, dates, search, and supported fields server-side
+  if (isV2ReadMode.value) {
+    if (hasAccessLevelFilter.value && selectedAccessLevelFilter.value !== '') {
+      const wanted = String(selectedAccessLevelFilter.value)
+      const col = accessLevelColumn.value
+      list = list.filter(row => String(row?.[col] ?? '') === wanted)
+    }
+
+    const residualClientFilters = activeClientFilters.value.filter(
+      ([field]) => !isV2SupportedClientFilterField(props.endpoint, field)
+    )
+    if (residualClientFilters.length) {
+      list = list.filter(row =>
+        residualClientFilters.every(([field, value]) =>
+          rowFieldOf(row, field).toLowerCase() === String(value).trim().toLowerCase()
+        )
+      )
+    }
+
+    if (applyKycFilter && isApplicationEndpoint.value && props.kycFilter) {
+      const targetKyc = String(props.kycFilter).trim()
+      if (targetKyc) {
+        list = list.filter(row => matchesKycFilter(getApplicationKycEvaluation(row), targetKyc))
+      }
+    }
+
+    return list
+  }
 
   // Status Filter
   if (selectedStatusFilter.value) {
@@ -12375,7 +12461,14 @@ const filteredData = computed(() => applyFilters(data.value))
 // Gene - Nov, 23, 2026: Apply client filters on scopedData so Access Level scoped views (e.g., Tech) never leak non-matching rows
 const filteredData = computed(() => applyFilters(scopedData.value))
 
-const filteredRecordsCount = computed(() => (filteredData.value || []).length)
+// const filteredRecordsCount = computed(() => (filteredData.value || []).length)
+// Gene - Dec, 12, 2026: report server totalCount for v2 paginated tables unless local KYC filter narrows the page
+const filteredRecordsCount = computed(() => {
+  if (isV2ReadMode.value && !(isApplicationEndpoint.value && props.kycFilter)) {
+    return v2TotalCount.value
+  }
+  return (filteredData.value || []).length
+})
 
 // Gene - Dec, 2, 2026: Compute KYC risk counts within the active date/status scope (excluding active kycFilter & global search)
 const applicationKycCounts = computed(() => {
@@ -12396,7 +12489,9 @@ const matchesOutsideDateWindow = computed(() => {
     props.filterParams?.dateTo ||
     isDateFilterActive.value
   )
-  if (!hasWindow || props.serverDateFilter) return 0
+//   if (!hasWindow || props.serverDateFilter) return 0
+  // Gene - Dec, 12, 2026: skip outside-date scan for v2 date-filtered queries
+  if (!hasWindow || props.serverDateFilter || (isV2ReadMode.value && v2ReadConfig.value?.supportsDateRange)) return 0
   if (filteredRecordsCount.value > 0) return 0
   /*
   return applyFilters(data.value, { applyDateWindow: false }).length
@@ -12442,6 +12537,26 @@ const activeDateRangeLabel = computed(() => {
 // or a server fetch made without a status param; a status-filtered response only
 // ever contains one status, so parents cache the counts from their "all" fetch.
 const statusCounts = computed(() => {
+  // Gene - Dec, 12, 2026: return server totalCount for the active status tab on v2 tables
+  if (isV2ReadMode.value) {
+    const activeStatus = String(props.filterParams?.status || selectedStatusFilter.value || '').trim()
+    const activeToken = normalizeStatusToken(activeStatus)
+    const byStatus = {}
+    if (activeToken) {
+      byStatus[activeStatus.toLowerCase()] = v2TotalCount.value
+    }
+    return {
+      total: v2TotalCount.value,
+      byStatus,
+      countFor: (status) => {
+        const target = normalizeStatusToken(status)
+        if (!activeToken && !target) return v2TotalCount.value
+        if (activeToken && target === activeToken) return v2TotalCount.value
+        return null
+      }
+    }
+  }
+
   const rows = Array.isArray(data.value) ? data.value : []
   const rawFrom = props.filterParams?.fromDate || props.filterParams?.dateFrom || props.filterParams?.DateFrom
   const rawTo = props.filterParams?.toDate || props.filterParams?.dateTo || props.filterParams?.DateTo
@@ -12510,6 +12625,8 @@ const statusVocabulary = computed(() => {
 // loaded set is one date window, so absence there means absent *from this window*,
 // not from the table.
 const absentStatusHint = computed(() => {
+  // Gene - Dec, 12, 2026: v2 tables load one page/status at a time so full-table status vocabulary is unknown
+  if (isV2ReadMode.value) return null
   const requested = String(props.filterParams?.status || '').trim()
   if (!requested) return null
 
@@ -12545,11 +12662,18 @@ const activeFilterCount = computed(() => {
   return count
 })
 
+// const resolveDefaultSortOrder = () => {
+//   if (props.defaultSortOrder !== null && props.defaultSortOrder !== undefined) {
+//     return props.defaultSortOrder
+//   }
+//   return isApplicationEndpoint.value ? -1 : 1
+// }
+// Gene - Dec, 12, 2026: default v2 tables to descending id so newest records show first
 const resolveDefaultSortOrder = () => {
   if (props.defaultSortOrder !== null && props.defaultSortOrder !== undefined) {
     return props.defaultSortOrder
   }
-  return isApplicationEndpoint.value ? -1 : 1
+  return (isV2ReadMode.value || isApplicationEndpoint.value) ? -1 : 1
 }
 
 const sortField = ref(props.defaultSortField || 'id')
@@ -12800,10 +12924,40 @@ const recordRangeStart = computed(() => {
   return firstRowIndex.value + 1
 })
 
+// const recordRangeEnd = computed(() => {
+//   if (filteredRecordsCount.value === 0) return 0
+//   return Math.min(firstRowIndex.value + rowsPerPage.value, filteredRecordsCount.value)
+// })
+// Gene - Dec, 12, 2026: handle v2 page range bounds and lazy page/sort events
 const recordRangeEnd = computed(() => {
   if (filteredRecordsCount.value === 0) return 0
+  if (isV2ReadMode.value && !(isApplicationEndpoint.value && props.kycFilter)) {
+    const pageLen = Array.isArray(filteredData.value) ? filteredData.value.length : 0
+    return Math.min(firstRowIndex.value + (pageLen || rowsPerPage.value), filteredRecordsCount.value)
+  }
   return Math.min(firstRowIndex.value + rowsPerPage.value, filteredRecordsCount.value)
 })
+
+const handleDataTablePage = (event) => {
+  if (!event) return
+  if (typeof event.first === 'number') {
+    firstRowIndex.value = event.first
+  }
+  if (isV2ReadMode.value) {
+    fetchData({ silent: true })
+  }
+}
+
+const handleDataTableSort = (event) => {
+  if (!event) return
+  if (event.sortField !== undefined) {
+    sortField.value = event.sortField
+  }
+  if (event.sortOrder !== undefined) {
+    sortOrder.value = event.sortOrder
+  }
+  firstRowIndex.value = 0
+}
 
 watch([() => filters.value.global?.value, selectedStatusFilter, selectedAccessLevelFilter, connectionFilter, rowsPerPage], () => {
   firstRowIndex.value = 0
@@ -12841,7 +12995,12 @@ const totalRecordsCount = computed(() => {
 })
 */
 // Gene - Nov, 23, 2026: Reflect scopedData count in totalRecordsCount when accessLevelNames scope is active
+// const totalRecordsCount = computed(() => {
+//   return Array.isArray(scopedData.value) ? scopedData.value.length : 0
+// })
+// Gene - Dec, 12, 2026: use server totalCount on v2 tables
 const totalRecordsCount = computed(() => {
+  if (isV2ReadMode.value) return v2TotalCount.value
   return Array.isArray(scopedData.value) ? scopedData.value.length : 0
 })
 
@@ -14942,42 +15101,103 @@ const viewFormSections = computed(() => {
     }))
 })
 
-const exportCSV = () => {
-  if (dt.value) {
-    dt.value.exportCSV()
+// Gene - Dec, 12, 2026: share export formatting and fetch up to 500 matching rows for v2 paged tables
+const formatExportCell = (row, col, { blankAgreement = '-' } = {}) => {
+  const val = row[col]
+  if (col.toLowerCase() === 'password') return '••••••••'
+  if (isApplicationEndpoint.value && col === 'kycRisk') {
+    return formatKycExportText(getApplicationKycEvaluation(row))
+  }
+  if (isUserRefField(col)) return getUserDisplayName(val)
+  if (getFieldType(col) === 'agreement_checkbox') {
+    return isAgreementChecked(val) ? 'Yes, I Agree' : blankAgreement
+  }
+  if (isDateField(col)) return formatDisplayValue(val, col)
+  return val !== null && val !== undefined ? String(val) : '-'
+}
+
+const fetchExportRows = async () => {
+  const localRows = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
+  if (!isV2ReadMode.value || v2TotalCount.value <= (Array.isArray(data.value) ? data.value.length : 0)) {
+    return localRows || []
+  }
+  try {
+    const req = buildV2ListParams(props.endpoint, {
+      pageNumber: 1,
+      pageSize: clampV2PageSize(v2TotalCount.value, 500),
+      search: filters.value.global?.value,
+      sortField: sortField.value,
+      sortOrder: sortOrder.value,
+      filterParams: props.filterParams,
+      clientFilters: props.clientFilters,
+      selectedStatusFilter: selectedStatusFilter.value,
+      statusField: props.statusField || primaryStatusFilterColumn.value,
+      internalFromDate: internalFromDate.value,
+      internalToDate: internalToDate.value
+    })
+    if (!req) return localRows || []
+    const res = await CrudService.listV2(req.path, req.params)
+    let rows = parseV2PagedResponse(res).items
+    if (isServiceOrderEndpoint.value && Array.isArray(rows)) {
+      rows = rows.map(normalizeServiceOrder)
+    }
+    if (v2TotalCount.value > rows.length) {
+      toast.add({
+        severity: 'info',
+        summary: 'Export capped at 500 rows',
+        detail: `Exported the first ${rows.length} of ${v2TotalCount.value} matching records. Narrow filters to export a smaller set.`,
+        life: 4500
+      })
+    }
+    return applyFilters(rows)
+  } catch (err) {
+    console.warn('[DynamicApiTable] v2 export fetch failed, falling back to current page:', err)
+    return localRows || []
   }
 }
 
-const exportExcel = () => {
+// const exportCSV = () => {
+//   if (dt.value) {
+//     dt.value.exportCSV()
+//   }
+// }
+const exportCSV = async () => {
+  if (!isV2ReadMode.value || v2TotalCount.value <= (Array.isArray(data.value) ? data.value.length : 0)) {
+    if (dt.value) {
+      dt.value.exportCSV()
+    }
+    return
+  }
+  const targetData = await fetchExportRows()
+  const targetCols = displayedColumns.value && displayedColumns.value.length > 0 ? displayedColumns.value : columns.value
+  const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`
+  const headerLine = targetCols.map(col => escapeCsv(formatLabel(col))).join(',')
+  const bodyLines = (targetData || []).map(row =>
+    targetCols.map(col => escapeCsv(formatExportCell(row, col, { blankAgreement: '' }))).join(',')
+  )
+  const blob = new Blob([[headerLine, ...bodyLines].join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${props.endpoint}_export.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+// const exportExcel = () => {
+const exportExcel = async () => {
   try {
-    const targetData = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
+    // const targetData = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
+    const targetData = await fetchExportRows()
     const targetCols = displayedColumns.value && displayedColumns.value.length > 0 ? displayedColumns.value : columns.value
 
     const exportData = (targetData || []).map(row => {
       const rowObj = {}
       targetCols.forEach(col => {
         const header = formatLabel(col)
-        const val = row[col]
-        if (col.toLowerCase() === 'password') {
-          rowObj[header] = '••••••••'
-        // Gene - Dec, 2, 2026: Export automated KYC Risk evaluation summary in Excel export
-        } else if (isApplicationEndpoint.value && col === 'kycRisk') {
-          rowObj[header] = formatKycExportText(getApplicationKycEvaluation(row))
-        } else if (isUserRefField(col)) {
-          rowObj[header] = getUserDisplayName(val)
-        } else if (getFieldType(col) === 'agreement_checkbox') {
-          rowObj[header] = isAgreementChecked(val) ? 'Yes, I Agree' : ''
-        /*
-        } else {
-          rowObj[header] = val !== null && val !== undefined ? String(val) : '-'
-        }
-        */
-        // Gene - Nov, 14, 2026: Format Date, Date-Time, and Time columns via formatDisplayValue during Excel export
-        } else if (isDateField(col)) {
-          rowObj[header] = formatDisplayValue(val, col)
-        } else {
-          rowObj[header] = val !== null && val !== undefined ? String(val) : '-'
-        }
+        rowObj[header] = formatExportCell(row, col, { blankAgreement: '' })
       })
       return rowObj
     })
@@ -15038,9 +15258,12 @@ const exportExcel = () => {
   }
 }
 
-const exportPDF = () => {
+// const exportPDF = () => {
+// Gene - Dec, 12, 2026: fetch up to 500 matching rows when exporting PDF from v2 tables
+const exportPDF = async () => {
   try {
-    const targetData = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
+    // const targetData = filteredData.value && filteredData.value.length > 0 ? filteredData.value : data.value
+    const targetData = await fetchExportRows()
     const targetCols = displayedColumns.value && displayedColumns.value.length > 0 ? displayedColumns.value : columns.value
 
     const doc = new jsPDF('landscape')
@@ -15055,30 +15278,7 @@ const exportPDF = () => {
     const head = [targetCols.map(col => formatLabel(col))]
     
     const body = (targetData || []).map(row => {
-      return targetCols.map(col => {
-        const val = row[col]
-        if (col.toLowerCase() === 'password') {
-          return '••••••••'
-        }
-        // Gene - Dec, 2, 2026: Export automated KYC Risk evaluation summary in PDF export
-        if (isApplicationEndpoint.value && col === 'kycRisk') {
-          return formatKycExportText(getApplicationKycEvaluation(row))
-        }
-        if (isUserRefField(col)) {
-          return getUserDisplayName(val)
-        }
-        if (getFieldType(col) === 'agreement_checkbox') {
-          return isAgreementChecked(val) ? 'Yes, I Agree' : '-'
-        }
-        /*
-        return val !== null && val !== undefined ? String(val) : '-'
-        */
-        // Gene - Nov, 14, 2026: Format Date, Date-Time, and Time columns via formatDisplayValue during PDF export
-        if (isDateField(col)) {
-          return formatDisplayValue(val, col)
-        }
-        return val !== null && val !== undefined ? String(val) : '-'
-      })
+      return targetCols.map(col => formatExportCell(row, col))
     })
 
     doc.setFontSize(14)
@@ -21198,7 +21398,9 @@ const saveData = async () => {
     }
 
     // Refresh table
-    await fetchData()
+    // await fetchData()
+    // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-create refresh
+    await fetchData({ fresh: true })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when creating records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
     if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
@@ -23711,7 +23913,9 @@ const saveEdit = async () => {
       life: 3000
     })
     try {
-      await fetchData()
+      // await fetchData()
+      // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-edit refresh
+      await fetchData({ fresh: true })
       if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
       if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
       if (isStatusEndpoint.value) await fetchStatusesLookup(true)
@@ -23837,7 +24041,9 @@ const deleteRecord = async () => {
       ? { params: { transactionId: paymentDeleteTxnId } }
       : {}
     await CrudService.remove(props.endpoint, targetId, deleteReqConfig)
-    await fetchData()
+    // await fetchData()
+    // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-delete refresh
+    await fetchData({ fresh: true })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when deleting records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
     if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
@@ -23865,7 +24071,9 @@ const deleteRecord = async () => {
 let fetchToken = 0
 
 // `silent` skips the full-page skeleton so the toolbar stays visible during a manual refresh
-const fetchData = async ({ silent = false } = {}) => {
+// const fetchData = async ({ silent = false } = {}) => {
+// Gene - Dec, 12, 2026: support read-only /api/v2 pagination and fresh=true cache bypass
+const fetchData = async ({ silent = false, fresh = false } = {}) => {
   const token = ++fetchToken
   if (!silent) {
     loading.value = true
@@ -23876,51 +24084,86 @@ const fetchData = async ({ silent = false } = {}) => {
     // derived from them can be asserted as the current result.
     hasFetched.value = false
     firstRowIndex.value = 0
+  } else if (isV2ReadMode.value && !refreshing.value) {
+    hasFetched.value = false
   }
   error.value = null
   try {
     let url = `/${props.endpoint}`
     let params = undefined
-
-    // Date bounds only go upstream for endpoints that opted in via
-    // `serverDateFilter` (older /filter backends returned an empty array as soon
-    // as fromDate or toDate was supplied); otherwise `serverFilterParams` has
-    // already stripped them and they are applied client-side in `filteredData`.
     const serverParams = { ...serverFilterParams.value }
+    let unwrappedData = []
 
-    if (Object.keys(serverParams).length > 0) {
-      if (props.filterEndpoint) {
-        url = props.filterEndpoint.startsWith('/') ? props.filterEndpoint : `/${props.filterEndpoint}`
-      } else {
-        url = `/${props.endpoint}/filter`
+    if (isV2ReadMode.value) {
+      const safePageSize = clampV2PageSize(rowsPerPage.value, 50)
+      const pageNumber = Math.floor((Number(firstRowIndex.value) || 0) / safePageSize) + 1
+      const v2Req = buildV2ListParams(props.endpoint, {
+        pageNumber,
+        pageSize: safePageSize,
+        search: filters.value.global?.value,
+        sortField: sortField.value,
+        sortOrder: sortOrder.value,
+        filterParams: props.filterParams,
+        clientFilters: props.clientFilters,
+        selectedStatusFilter: selectedStatusFilter.value,
+        statusField: props.statusField || primaryStatusFilterColumn.value,
+        internalFromDate: internalFromDate.value,
+        internalToDate: internalToDate.value,
+        fresh
+      })
+      lastV2FetchedEndpoint = props.endpoint
+      lastV2FetchedFilterKey = JSON.stringify(serverParams)
+      params = v2Req.params
+
+      const response = await CrudService.listV2(v2Req.path, v2Req.params)
+      if (token !== fetchToken) return
+
+      const parsed = parseV2PagedResponse(response)
+      if (parsed.items.length === 0 && parsed.totalCount > 0 && parsed.totalPages > 0 && pageNumber > parsed.totalPages) {
+        firstRowIndex.value = (parsed.totalPages - 1) * safePageSize
+        return await fetchData({ silent, fresh })
       }
-      params = serverParams
-    } else if (props.filterEndpoint) {
-      url = props.filterEndpoint.startsWith('/') ? props.filterEndpoint : `/${props.filterEndpoint}`
-      params = undefined
+      unwrappedData = parsed.items
+      v2TotalCount.value = parsed.totalCount
+      v2TotalPages.value = parsed.totalPages
+      v2PageNumber.value = parsed.pageNumber
     } else {
-      url = `/${props.endpoint}`
-      params = undefined
-    }
-
-    /*
-    const response = await CrudService.list(url, params)
-    */
-    // Gene - Nov, 23, 2026: Ensure AccessLevel lookup settles alongside Users list before rendering scoped views (e.g., Tech) to prevent flashing non-matching rows
-    const [response] = hasAccessLevelNameScope.value
-      ? await Promise.all([CrudService.list(url, params), fetchAccessLevelsLookup()])
-      : [await CrudService.list(url, params)]
-
-    // A newer fetch was started while this one was in flight — discard this result
-    if (token !== fetchToken) return
-
-    let unwrappedData = response
-    if (response && !Array.isArray(response) && typeof response === 'object') {
-      const arrayKey = Object.keys(response).find(key => Array.isArray(response[key]))
-      if (arrayKey) {
-        unwrappedData = response[arrayKey]
+      // Date bounds only go upstream for endpoints that opted in via
+      // `serverDateFilter` (older /filter backends returned an empty array as soon
+      // as fromDate or toDate was supplied); otherwise `serverFilterParams` has
+      // already stripped them and they are applied client-side in `filteredData`.
+      if (Object.keys(serverParams).length > 0) {
+        if (props.filterEndpoint) {
+          url = props.filterEndpoint.startsWith('/') ? props.filterEndpoint : `/${props.filterEndpoint}`
+        } else {
+          url = `/${props.endpoint}/filter`
+        }
+        params = serverParams
+      } else if (props.filterEndpoint) {
+        url = props.filterEndpoint.startsWith('/') ? props.filterEndpoint : `/${props.filterEndpoint}`
+        params = undefined
       } else {
-        unwrappedData = []
+        url = `/${props.endpoint}`
+        params = undefined
+      }
+
+      // const response = await CrudService.list(url, params)
+      // Gene - Nov, 23, 2026: Ensure AccessLevel lookup settles alongside Users list before rendering scoped views (e.g., Tech) to prevent flashing non-matching rows
+      const [response] = hasAccessLevelNameScope.value
+        ? await Promise.all([CrudService.list(url, params), fetchAccessLevelsLookup()])
+        : [await CrudService.list(url, params)]
+
+      // A newer fetch was started while this one was in flight — discard this result
+      if (token !== fetchToken) return
+
+      unwrappedData = response
+      if (response && !Array.isArray(response) && typeof response === 'object') {
+        const arrayKey = Object.keys(response).find(key => Array.isArray(response[key]))
+        if (arrayKey) {
+          unwrappedData = response[arrayKey]
+        } else {
+          unwrappedData = []
+        }
       }
     }
     
@@ -24050,7 +24293,9 @@ const fetchData = async ({ silent = false } = {}) => {
     }
     // The dataset is now confirmed: an empty table from here on really is empty
     hasFetched.value = true
-    lastFetchedParams.value = { ...serverParams }
+    // lastFetchedParams.value = { ...serverParams }
+    // Gene - Dec, 12, 2026: preserve actual query params sent for v2 or v1 fetches
+    lastFetchedParams.value = isV2ReadMode.value ? { ...(params || {}) } : { ...serverParams }
     // Hand the settled rows to the parent with the params that produced them,
     // so a screen can derive filter options (e.g. log entities) from the data
     // while knowing what scope the rows cover.
@@ -24122,7 +24367,9 @@ const refreshData = async () => {
 
   const previousKey = rowKeyOf(selectedRow.value)
   try {
-    await fetchData({ silent: true })
+    // await fetchData({ silent: true })
+    // Gene - Dec, 12, 2026: bypass 15s v2 cache on manual refresh
+    await fetchData({ silent: true, fresh: true })
     // The dialog lookups are re-requested on the next open rather than here, so
     // Refresh stays a single request for the rows the user is actually looking at.
     invalidateLookups()
@@ -24538,7 +24785,9 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
 //       life: 3000
 //     })
 //
-//     fetchData({ silent: true }).catch(() => {})
+//     // fetchData({ silent: true }).catch(() => {})
+  // Gene - Dec, 12, 2026: bypass 15s v2 cache after quick-status update
+  fetchData({ silent: true, fresh: true }).catch(() => {})
 //   } catch (err) {
 //     console.error(`Error quick-updating status for ${props.endpoint} #${recordId}:`, err)
 //     quickStatusError.value = err?.message || 'Failed to update status. Please try again.'
@@ -24652,7 +24901,9 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
 //       life: 3000
 //     })
 //
-//     fetchData({ silent: true }).catch(() => {})
+//     // fetchData({ silent: true }).catch(() => {})
+  // Gene - Dec, 12, 2026: bypass 15s v2 cache after quick-status update
+  fetchData({ silent: true, fresh: true }).catch(() => {})
 //   } catch (err) {
 //     console.error(`Error quick-updating status for ${props.endpoint} #${recordId}:`, err)
 //     quickStatusError.value = err?.message || 'Failed to update status. Please try again.'
@@ -24745,7 +24996,9 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
     life: 3000
   })
 
-  fetchData({ silent: true }).catch(() => {})
+  // fetchData({ silent: true }).catch(() => {})
+  // Gene - Dec, 12, 2026: bypass 15s v2 cache after quick-status update
+  fetchData({ silent: true, fresh: true }).catch(() => {})
 
   return { effectiveStatus, displayStatus }
 }
@@ -25656,7 +25909,42 @@ watch(() => props.selectedAccessLevel, async (newVal) => {
 // instance, so a status switch never remounts it — this is what re-requests the
 // data, and it does so non-silently so the skeleton (not the previous status's
 // rows or its empty-state panel) is what's on screen while the request runs.
+// watch(fetchSourceKey, () => {
+//   fetchData({ silent: false })
+// })
+// Gene - Dec, 12, 2026: drive v2 refetch from search, filters, sort, and pageSize while keeping search input mounted
+const v2QuerySignature = computed(() => {
+  if (!isV2ReadMode.value) return ''
+  const req = buildV2ListParams(props.endpoint, {
+    pageNumber: 1,
+    pageSize: rowsPerPage.value,
+    search: filters.value.global?.value,
+    sortField: resolveV2SortField(v2ReadConfig.value, sortField.value),
+    sortOrder: sortOrder.value,
+    filterParams: props.filterParams,
+    clientFilters: props.clientFilters,
+    selectedStatusFilter: selectedStatusFilter.value,
+    statusField: props.statusField || primaryStatusFilterColumn.value,
+    internalFromDate: internalFromDate.value,
+    internalToDate: internalToDate.value
+  })
+  if (!req) return ''
+  const serialized = Object.keys(req.params).sort().map(k => `${k}=${req.params[k]}`).join('&')
+  return `${req.path}|${serialized}`
+})
+
+watch(v2QuerySignature, (nextSig) => {
+  if (!isV2ReadMode.value || !nextSig) return
+  firstRowIndex.value = 0
+  const currentFilterKey = JSON.stringify(serverFilterParams.value)
+  const keepTableMounted = hasFetched.value &&
+    lastV2FetchedEndpoint === props.endpoint &&
+    lastV2FetchedFilterKey === currentFilterKey
+  fetchData({ silent: keepTableMounted })
+})
+
 watch(fetchSourceKey, () => {
+  if (isV2ReadMode.value) return
   fetchData({ silent: false })
 })
 

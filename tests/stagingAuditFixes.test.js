@@ -69,11 +69,25 @@ describe('Staging Audit Fixes Suite', () => {
       assert.ok(MONITORED_ENDPOINTS.some(e => e.path === p), `MONITORED_ENDPOINTS must monitor ${p}`)
     }
 
-    const payments = MONITORED_ENDPOINTS.find(e => e.path === '/Payments')
-    assert.equal(probePathFor(payments), '/Payments/search?accountNo=__probe__')
-
-    const jobOrders = MONITORED_ENDPOINTS.find(e => e.path === '/JobOrders')
-    assert.equal(probePathFor(jobOrders), '/JobOrders/status-date?status=__probe__')
+    // const payments = MONITORED_ENDPOINTS.find(e => e.path === '/Payments')
+    // assert.equal(probePathFor(payments), '/Payments/search?accountNo=__probe__')
+    //
+    // const jobOrders = MONITORED_ENDPOINTS.find(e => e.path === '/JobOrders')
+    // assert.equal(probePathFor(jobOrders), '/JobOrders/status-date?status=__probe__')
+    // Gene - Dec, 12, 2026: verify all 7 migrated tables use /v2 single-row health probes
+    for (const [pathKey, expectedV2] of [
+      ['/Applications', '/v2/Applications?pageNumber=1&pageSize=1'],
+      ['/JobOrders', '/v2/JobOrders?pageNumber=1&pageSize=1'],
+      ['/Invoice', '/v2/Invoice?pageNumber=1&pageSize=1'],
+      ['/BillingDetails', '/v2/BillingDetails?pageNumber=1&pageSize=1'],
+      ['/Discounts', '/v2/Discounts?pageNumber=1&pageSize=1'],
+      ['/Payments', '/v2/Payments?pageNumber=1&pageSize=1'],
+      ['/ServiceOrders', '/v2/ServiceOrders?pageNumber=1&pageSize=1']
+    ]) {
+      const entry = MONITORED_ENDPOINTS.find(e => e.path === pathKey)
+      assert.equal(probePathFor(entry), expectedV2)
+      assert.ok(!entry.slow, `${pathKey} v2 probe should not be marked slow`)
+    }
 
     assert.equal(HEALTH_PROBE_CONCURRENCY, 3)
     assert.equal(timeoutForProbe({ slow: false }), HEALTH_PROBE_TIMEOUT_MS)

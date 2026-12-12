@@ -3,8 +3,11 @@ import { useRouter } from 'vue-router'
 import { useTheme } from './useTheme'
 import { menuCodeForPath } from '../constants/menuCatalog'
 import { canAccess } from './usePermissions'
-import { ApplicationService } from '../services/applications'
-import { JobOrderService } from '../services/jobOrders'
+// import { ApplicationService } from '../services/applications'
+// import { JobOrderService } from '../services/jobOrders'
+// Gene - Dec, 12, 2026: use v2 search endpoints for Applications and JobOrders in global search
+import { CrudService } from '../services/crud'
+import { parseV2PagedResponse } from '../utils/v2ReadApi'
 import { UserService } from '../services/users'
 import { PlanService } from '../services/plans'
 
@@ -220,9 +223,16 @@ export function useSearch() {
       const lowerQuery = query.toLowerCase()
 
       // Perform parallel lightweight searches across services
+      // const [appsRes, jobsRes, usersRes, plansRes] = await Promise.allSettled([
+      //   ApplicationService.getApplications(),
+      //   JobOrderService.getJobOrders(),
+      //   UserService.getUsers(),
+      //   PlanService.getPlans()
+      // ])
+      // Gene - Dec, 12, 2026: query paged v2 search for Applications and JobOrders instead of downloading full tables
       const [appsRes, jobsRes, usersRes, plansRes] = await Promise.allSettled([
-        ApplicationService.getApplications(),
-        JobOrderService.getJobOrders(),
+        CrudService.listV2('Applications', { search: query, pageNumber: 1, pageSize: 15, sortBy: 'id', sortDir: 'desc' }, { signal }),
+        CrudService.listV2('JobOrders', { search: query, pageNumber: 1, pageSize: 15, sortBy: 'id', sortDir: 'desc' }, { signal }),
         UserService.getUsers(),
         PlanService.getPlans()
       ])
@@ -232,48 +242,42 @@ export function useSearch() {
       const fetched = []
 
       // Process Applications
-      if (appsRes.status === 'fulfilled' && Array.isArray(appsRes.value)) {
-        appsRes.value.forEach(app => {
+      const appItems = appsRes.status === 'fulfilled' ? parseV2PagedResponse(appsRes.value).items : []
+      if (appItems.length > 0) {
+        appItems.forEach(app => {
           const name = `${app.firstName || ''} ${app.lastName || ''}`.trim() || app.name || ''
           const email = app.emailAddress || app.userEmail || app.mobileNumber || ''
-          if (name.toLowerCase().includes(lowerQuery) || email.toLowerCase().includes(lowerQuery)) {
-            fetched.push({
-              id: `app-${app.id || app.applicationId}`,
-              category: 'Applications',
-              title: name || `Application #${app.id}`,
-              subtitle: `Application • Status: ${app.status || 'Pending'} • ${email}`,
-              icon: 'pi pi-user',
-              route: '/application',
-              badge: app.status || 'Application',
-              badgeClass: 'bg-primary'
-            })
-          }
+          fetched.push({
+            id: `app-${app.id || app.applicationId}`,
+            category: 'Applications',
+            title: name || `Application #${app.id}`,
+            subtitle: `Application • Status: ${app.status || 'Pending'} • ${email}`,
+            icon: 'pi pi-user',
+            route: '/application',
+            badge: app.status || 'Application',
+            badgeClass: 'bg-primary'
+          })
         })
       }
 
       // Process Job Orders — matched on the fields the JobOrders schema actually
       // carries (customer name, account no, contact, username, address, status).
-      if (jobsRes.status === 'fulfilled' && Array.isArray(jobsRes.value)) {
-        jobsRes.value.forEach(job => {
+      const jobItems = jobsRes.status === 'fulfilled' ? parseV2PagedResponse(jobsRes.value).items : []
+      if (jobItems.length > 0) {
+        jobItems.forEach(job => {
           const customerName = `${job.firstName || ''} ${job.lastName || ''}`.trim()
           const title = customerName || job.accountNo || `Job Order #${job.id}`
-          const haystack = [
-            customerName, job.accountNo, job.contactNumber, job.username,
-            job.emailAddress, job.applicantEmailAddress, job.address, job.status
-          ].filter(Boolean).join(' ').toLowerCase()
-          if (haystack.includes(lowerQuery)) {
-            const detailParts = [job.status, job.accountNo, job.address].filter(Boolean)
-            fetched.push({
-              id: `job-${job.id}`,
-              category: 'Job Orders',
-              title: title,
-              subtitle: `Job Order • ${detailParts.join(' • ') || 'No details'}`,
-              icon: 'pi pi-ticket',
-              route: '/job-orders',
-              badge: job.status || 'Job Order',
-              badgeClass: 'bg-warning text-dark'
-            })
-          }
+          const detailParts = [job.status, job.accountNo, job.address].filter(Boolean)
+          fetched.push({
+            id: `job-${job.id}`,
+            category: 'Job Orders',
+            title: title,
+            subtitle: `Job Order • ${detailParts.join(' • ') || 'No details'}`,
+            icon: 'pi pi-ticket',
+            route: '/job-orders',
+            badge: job.status || 'Job Order',
+            badgeClass: 'bg-warning text-dark'
+          })
         })
       }
 

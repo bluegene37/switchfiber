@@ -660,4 +660,31 @@ describe('Azure App Service Server - Staging & Environment Isolation (server.js)
     assert.equal(robotsRes.status, 200)
     assert.match(robotsBody, /SwitchFiber Staging SPA/)
   })
+
+  // Gene - Dec, 12, 2026: verify /api/v2 proxy requests preserve X-ReadApi-Source, X-Api-Version, and X-Elapsed-Ms headers
+  it('forwards X-ReadApi-Source, X-Api-Version, and X-Elapsed-Ms headers for /api/v2 reads', async () => {
+    primaryHandler = (_record, _req, res) => {
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json')
+      res.setHeader('X-ReadApi-Source', 'SwitchReadApi')
+      res.setHeader('X-Api-Version', 'v2')
+      res.setHeader('X-Elapsed-Ms', '14')
+      res.end(JSON.stringify({ items: [{ id: 1 }], totalCount: 1, pageNumber: 1, pageSize: 50, totalPages: 1 }))
+    }
+
+    const stagingUrl = await startTestServer({
+      appEnv: 'staging',
+      backendBaseUrl: primaryUrl,
+      env: {}
+    })
+
+    const res = await fetch(`${stagingUrl}/api/v2/Payments?pageNumber=1&pageSize=50&fresh=true`)
+    const body = await res.json()
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('x-readapi-source'), 'SwitchReadApi')
+    assert.equal(res.headers.get('x-api-version'), 'v2')
+    assert.equal(res.headers.get('x-elapsed-ms'), '14')
+    assert.equal(body.totalCount, 1)
+    assert.equal(primaryRequests[0].url, '/api/v2/Payments?pageNumber=1&pageSize=50&fresh=true')
+  })
 })

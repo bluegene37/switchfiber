@@ -33,9 +33,21 @@ export const toPath = (endpoint) => {
   return `/${trimmed}`
 }
 
+// Gene - Dec, 12, 2026: route read-only list queries for migrated tables through /v2
+export const toV2Path = (endpoint) => {
+  const trimmed = String(endpoint ?? '').trim().replace(/^\/+|\/+$/g, '')
+  if (/^v2(\/|$)/i.test(trimmed)) return `/${trimmed}`
+  return `/v2/${trimmed}`
+}
+
 /** GET /{endpoint}, optionally with a query string. */
 export const list = (endpoint, params, config = {}) => {
   return apiClient.get(toPath(endpoint), { ...config, params })
+}
+
+/** GET /v2/{endpoint} for paginated read-only list endpoints. */
+export const listV2 = (endpoint, params, config = {}) => {
+  return apiClient.get(toV2Path(endpoint), { ...config, params })
 }
 
 /** GET /{endpoint}/{id} */
@@ -120,6 +132,8 @@ export const requestWithRouteFallback = async (verb, path, altPath, payload) => 
   }
 }
 
-export const CrudService = { toPath, list, getById, create, update, remove, requestWithRouteFallback }
+// export const CrudService = { toPath, list, getById, create, update, remove, requestWithRouteFallback }
+// Gene - Dec, 12, 2026: expose toV2Path and listV2 alongside v1 CRUD methods
+export const CrudService = { toPath, toV2Path, list, listV2, getById, create, update, remove, requestWithRouteFallback }
 
 export default CrudService

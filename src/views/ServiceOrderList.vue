@@ -28,8 +28,9 @@
           >
             <i v-if="tab.icon" :class="['pi', tab.icon]" style="font-size: 0.85rem;"></i>
             <span>{{ tab.label }}</span>
+            <!-- Gene - Dec, 12, 2026: hide inactive tab badges when countFor returns null on v2 paged reads -->
             <span
-              v-if="statusCounts"
+              v-if="statusCounts && statusCounts.countFor(tab.value) !== null && statusCounts.countFor(tab.value) !== undefined"
               class="badge rounded-pill status-tab-count"
               :class="isActiveTab(tab.value)
                 ? 'bg-white bg-opacity-25 text-white'
