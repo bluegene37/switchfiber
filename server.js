@@ -429,9 +429,216 @@ function readBodyBuffer(req, maxBytes) {
   })
 }
 
+// function buildProxyHeaders(req, payload) {
+//   const headers = {
+//     Accept: String(req.headers?.accept || 'application/json, */*'),
+//     'User-Agent': String(req.headers?.['user-agent'] || DEFAULT_USER_AGENT)
+//   }
+//
+//   for (const [incomingKey, outgoingKey] of FORWARDED_HEADER_MAP) {
+//     const val = req.headers?.[incomingKey]
+//     if (typeof val === 'string' && val.length > 0) {
+//       headers[outgoingKey] = val
+//     }
+//   }
+//
+//   if (payload !== null) {
+//     headers['Content-Length'] = payload.length
+//   }
+//
+//   return headers
+// }
+//
+// function dispatchUpstream(url, method, headers, payload, timeoutMs) {
+//   const isHttpsUrl = url.protocol === 'https:'
+//   const client = isHttpsUrl ? https : http
+//
+//   return new Promise((resolve) => {
+//     let settled = false
+//     const finish = (result) => {
+//       if (!settled) {
+//         settled = true
+//         resolve(result)
+//       }
+//     }
+//
+//     const proxyReq = client.request(
+//       url,
+//       { method, agent: isHttpsUrl ? httpsAgent : undefined, headers },
+//       (proxyRes) => {
+//         const chunks = []
+//         proxyRes.on('data', (chunk) => chunks.push(chunk))
+//         proxyRes.on('end', () => {
+//           finish({
+//             networkError: false,
+//             status: proxyRes.statusCode || 502,
+//             headers: proxyRes.headers || {},
+//             bodyBuffer: Buffer.concat(chunks)
+//           })
+//         })
+//         proxyRes.on('error', (err) => {
+//           finish({
+//             networkError: true,
+//             status: 502,
+//             headers: {},
+//             bodyBuffer: Buffer.alloc(0),
+//             errorMessage: String(err?.message || err)
+//           })
+//         })
+//       }
+//     )
+//
+//     proxyReq.setTimeout(timeoutMs, () => {
+//       proxyReq.destroy(new Error(`Upstream did not respond within ${timeoutMs}ms`))
+//     })
+//
+//     proxyReq.on('error', (err) => {
+//       finish({
+//         networkError: true,
+//         status: 502,
+//         headers: {},
+//         bodyBuffer: Buffer.alloc(0),
+//         errorMessage: String(err?.message || err)
+//       })
+//     })
+//
+//     if (payload !== null && payload.length > 0) {
+//       proxyReq.write(payload)
+//     }
+//     proxyReq.end()
+//   })
+// }
+//
+// async function handleProxyRequest(
+//   req,
+//   res,
+//   upstreamPath,
+//   { backendBaseUrl, fallbackBackendUrl, upstreamTimeoutMs, maxBodyBytes }
+// ) {
+//   res.setHeader('Vary', 'Origin')
+//   res.setHeader('Cache-Control', 'no-store')
+//
+//   const method = String(req.method || 'GET').toUpperCase()
+//   if (!PROXY_ALLOWED_METHODS.has(method)) {
+//     res.setHeader('Allow', PROXY_ALLOW_HEADER)
+//     sendJson(res, 405, { error: 'Method Not Allowed' })
+//     return
+//   }
+//
+//   if (method === 'OPTIONS') {
+//     res.setHeader('Allow', PROXY_ALLOW_HEADER)
+//     res.statusCode = 204
+//     res.end()
+//     return
+//   }
+//
+//   let payload = null
+//   if (method !== 'GET' && method !== 'HEAD') {
+//     payload = await readBodyBuffer(req, maxBodyBytes)
+//   }
+//
+//   const primaryUrl = new URL(upstreamPath, backendBaseUrl)
+//   const headers = buildProxyHeaders(req, payload)
+//
+//   let upstream = await dispatchUpstream(primaryUrl, method, headers, payload, upstreamTimeoutMs)
+//
+//   const primaryPreview = upstream.bodyBuffer.subarray(0, 4096).toString('utf8')
+//   const primaryContentType = String(upstream.headers['content-type'] || '')
+//   const primaryWasCfChallenge = isCloudflareChallenge(
+//     upstream.status,
+//     primaryPreview,
+//     primaryContentType
+//   )
+//
+//   let fallbackOrigin = ''
+//   if (fallbackBackendUrl) {
+//     try {
+//       fallbackOrigin = new URL(fallbackBackendUrl).origin
+//     } catch {
+//       fallbackOrigin = ''
+//     }
+//   }
+//
+//   const shouldFailover =
+//     Boolean(fallbackOrigin) &&
+//     primaryUrl.origin !== fallbackOrigin &&
+//     (upstream.networkError ||
+//       upstream.status === 502 ||
+//       upstream.status === 504 ||
+//       primaryWasCfChallenge)
+//
+//   // Gene - Dec, 11, 2026: track proxy failover state and forward safe DB/server diagnostic headers
+//   let usedFailover = false
+//
+//   if (shouldFailover) {
+//     console.warn(
+//       `[Proxy] Upstream ${primaryUrl.origin} returned ${
+//         upstream.networkError ? 'network error' : `HTTP ${upstream.status}`
+//       }. Failing over to ${fallbackOrigin}...`
+//     )
+//     const fallbackUrl = new URL(upstreamPath, fallbackBackendUrl)
+//     const fallback = await dispatchUpstream(fallbackUrl, method, headers, payload, upstreamTimeoutMs)
+//     const fallbackPreview = fallback.bodyBuffer.subarray(0, 4096).toString('utf8')
+//     const fallbackContentType = String(fallback.headers['content-type'] || '')
+//     const fallbackWasCfChallenge = isCloudflareChallenge(
+//       fallback.status,
+//       fallbackPreview,
+//       fallbackContentType
+//     )
+//
+//     if (
+//       !fallback.networkError &&
+//       !fallbackWasCfChallenge &&
+//       (fallback.status < 500 || upstream.networkError || primaryWasCfChallenge)
+//     ) {
+//       upstream = fallback
+//       usedFailover = true
+//     }
+//   }
+//
+//   if (upstream.networkError) {
+//     console.error(`[Proxy] Upstream connection failure on ${method} ${upstreamPath}: ${upstream.errorMessage}`)
+//     sendJson(res, 502, {
+//       error: 'Bad Gateway',
+//       message: 'Unable to reach the SwitchFiber API server.'
+//     })
+//     return
+//   }
+//
+//   res.statusCode = upstream.status
+//   res.setHeader('X-Proxy-Failover', usedFailover ? '1' : '0')
+//   for (const [incomingKey, outgoingKey] of SAFE_UPSTREAM_DIAG_HEADERS) {
+//     const val = upstream.headers?.[incomingKey]
+//     if (typeof val === 'string' && val.trim()) {
+//       res.setHeader(outgoingKey, val.trim())
+//     }
+//   }
+//   if (upstream.headers['content-type']) {
+//     res.setHeader('Content-Type', upstream.headers['content-type'])
+//   }
+//   if (upstream.headers['content-disposition']) {
+//     res.setHeader('Content-Disposition', upstream.headers['content-disposition'])
+//   }
+//
+//   if (method === 'HEAD') {
+//     if (upstream.headers['content-length']) {
+//       res.setHeader('Content-Length', upstream.headers['content-length'])
+//     }
+//     res.end()
+//     return
+//   }
+//
+//   res.setHeader('Content-Length', upstream.bodyBuffer.length)
+//   res.end(upstream.bodyBuffer)
+// }
+
+// Gene - Dec, 12, 2026: ask upstream for identity encoding and stream proxy responses with fast gzip
+const FAILOVER_INSPECT_STATUSES = new Set([403, 502, 503, 504])
+
 function buildProxyHeaders(req, payload) {
   const headers = {
     Accept: String(req.headers?.accept || 'application/json, */*'),
+    'Accept-Encoding': 'identity',
     'User-Agent': String(req.headers?.['user-agent'] || DEFAULT_USER_AGENT)
   }
 
@@ -449,7 +656,7 @@ function buildProxyHeaders(req, payload) {
   return headers
 }
 
-function dispatchUpstream(url, method, headers, payload, timeoutMs) {
+function openUpstreamRequest(url, method, headers, payload, timeoutMs) {
   const isHttpsUrl = url.protocol === 'https:'
   const client = isHttpsUrl ? https : http
 
@@ -466,24 +673,12 @@ function dispatchUpstream(url, method, headers, payload, timeoutMs) {
       url,
       { method, agent: isHttpsUrl ? httpsAgent : undefined, headers },
       (proxyRes) => {
-        const chunks = []
-        proxyRes.on('data', (chunk) => chunks.push(chunk))
-        proxyRes.on('end', () => {
-          finish({
-            networkError: false,
-            status: proxyRes.statusCode || 502,
-            headers: proxyRes.headers || {},
-            bodyBuffer: Buffer.concat(chunks)
-          })
-        })
-        proxyRes.on('error', (err) => {
-          finish({
-            networkError: true,
-            status: 502,
-            headers: {},
-            bodyBuffer: Buffer.alloc(0),
-            errorMessage: String(err?.message || err)
-          })
+        finish({
+          networkError: false,
+          status: proxyRes.statusCode || 502,
+          headers: proxyRes.headers || {},
+          proxyReq,
+          proxyRes
         })
       }
     )
@@ -497,7 +692,8 @@ function dispatchUpstream(url, method, headers, payload, timeoutMs) {
         networkError: true,
         status: 502,
         headers: {},
-        bodyBuffer: Buffer.alloc(0),
+        proxyReq,
+        proxyRes: null,
         errorMessage: String(err?.message || err)
       })
     })
@@ -507,6 +703,208 @@ function dispatchUpstream(url, method, headers, payload, timeoutMs) {
     }
     proxyReq.end()
   })
+}
+
+function bufferUpstreamResponse(proxyRes) {
+  return new Promise((resolve) => {
+    if (!proxyRes) {
+      resolve({
+        networkError: true,
+        bodyBuffer: Buffer.alloc(0),
+        errorMessage: 'Upstream response stream is missing'
+      })
+      return
+    }
+
+    const chunks = []
+    let settled = false
+    const finish = (result) => {
+      if (!settled) {
+        settled = true
+        resolve(result)
+      }
+    }
+
+    proxyRes.on('data', (chunk) => chunks.push(chunk))
+    proxyRes.on('end', () => {
+      finish({
+        networkError: false,
+        bodyBuffer: Buffer.concat(chunks)
+      })
+    })
+    proxyRes.on('error', (err) => {
+      finish({
+        networkError: true,
+        bodyBuffer: Buffer.alloc(0),
+        errorMessage: String(err?.message || err)
+      })
+    })
+  })
+}
+
+function shouldGzipProxyResponse(req, status, upstreamHeaders, knownByteLength) {
+  if (req.method === 'HEAD' || status === 204 || status === 304) return false
+  if (upstreamHeaders?.['content-encoding']) return false
+  const baseMime = String(upstreamHeaders?.['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase()
+  if (!isCompressible(baseMime) && !baseMime.endsWith('+json')) return false
+  const acceptEncoding = String(req.headers?.['accept-encoding'] || '')
+  if (!/\bgzip\b/i.test(acceptEncoding)) return false
+  if (Number.isFinite(knownByteLength) && knownByteLength >= 0 && knownByteLength <= 1024) {
+    return false
+  }
+  return true
+}
+
+function writeProxyHeaders(
+  res,
+  status,
+  upstreamHeaders,
+  { usedFailover, isGzip, includeContentLength, contentLengthValue }
+) {
+  res.statusCode = status
+  res.setHeader('X-Proxy-Failover', usedFailover ? '1' : '0')
+  for (const [incomingKey, outgoingKey] of SAFE_UPSTREAM_DIAG_HEADERS) {
+    const val = upstreamHeaders?.[incomingKey]
+    if (typeof val === 'string' && val.trim()) {
+      res.setHeader(outgoingKey, val.trim())
+    }
+  }
+  if (upstreamHeaders?.['content-type']) {
+    res.setHeader('Content-Type', upstreamHeaders['content-type'])
+  }
+  if (upstreamHeaders?.['content-disposition']) {
+    res.setHeader('Content-Disposition', upstreamHeaders['content-disposition'])
+  }
+  if (upstreamHeaders?.['content-encoding'] && !isGzip) {
+    res.setHeader('Content-Encoding', upstreamHeaders['content-encoding'])
+  }
+  if (isGzip) {
+    res.setHeader('Content-Encoding', 'gzip')
+    res.setHeader('Vary', 'Origin, Accept-Encoding')
+  } else if (includeContentLength && contentLengthValue !== undefined) {
+    res.setHeader('Content-Length', contentLengthValue)
+  }
+}
+
+function streamUpstreamToClient(req, res, upstream, { usedFailover, method }) {
+  const { status, headers: upstreamHeaders, proxyReq, proxyRes } = upstream
+
+  if (method === 'HEAD' || status === 204 || status === 304) {
+    const rawLen = upstreamHeaders?.['content-length']
+    writeProxyHeaders(res, status, upstreamHeaders, {
+      usedFailover,
+      isGzip: false,
+      includeContentLength: method === 'HEAD' && rawLen !== undefined && rawLen !== '',
+      contentLengthValue: rawLen
+    })
+    if (proxyRes) {
+      proxyRes.on('error', () => {})
+      proxyRes.resume()
+    }
+    res.end()
+    return Promise.resolve()
+  }
+
+  const rawLen = upstreamHeaders?.['content-length']
+  const parsedLen = rawLen !== undefined && rawLen !== '' ? Number(rawLen) : NaN
+  const isGzip = shouldGzipProxyResponse(req, status, upstreamHeaders, parsedLen)
+
+  writeProxyHeaders(res, status, upstreamHeaders, {
+    usedFailover,
+    isGzip,
+    includeContentLength: !isGzip && rawLen !== undefined && rawLen !== '',
+    contentLengthValue: rawLen
+  })
+
+  return new Promise((resolve) => {
+    let settled = false
+    let gzipStream = null
+
+    const finish = () => {
+      if (!settled) {
+        settled = true
+        resolve()
+      }
+    }
+
+    const abortAll = (err) => {
+      if (proxyRes && !proxyRes.destroyed) proxyRes.destroy()
+      if (proxyReq && !proxyReq.destroyed) proxyReq.destroy()
+      if (gzipStream && !gzipStream.destroyed) gzipStream.destroy()
+      if (!res.destroyed && !res.writableEnded) {
+        res.destroy(err)
+      }
+      finish()
+    }
+
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        if (proxyRes && !proxyRes.destroyed) proxyRes.destroy()
+        if (proxyReq && !proxyReq.destroyed) proxyReq.destroy()
+        if (gzipStream && !gzipStream.destroyed) gzipStream.destroy()
+      }
+      finish()
+    })
+
+    res.on('finish', finish)
+    res.on('error', abortAll)
+    if (proxyRes) {
+      proxyRes.on('error', abortAll)
+    }
+
+    if (!proxyRes) {
+      res.end()
+      finish()
+      return
+    }
+
+    if (isGzip) {
+      gzipStream = zlib.createGzip({ level: zlib.constants.Z_BEST_SPEED })
+      gzipStream.on('error', abortAll)
+      proxyRes.pipe(gzipStream).pipe(res)
+    } else {
+      proxyRes.pipe(res)
+    }
+  })
+}
+
+function sendBufferedUpstreamToClient(req, res, status, upstreamHeaders, bodyBuffer, { usedFailover, method }) {
+  if (method === 'HEAD' || status === 204 || status === 304) {
+    const rawLen = upstreamHeaders?.['content-length']
+    const lenVal = rawLen !== undefined && rawLen !== '' ? rawLen : bodyBuffer.length
+    writeProxyHeaders(res, status, upstreamHeaders, {
+      usedFailover,
+      isGzip: false,
+      includeContentLength: method === 'HEAD',
+      contentLengthValue: lenVal
+    })
+    res.end()
+    return
+  }
+
+  const isGzip = shouldGzipProxyResponse(req, status, upstreamHeaders, bodyBuffer.length)
+  if (isGzip) {
+    const compressed = zlib.gzipSync(bodyBuffer, { level: zlib.constants.Z_BEST_SPEED })
+    writeProxyHeaders(res, status, upstreamHeaders, {
+      usedFailover,
+      isGzip: true,
+      includeContentLength: true,
+      contentLengthValue: compressed.length
+    })
+    res.end(compressed)
+    return
+  }
+
+  writeProxyHeaders(res, status, upstreamHeaders, {
+    usedFailover,
+    isGzip: false,
+    includeContentLength: true,
+    contentLengthValue: bodyBuffer.length
+  })
+  res.end(bodyBuffer)
 }
 
 async function handleProxyRequest(
@@ -540,16 +938,6 @@ async function handleProxyRequest(
   const primaryUrl = new URL(upstreamPath, backendBaseUrl)
   const headers = buildProxyHeaders(req, payload)
 
-  let upstream = await dispatchUpstream(primaryUrl, method, headers, payload, upstreamTimeoutMs)
-
-  const primaryPreview = upstream.bodyBuffer.subarray(0, 4096).toString('utf8')
-  const primaryContentType = String(upstream.headers['content-type'] || '')
-  const primaryWasCfChallenge = isCloudflareChallenge(
-    upstream.status,
-    primaryPreview,
-    primaryContentType
-  )
-
   let fallbackOrigin = ''
   if (fallbackBackendUrl) {
     try {
@@ -558,46 +946,93 @@ async function handleProxyRequest(
       fallbackOrigin = ''
     }
   }
+  const canFailover = Boolean(fallbackOrigin) && primaryUrl.origin !== fallbackOrigin
 
-  const shouldFailover =
-    Boolean(fallbackOrigin) &&
-    primaryUrl.origin !== fallbackOrigin &&
-    (upstream.networkError ||
-      upstream.status === 502 ||
-      upstream.status === 504 ||
-      primaryWasCfChallenge)
+  const primary = await openUpstreamRequest(primaryUrl, method, headers, payload, upstreamTimeoutMs)
 
-  // Gene - Dec, 11, 2026: track proxy failover state and forward safe DB/server diagnostic headers
-  let usedFailover = false
-
-  if (shouldFailover) {
-    console.warn(
-      `[Proxy] Upstream ${primaryUrl.origin} returned ${
-        upstream.networkError ? 'network error' : `HTTP ${upstream.status}`
-      }. Failing over to ${fallbackOrigin}...`
-    )
-    const fallbackUrl = new URL(upstreamPath, fallbackBackendUrl)
-    const fallback = await dispatchUpstream(fallbackUrl, method, headers, payload, upstreamTimeoutMs)
-    const fallbackPreview = fallback.bodyBuffer.subarray(0, 4096).toString('utf8')
-    const fallbackContentType = String(fallback.headers['content-type'] || '')
-    const fallbackWasCfChallenge = isCloudflareChallenge(
-      fallback.status,
-      fallbackPreview,
-      fallbackContentType
-    )
-
-    if (
-      !fallback.networkError &&
-      !fallbackWasCfChallenge &&
-      (fallback.status < 500 || upstream.networkError || primaryWasCfChallenge)
-    ) {
-      upstream = fallback
-      usedFailover = true
-    }
+  // Stream immediately when upstream answers cleanly or failover cannot apply
+  if (!primary.networkError && (!canFailover || !FAILOVER_INSPECT_STATUSES.has(primary.status))) {
+    await streamUpstreamToClient(req, res, primary, { usedFailover: false, method })
+    return
   }
 
-  if (upstream.networkError) {
-    console.error(`[Proxy] Upstream connection failure on ${method} ${upstreamPath}: ${upstream.errorMessage}`)
+  let primaryBuf = { networkError: primary.networkError, bodyBuffer: Buffer.alloc(0), errorMessage: primary.errorMessage }
+  let primaryWasCfChallenge = false
+
+  if (!primary.networkError) {
+    primaryBuf = await bufferUpstreamResponse(primary.proxyRes)
+    const primaryPreview = primaryBuf.bodyBuffer.subarray(0, 4096).toString('utf8')
+    const primaryContentType = String(primary.headers['content-type'] || '')
+    primaryWasCfChallenge = isCloudflareChallenge(primary.status, primaryPreview, primaryContentType)
+  }
+
+  const primaryFailed = primary.networkError || primaryBuf.networkError
+  const shouldFailover =
+    canFailover &&
+    (primaryFailed ||
+      primary.status === 502 ||
+      primary.status === 504 ||
+      primaryWasCfChallenge)
+
+  if (!shouldFailover) {
+    if (primaryFailed) {
+      const errMsg = primary.errorMessage || primaryBuf.errorMessage || 'Upstream network error'
+      console.error(`[Proxy] Upstream connection failure on ${method} ${upstreamPath}: ${errMsg}`)
+      sendJson(res, 502, {
+        error: 'Bad Gateway',
+        message: 'Unable to reach the SwitchFiber API server.'
+      })
+      return
+    }
+
+    sendBufferedUpstreamToClient(req, res, primary.status, primary.headers, primaryBuf.bodyBuffer, {
+      usedFailover: false,
+      method
+    })
+    return
+  }
+
+  console.warn(
+    `[Proxy] Upstream ${primaryUrl.origin} returned ${
+      primaryFailed ? 'network error' : `HTTP ${primary.status}`
+    }. Failing over to ${fallbackOrigin}...`
+  )
+
+  const fallbackUrl = new URL(upstreamPath, fallbackBackendUrl)
+  const fallback = await openUpstreamRequest(fallbackUrl, method, headers, payload, upstreamTimeoutMs)
+
+  if (!fallback.networkError && fallback.status < 500 && fallback.status !== 403) {
+    await streamUpstreamToClient(req, res, fallback, { usedFailover: true, method })
+    return
+  }
+
+  let fallbackBuf = { networkError: fallback.networkError, bodyBuffer: Buffer.alloc(0), errorMessage: fallback.errorMessage }
+  let fallbackWasCfChallenge = false
+
+  if (!fallback.networkError) {
+    fallbackBuf = await bufferUpstreamResponse(fallback.proxyRes)
+    const fallbackPreview = fallbackBuf.bodyBuffer.subarray(0, 4096).toString('utf8')
+    const fallbackContentType = String(fallback.headers['content-type'] || '')
+    fallbackWasCfChallenge = isCloudflareChallenge(fallback.status, fallbackPreview, fallbackContentType)
+  }
+
+  const fallbackFailed = fallback.networkError || fallbackBuf.networkError
+  const useFallback =
+    !fallbackFailed &&
+    !fallbackWasCfChallenge &&
+    (fallback.status < 500 || primaryFailed || primaryWasCfChallenge)
+
+  if (useFallback) {
+    sendBufferedUpstreamToClient(req, res, fallback.status, fallback.headers, fallbackBuf.bodyBuffer, {
+      usedFailover: true,
+      method
+    })
+    return
+  }
+
+  if (primaryFailed) {
+    const errMsg = fallback.errorMessage || fallbackBuf.errorMessage || primary.errorMessage || primaryBuf.errorMessage || 'Upstream network error'
+    console.error(`[Proxy] Upstream connection failure on ${method} ${upstreamPath}: ${errMsg}`)
     sendJson(res, 502, {
       error: 'Bad Gateway',
       message: 'Unable to reach the SwitchFiber API server.'
@@ -605,31 +1040,10 @@ async function handleProxyRequest(
     return
   }
 
-  res.statusCode = upstream.status
-  res.setHeader('X-Proxy-Failover', usedFailover ? '1' : '0')
-  for (const [incomingKey, outgoingKey] of SAFE_UPSTREAM_DIAG_HEADERS) {
-    const val = upstream.headers?.[incomingKey]
-    if (typeof val === 'string' && val.trim()) {
-      res.setHeader(outgoingKey, val.trim())
-    }
-  }
-  if (upstream.headers['content-type']) {
-    res.setHeader('Content-Type', upstream.headers['content-type'])
-  }
-  if (upstream.headers['content-disposition']) {
-    res.setHeader('Content-Disposition', upstream.headers['content-disposition'])
-  }
-
-  if (method === 'HEAD') {
-    if (upstream.headers['content-length']) {
-      res.setHeader('Content-Length', upstream.headers['content-length'])
-    }
-    res.end()
-    return
-  }
-
-  res.setHeader('Content-Length', upstream.bodyBuffer.length)
-  res.end(upstream.bodyBuffer)
+  sendBufferedUpstreamToClient(req, res, primary.status, primary.headers, primaryBuf.bodyBuffer, {
+    usedFailover: false,
+    method
+  })
 }
 
 function serveStaticOrSpa(req, res, rawPathname, resolvedDist) {

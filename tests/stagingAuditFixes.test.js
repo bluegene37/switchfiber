@@ -192,4 +192,24 @@ describe('Staging Audit Fixes Suite', () => {
     assert.equal(autoSeedRes.linked.length, 1)
     assert.deepEqual(seedLinks[0], { id: 1, accessLevelId: 4, menuId: 99 })
   })
+
+  // Gene - Dec, 12, 2026: keep /Payments out of initial Promise.allSettled in AccountingDashboard so it only loads on empty invoices
+  it('AccountingDashboard skips eager /Payments in Promise.allSettled and fetches /Payments only as fallback', () => {
+    const activeDash = stripBlockComments(read('src/views/AccountingDashboard.vue'))
+      .split('\n')
+      .filter(l => !l.trim().startsWith('//'))
+      .join('\n')
+
+    const settledMatch = activeDash.match(/await\s+Promise\.allSettled\(\s*\[([\s\S]*?)\]\s*\)/)
+    assert.ok(settledMatch, 'Expected Promise.allSettled([...]) in active AccountingDashboard code')
+    assert.ok(
+      !settledMatch[1].includes("'/Payments'"),
+      'Promise.allSettled in AccountingDashboard must not eagerly fetch /Payments'
+    )
+    assert.match(
+      activeDash,
+      /if\s*\(!Array\.isArray\(loadedInvoices\)\s*\|\|\s*loadedInvoices\.length === 0\)\s*\{[\s\S]*?apiClient\.get\('\/Payments'\)/,
+      'AccountingDashboard must fetch /Payments only when loadedInvoices is empty'
+    )
+  })
 })

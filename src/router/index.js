@@ -154,6 +154,11 @@ const router = createRouter({
       component: () => import('../views/AccountingDashboard.vue'),
       meta: { requiresAuth: true }
     },
+    // Gene - Dec, 12, 2026: redirect /accounting shorthand to the accounting dashboard
+    {
+      path: '/accounting',
+      redirect: '/dashboard/accounting'
+    },
     {
       path: '/lcp',
       name: 'lcp',

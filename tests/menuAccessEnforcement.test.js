@@ -81,6 +81,7 @@ describe('Route paths resolve to the code that governs them', () => {
     assert.equal(menuCodeForPath('/access_level_menu'), 'users-management.access-level')
     assert.equal(menuCodeForPath('/lcp-nap-locations'), 'lcp-nap-locations.map')
     assert.equal(menuCodeForPath('/logs'), 'audit-trail.all')
+    assert.equal(menuCodeForPath('/accounting'), 'dashboard.accounting')
   })
 
   test('a child path inherits its parent screen without an explicit entry', () => {

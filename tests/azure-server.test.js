@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 
 // import { createAppServer, isCloudflareChallenge } from '../server.js'
 // Gene - Nov, 29, 2026: Also import resolveServerProxyConfig to test staging proxy isolation
@@ -320,6 +321,137 @@ describe('Azure App Service Server (server.js)', () => {
     assert.equal(res.status, 413)
     assert.equal(data.error, 'Payload Too Large')
     assert.equal(primaryRequests.length, 0)
+  })
+
+  // Gene - Dec, 12, 2026: verify proxy requests identity upstream, fast-gzips JSON responses, and streams chunks without buffering
+  it('gzips large JSON responses for gzip clients while requesting identity upstream and preserves raw identity responses', async () => {
+    const bigPayload = JSON.stringify({
+      items: Array.from({ length: 120 }, (_, i) => ({ id: i + 1, name: `Subscriber Record ${i + 1}` }))
+    })
+    assert.ok(Buffer.byteLength(bigPayload) > 2048)
+
+    primaryHandler = (_record, _req, res) => {
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Content-Length', Buffer.byteLength(bigPayload))
+      res.end(bigPayload)
+    }
+
+    const rawGet = (urlPath, acceptEncoding) =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          { host: '127.0.0.1', port: appPort, path: urlPath, method: 'GET', agent: false, headers: { 'Accept-Encoding': acceptEncoding } },
+          (res) => {
+            const chunks = []
+            res.on('data', (c) => chunks.push(c))
+            res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
+          }
+        )
+        req.on('error', reject)
+        req.end()
+      })
+
+    const gzipRes = await rawGet('/api/Invoice', 'gzip, deflate')
+    assert.equal(gzipRes.status, 200)
+    assert.equal(gzipRes.headers['content-encoding'], 'gzip')
+    assert.match(gzipRes.headers.vary || '', /Accept-Encoding/i)
+    assert.equal(zlib.gunzipSync(gzipRes.body).toString('utf8'), bigPayload)
+    assert.equal(primaryRequests[0].headers['accept-encoding'], 'identity')
+
+    const idRes = await rawGet('/api/Invoice', 'identity')
+    assert.equal(idRes.status, 200)
+    assert.equal(idRes.headers['content-encoding'], undefined)
+    assert.equal(idRes.body.toString('utf8'), bigPayload)
+    assert.equal(primaryRequests[1].headers['accept-encoding'], 'identity')
+  })
+
+  it('streams upstream response chunks incrementally without full-body buffering', async () => {
+    let releaseSecondChunk
+    const secondChunkGate = new Promise((resolve) => {
+      releaseSecondChunk = resolve
+    })
+
+    primaryHandler = async (_record, _req, res) => {
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json')
+      res.write('{"part":1')
+      await secondChunkGate
+      res.end(',"part":2}')
+    }
+
+    const streamed = await new Promise((resolve, reject) => {
+      const chunks = []
+      let released = false
+      const req = http.request(
+        { host: '127.0.0.1', port: appPort, path: '/api/StreamCheck', method: 'GET', agent: false, headers: { 'Accept-Encoding': 'identity' } },
+        (res) => {
+          res.on('data', (chunk) => {
+            chunks.push(chunk)
+            if (!released && Buffer.concat(chunks).toString('utf8').includes('"part":1')) {
+              released = true
+              releaseSecondChunk()
+            }
+          })
+          res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }))
+        }
+      )
+      req.setTimeout(3000, () => req.destroy(new Error('Streaming test timed out (proxy buffered chunk)')))
+      req.on('error', reject)
+      req.end()
+    })
+
+    assert.equal(streamed.status, 200)
+    assert.deepEqual(JSON.parse(streamed.body), { part: 1, part: 2 })
+  })
+
+  it('skips gzip on binary image responses and 204 No Content responses', async () => {
+    const fakePng = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(2048, 0xab)])
+
+    primaryHandler = (_record, _req, res) => {
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'image/png')
+      res.setHeader('Content-Length', fakePng.length)
+      res.end(fakePng)
+    }
+
+    const binRes = await new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: appPort, path: '/api/LCPNapLocations/1/GetReadingImage', method: 'GET', agent: false, headers: { 'Accept-Encoding': 'gzip' } },
+        (res) => {
+          const chunks = []
+          res.on('data', (c) => chunks.push(c))
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
+        }
+      )
+      req.on('error', reject)
+      req.end()
+    })
+
+    assert.equal(binRes.status, 200)
+    assert.equal(binRes.headers['content-encoding'], undefined)
+    assert.equal(Buffer.compare(binRes.body, fakePng), 0)
+
+    primaryHandler = (_record, _req, res) => {
+      res.statusCode = 204
+      res.end()
+    }
+
+    const noContentRes = await new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: appPort, path: '/api/Users/999999', method: 'GET', agent: false, headers: { 'Accept-Encoding': 'gzip' } },
+        (res) => {
+          const chunks = []
+          res.on('data', (c) => chunks.push(c))
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
+        }
+      )
+      req.on('error', reject)
+      req.end()
+    })
+
+    assert.equal(noContentRes.status, 204)
+    assert.equal(noContentRes.headers['content-encoding'], undefined)
+    assert.equal(noContentRes.body.length, 0)
   })
 })
 

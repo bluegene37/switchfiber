@@ -63,6 +63,12 @@ describe('Router & Browser Tab Title Suite', () => {
         `Expected router to define route path: ${route}`
       )
     }
+
+    assert.match(
+      content,
+      /path:\s*'\/accounting'[\s\S]*?redirect:\s*'\/dashboard\/accounting'/,
+      'Router must redirect /accounting shorthand to /dashboard/accounting'
+    )
   })
 
   test('Router redirects root path / dynamically to landing for authenticated users and login for guests', () => {

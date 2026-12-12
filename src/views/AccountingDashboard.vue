@@ -684,16 +684,54 @@ const loadFinancialData = async () => {
       apiClient.get('/Payment').catch(() => apiClient.get('/Payments'))
     ])
 */
-    // Gene - Nov 7, 2026: Query plural /Payments directly matching the updated Payments API controller
-    const [invRes, billingRes, planRes, paymentRes] = await Promise.allSettled([
-      // apiClient.get('/Invoices').catch(() => apiClient.get('/Invoice')),
-      // Gene - Dec, 12, 2026: read populated /Invoice first and fall back to /Invoices when empty or failed
-      apiClient.get('/Invoice')
-        .then(res => (unwrap(res).length > 0 ? res : apiClient.get('/Invoices').catch(() => res)))
-        .catch(() => apiClient.get('/Invoices')),
-      apiClient.get('/BillingDetails'),
-      apiClient.get('/Plans'),
-      apiClient.get('/Payments')
+    // // Gene - Nov 7, 2026: Query plural /Payments directly matching the updated Payments API controller
+    // const [invRes, billingRes, planRes, paymentRes] = await Promise.allSettled([
+    //   // apiClient.get('/Invoices').catch(() => apiClient.get('/Invoice')),
+    //   // Gene - Dec, 12, 2026: read populated /Invoice first and fall back to /Invoices when empty or failed
+    //   apiClient.get('/Invoice')
+    //     .then(res => (unwrap(res).length > 0 ? res : apiClient.get('/Invoices').catch(() => res)))
+    //     .catch(() => apiClient.get('/Invoices')),
+    //   apiClient.get('/BillingDetails'),
+    //   apiClient.get('/Plans'),
+    //   apiClient.get('/Payments')
+    // ])
+    //
+    // let loadedInvoices = []
+    // if (invRes.status === 'fulfilled') {
+    //   loadedInvoices = unwrap(invRes.value)
+    // }
+    //
+    // if (billingRes.status === 'fulfilled') {
+    //   billingDetails.value = unwrap(billingRes.value)
+    // }
+    //
+    // if (planRes.status === 'fulfilled') {
+    //   plans.value = unwrap(planRes.value)
+    // }
+    //
+    // let loadedPayments = []
+    // if (paymentRes.status === 'fulfilled') {
+    //   loadedPayments = unwrap(paymentRes.value)
+    // }
+    // Gene - Dec, 12, 2026: skip eager /Payments download and apply billing/plans as they arrive
+    const invoiceTask = apiClient.get('/Invoice')
+      .then(res => (unwrap(res).length > 0 ? res : apiClient.get('/Invoices').catch(() => res)))
+      .catch(() => apiClient.get('/Invoices'))
+
+    const billingTask = apiClient.get('/BillingDetails').then(res => {
+      billingDetails.value = unwrap(res)
+      return res
+    })
+
+    const planTask = apiClient.get('/Plans').then(res => {
+      plans.value = unwrap(res)
+      return res
+    })
+
+    const [invRes] = await Promise.allSettled([
+      invoiceTask,
+      billingTask,
+      planTask
     ])
 
     let loadedInvoices = []
@@ -701,17 +739,15 @@ const loadFinancialData = async () => {
       loadedInvoices = unwrap(invRes.value)
     }
 
-    if (billingRes.status === 'fulfilled') {
-      billingDetails.value = unwrap(billingRes.value)
-    }
-
-    if (planRes.status === 'fulfilled') {
-      plans.value = unwrap(planRes.value)
-    }
-
     let loadedPayments = []
-    if (paymentRes.status === 'fulfilled') {
-      loadedPayments = unwrap(paymentRes.value)
+    let paymentFailed = false
+    if (!Array.isArray(loadedInvoices) || loadedInvoices.length === 0) {
+      try {
+        const paymentRes = await apiClient.get('/Payments')
+        loadedPayments = unwrap(paymentRes)
+      } catch {
+        paymentFailed = true
+      }
     }
 
     // If server invoices table has real records, use them;
@@ -778,7 +814,9 @@ const loadFinancialData = async () => {
       isDegraded.value = false
     } else {
       invoices.value = generateFallbackInvoices()
-      isDegraded.value = (invRes.status === 'rejected' && paymentRes.status === 'rejected')
+      // isDegraded.value = (invRes.status === 'rejected' && paymentRes.status === 'rejected')
+      // Gene - Dec, 12, 2026: check fallback /Payments failure flag instead of paymentRes
+      isDegraded.value = (invRes.status === 'rejected' && paymentFailed)
     }
   } catch (err) {
     console.warn('[AccountingDashboard] Error loading live financial data, applying fallback:', err)
