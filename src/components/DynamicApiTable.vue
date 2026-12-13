@@ -1275,7 +1275,9 @@
       <!-- Gene - Dec, 13, 2026: make room in Actions column for per-row Audit History button -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 13, 2026: make room in Actions column for Team/User assign button on JO and SO -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
+      <!-- Gene - Dec, 13, 2026: widen RadiusUser Actions column so the JO icon fits next to SO icons -->
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1367,6 +1369,16 @@
             </template>
             <!-- Gene - Nov, 26, 2026: Per-row Subscriber actions: jump to Active Service Order / History and auto-create & fill Service Order -->
             <template v-if="isRadiusUserEndpoint">
+              <!-- Gene - Dec, 13, 2026: small JO icon to jump from a Subscriber row to its linked Job Order -->
+              <Button
+                v-if="canAccessJobOrdersPage && hasSubscriberJoLookupKey(slotProps.data)"
+                :icon="locatingSubscriberJoKey === getSubscriberJoRowKey(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-clipboard'"
+                class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-subscriber-jo-btn"
+                v-tooltip.top="'View Job Order (JO)'"
+                aria-label="View Job Order"
+                :disabled="locatingSubscriberJoKey !== null"
+                @click="goToSubscriberJobOrder(slotProps.data)"
+              />
               <Button
                 v-if="getSubscriberSoSummary(slotProps.data).hasActive"
                 icon="pi pi-wrench"
@@ -5370,6 +5382,15 @@
             </template>
             <!-- Gene - Nov, 26, 2026: Go to Active Service Order & Auto-Create Service Order buttons in Subscriber View Details footer -->
             <template v-if="isRadiusUserEndpoint">
+              <!-- Gene - Dec, 13, 2026: jump to this subscriber's Job Order from View Details -->
+              <Button
+                v-if="canAccessJobOrdersPage && hasSubscriberJoLookupKey(viewFormData)"
+                label="View Job Order"
+                :icon="locatingSubscriberJoKey === getSubscriberJoRowKey(viewFormData) ? 'pi pi-spin pi-spinner' : 'pi pi-clipboard'"
+                class="p-button-outlined p-button-info p-button-sm rounded-3 px-3 sfa-tracker-subscriber-view-jo-btn"
+                :disabled="locatingSubscriberJoKey !== null"
+                @click="goToSubscriberJobOrder(viewFormData, { closeViewDialog: true })"
+              />
               <Button
                 v-if="getSubscriberSoSummary(viewFormData).hasActive"
                 label="Go to Active Service Order"
@@ -8958,6 +8979,12 @@ import {
   getSubscriberServiceOrderHistory,
   mapSubscriberToServiceOrderDraft
 } from '../utils/subscriberServiceOrder'
+// Gene - Dec, 13, 2026: Subscriber -> Job Order lookup and route helpers
+import {
+  getSubscriberJobOrderKeys,
+  buildSubscriberJobOrderRoute,
+  findJobOrderForSubscriber
+} from '../utils/subscriberJobOrder'
 import { useTheme } from '../composables/useTheme'
 import { DATE_PRESETS, CUSTOM_PRESET, resolveDatePreset, startOfDay, endOfDay } from '../utils/dateRangePresets'
 import { filterFormSections } from '../utils/formFieldSearch'
@@ -29555,6 +29582,73 @@ const goToSubscriberServiceOrderHistory = (record) => {
       allDates: '1'
     }
   })
+}
+
+// Gene - Dec, 13, 2026: resolve a Subscriber's linked Job Order and open it on /job-orders
+const canAccessJobOrdersPage = computed(() => canAccess('job-orders.all'))
+const locatingSubscriberJoKey = ref(null)
+
+const getSubscriberJoRowKey = (record) => {
+  const rec = unwrapRecordArg(record)
+  return getSubscriberJobOrderKeys(rec).rowKey
+}
+
+const hasSubscriberJoLookupKey = (record) => {
+  const rec = unwrapRecordArg(record)
+  return getSubscriberJobOrderKeys(rec).hasLookupKey
+}
+
+const goToSubscriberJobOrder = async (record, { closeViewDialog = false } = {}) => {
+  const rec = unwrapRecordArg(record)
+  if (!rec || locatingSubscriberJoKey.value !== null) return
+
+  const keys = getSubscriberJobOrderKeys(rec)
+  if (!keys.hasLookupKey) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Missing Lookup Info',
+      detail: 'Cannot look up Job Order without an Account # or Username.',
+      life: 3000
+    })
+    return
+  }
+
+  const label = keys.accountNo || keys.username || keys.fullName || 'this subscriber'
+  locatingSubscriberJoKey.value = keys.rowKey
+
+  try {
+    const { jobOrder } = await findJobOrderForSubscriber(rec, {
+      fetchJobOrdersPaged: (params) => JobOrderService.getJobOrdersPaged(params, { cancelOnNavigate: false })
+    })
+
+    if (!jobOrder) {
+      toast.add({
+        severity: 'info',
+        summary: 'No Job Order Found',
+        detail: `No Job Order found for ${label}. Older subscribers installed before JO tracking may not have one.`,
+        life: 4000
+      })
+      return
+    }
+
+    const targetRoute = buildSubscriberJobOrderRoute(jobOrder, rec)
+    if (!targetRoute) return
+
+    if (closeViewDialog) {
+      displayViewDialog.value = false
+    }
+    await router.push(targetRoute)
+  } catch (err) {
+    console.error('[DynamicApiTable] Error locating Job Order for Subscriber:', err)
+    toast.add({
+      severity: 'error',
+      summary: 'Lookup Failed',
+      detail: err?.message || 'Unable to look up the linked Job Order.',
+      life: 4000
+    })
+  } finally {
+    locatingSubscriberJoKey.value = null
+  }
 }
 
 const consumePendingServiceOrderDraft = async () => {

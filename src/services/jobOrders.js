@@ -1,4 +1,6 @@
 import apiClient from './api.js'
+// Gene - Dec, 13, 2026: parse /v2/JobOrders paged responses
+import { parseV2PagedResponse } from '../utils/v2ReadApi.js'
 
 // export const JobOrderService = {
 //   getJobOrders() {
@@ -42,6 +44,14 @@ export const JobOrderService = {
    */
   getJobOrdersByStatusDate(params) {
     return apiClient.get('/JobOrders/status-date', { params })
+  },
+  // Gene - Dec, 13, 2026: query paged Job Orders from /v2/JobOrders (used for Subscriber -> JO lookup)
+  async getJobOrdersPaged(params = {}, config = {}) {
+    const res = await apiClient.get('/v2/JobOrders', {
+      ...config,
+      params: params && Object.keys(params).length ? params : undefined
+    })
+    return parseV2PagedResponse(res)
   },
   getJobOrderById(id) {
     return apiClient.get(`/JobOrders/${id}`)
