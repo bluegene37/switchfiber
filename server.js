@@ -252,11 +252,22 @@ const DEFAULT_USER_AGENT =
 const PROXY_ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
 const PROXY_ALLOW_HEADER = 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS'
 
+// const FORWARDED_HEADER_MAP = [
+//   ['authorization', 'Authorization'],
+//   ['content-type', 'Content-Type'],
+//   ['accept-language', 'Accept-Language'],
+//   ['x-requested-with', 'X-Requested-With'],
+//   ['if-none-match', 'If-None-Match'],
+//   ['if-modified-since', 'If-Modified-Since']
+// ]
+// Gene - Dec, 13, 2026: forward v2 audit headers (X-Actor-Email, X-App-Source) to upstream API
 const FORWARDED_HEADER_MAP = [
   ['authorization', 'Authorization'],
   ['content-type', 'Content-Type'],
   ['accept-language', 'Accept-Language'],
   ['x-requested-with', 'X-Requested-With'],
+  ['x-actor-email', 'X-Actor-Email'],
+  ['x-app-source', 'X-App-Source'],
   ['if-none-match', 'If-None-Match'],
   ['if-modified-since', 'If-Modified-Since']
 ]
@@ -845,6 +856,13 @@ function writeProxyHeaders(
   }
   if (upstreamHeaders?.['content-disposition']) {
     res.setHeader('Content-Disposition', upstreamHeaders['content-disposition'])
+  }
+  // Gene - Dec, 13, 2026: forward Location and X-Email-Notification from v2 create/update responses
+  if (upstreamHeaders?.['location']) {
+    res.setHeader('Location', upstreamHeaders['location'])
+  }
+  if (upstreamHeaders?.['x-email-notification']) {
+    res.setHeader('X-Email-Notification', upstreamHeaders['x-email-notification'])
   }
   if (upstreamHeaders?.['content-encoding'] && !isGzip) {
     res.setHeader('Content-Encoding', upstreamHeaders['content-encoding'])

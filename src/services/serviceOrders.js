@@ -1,6 +1,9 @@
-import apiClient from './api.js'
+// import apiClient from './api.js'
+// Gene - Dec, 13, 2026: import v2 audit header helper for ServiceOrders v2 writes
+import apiClient, { buildV2AuditHeaders } from './api.js'
 // Gene - Nov, 24, 2026: Import dataUriToBlob for shared Service Order FormData image preservation and Create/Edit helpers
-import { dataUriToBlob } from '../utils/imageActions.js'
+// import { dataUriToBlob } from '../utils/imageActions.js'
+import { dataUriToBlob, fileResultToDataUrl, unwrapApiPayload } from '../utils/imageActions.js'
 // Gene - Dec, 2, 2026: Import formatLocalDateIso so calendar dates do not shift backward in UTC+8
 import { formatLocalDateIso } from '../utils/formatters.js'
 // Gene - Dec, 12, 2026: parse /api/v2 paged envelopes for ServiceOrders reads
@@ -104,8 +107,17 @@ export const SERVICE_ORDER_PHOTO_KEYS = new Set([
   'housefront'
 ])
 
+export const SERVICE_ORDER_IMAGE_SLOTS = [
+  { key: 'clientSignature', formKey: 'ClientSignature', legacyFileKey: 'clientSignatureFile', deleteKey: 'deleteClientSignature', fallbackFileName: 'clientSignature.jpg' },
+  { key: 'image1', formKey: 'Image1', legacyFileKey: 'image1File', deleteKey: 'deleteImage1', fallbackFileName: 'image1.jpg' },
+  { key: 'image2', formKey: 'Image2', legacyFileKey: 'image2File', deleteKey: 'deleteImage2', fallbackFileName: 'image2.jpg' },
+  { key: 'image3', formKey: 'Image3', legacyFileKey: 'image3File', deleteKey: 'deleteImage3', fallbackFileName: 'image3.jpg' },
+  { key: 'houseFrontPicture', formKey: 'HouseFrontPicture', legacyFileKey: 'houseFrontPictureFile', deleteKey: 'deleteHouseFrontPicture', fallbackFileName: 'houseFrontPicture.jpg' }
+]
+
 export const SERVICE_ORDER_NUMERIC_OR_DATE_KEYS = new Set([
   'id',
+  'assignedteamid',
   'itemquantity',
   'itemquantity1',
   'itemquantity2',
@@ -350,6 +362,366 @@ export function buildServiceOrderMultipartFormData({
   return form
 }
 
+// Gene - Dec, 13, 2026: v2 Service Orders helpers (Create JSON/FormData, safe PATCH, delete flags, image slot resolver, summary, and assignees)
+export function resolveServiceOrderImageSlot(slot) {
+  if (!slot) return null
+  return fileResultToDataUrl(slot) || null
+}
+
+export function normalizeServiceOrderImagesResponse(raw) {
+  const unwrapped = unwrapApiPayload(raw)
+  const empty = {
+    id: null,
+    clientSignature: null,
+    image1: null,
+    image2: null,
+    image3: null,
+    houseFrontPicture: null,
+    rawSlots: {}
+  }
+  if (!unwrapped || typeof unwrapped !== 'object') return empty
+
+  const result = {
+    id: unwrapped.id ?? unwrapped.Id ?? null,
+    clientSignature: null,
+    image1: null,
+    image2: null,
+    image3: null,
+    houseFrontPicture: null,
+    rawSlots: {}
+  }
+
+  for (const slot of SERVICE_ORDER_IMAGE_SLOTS) {
+    const rawSlot =
+      unwrapped[slot.key] !== undefined ? unwrapped[slot.key]
+        : (unwrapped[slot.formKey] !== undefined ? unwrapped[slot.formKey] : unwrapped[slot.legacyFileKey])
+    result.rawSlots[slot.key] = rawSlot ?? null
+    result[slot.key] = resolveServiceOrderImageSlot(rawSlot)
+  }
+
+  return result
+}
+
+export function extractServiceOrderImageUrl(imgData, colKey) {
+  if (!imgData || typeof imgData !== 'object') return null
+  const norm = normalizeSoKey(colKey)
+  const matched = SERVICE_ORDER_IMAGE_SLOTS.find(s =>
+    normalizeSoKey(s.key) === norm || (norm === 'housefront' && s.key === 'houseFrontPicture')
+  )
+  if (!matched) return null
+
+  const direct = imgData[matched.key]
+  if (typeof direct === 'string' && direct.trim()) return direct
+  const normalized = normalizeServiceOrderImagesResponse(imgData)
+  return normalized[matched.key] || null
+}
+
+function serializeSoScalarValue(key, val, {
+  payload = {},
+  serializeTime = null,
+  getFieldType = null,
+  numericAsNumber = false
+} = {}) {
+  if (val === undefined || val === null) return undefined
+  const lowerKey = normalizeSoKey(key)
+  const fieldType = typeof getFieldType === 'function' ? getFieldType(key) : ''
+
+  if (fieldType === 'time' || lowerKey === 'starttimestamp' || lowerKey === 'stoptimestamp') {
+    if (typeof serializeTime === 'function') {
+      const serialized = serializeTime(val, payload.assignedDate || payload.dateInstalled || null)
+      return serialized || undefined
+    }
+    if (val instanceof Date) {
+      return Number.isNaN(val.getTime()) ? undefined : val.toISOString()
+    }
+    const strVal = String(val).trim()
+    return (strVal === '' || strVal.toLowerCase() === 'null') ? undefined : strVal
+  }
+
+  if (fieldType === 'date' || lowerKey === 'createddate' || lowerKey === 'modifieddate' || lowerKey === 'dateinstalled' || lowerKey === 'techmodifieddate' || lowerKey === 'assigneddate') {
+    if (val instanceof Date) {
+      if (Number.isNaN(val.getTime())) return undefined
+      return SERVICE_ORDER_AUDIT_TIMESTAMP_KEYS.has(lowerKey)
+        ? val.toISOString()
+        : formatLocalDateIso(val)
+    }
+    const strVal = String(val).trim()
+    if (strVal === '' || strVal.toLowerCase() === 'null' || strVal.startsWith('0001-01-01')) return undefined
+    return strVal
+  }
+
+  if (lowerKey === 'assignedteamid' || lowerKey === 'servicecharge' || lowerKey === 'duration') {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : undefined
+    const strVal = String(val).trim()
+    if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
+    if (numericAsNumber && lowerKey === 'assignedteamid') {
+      const num = Number(strVal)
+      return Number.isFinite(num) && num > 0 ? num : undefined
+    }
+    return strVal
+  }
+
+  if (SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)) {
+    const strVal = String(val).trim()
+    if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
+    return val
+  }
+
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? undefined : val.toISOString()
+  }
+  const strVal = String(val)
+  if (strVal.trim().toLowerCase() === 'null') return undefined
+  return val
+}
+
+function collectSelectedCreateFiles(files = {}, formValues = {}, removed = {}) {
+  const attached = []
+  for (const slot of SERVICE_ORDER_IMAGE_SLOTS) {
+    if (Boolean(lookupSoMapValue(removed, slot.key, slot.formKey))) continue
+    const selected = lookupSoMapValue(files, slot.key, slot.formKey)
+    if (isFileOrBlob(selected)) {
+      attached.push({ slot, blob: selected, filename: selected.name || slot.fallbackFileName })
+      continue
+    }
+    const previewVal = lookupSoMapValue(formValues, slot.key, slot.formKey)
+    if (typeof previewVal === 'string' && previewVal.startsWith('data:image/')) {
+      const blob = dataUriToBlob(previewVal)
+      if (blob) {
+        attached.push({ slot, blob, filename: slot.fallbackFileName })
+      }
+    }
+  }
+  return attached
+}
+
+function appendFormScalar(form, key, val) {
+  if (val === undefined || val === null) return
+  if (typeof val === 'boolean') {
+    form.append(key, val ? 'true' : 'false')
+    return
+  }
+  const strVal = val instanceof Date ? val.toISOString() : String(val)
+  if (strVal.trim().toLowerCase() === 'null') return
+  form.append(key, strVal)
+}
+
+/**
+ * Build POST /api/v2/ServiceOrders request body: multipart FormData when files exist, JSON otherwise.
+ */
+export function buildServiceOrderCreateRequest({
+  payload = {},
+  files = {},
+  removed = {},
+  formValues = {},
+  serializeTime = null,
+  getFieldType = null,
+  isAuditField = null
+} = {}) {
+  const sanitized = sanitizeServiceOrderCreatePayload(payload)
+  const scalar = {}
+
+  Object.entries(sanitized || {}).forEach(([key, val]) => {
+    const lowerKey = normalizeSoKey(key)
+    if (lowerKey === 'id' || lowerKey === 'createdby') return
+    if (SERVICE_ORDER_PHOTO_KEYS.has(lowerKey)) return
+    if (
+      typeof isAuditField === 'function' &&
+      isAuditField(key) &&
+      lowerKey !== 'createddate' &&
+      lowerKey !== 'modifiedby' &&
+      lowerKey !== 'modifieddate'
+    ) {
+      return
+    }
+    const nextVal = serializeSoScalarValue(key, val, {
+      payload: sanitized,
+      serializeTime,
+      getFieldType,
+      numericAsNumber: true
+    })
+    if (nextVal !== undefined) {
+      scalar[key] = nextVal
+    }
+  })
+
+  const attachedFiles = collectSelectedCreateFiles(files, formValues, removed)
+  if (attachedFiles.length === 0) {
+    return scalar
+  }
+
+  const form = new FormData()
+  Object.entries(scalar).forEach(([key, val]) => appendFormScalar(form, key, val))
+  attachedFiles.forEach(({ slot, blob, filename }) => {
+    form.append(slot.key, blob, filename)
+  })
+  return form
+}
+
+/**
+ * Build partial PATCH /api/v2/ServiceOrders/{id} body: sends changed scalar fields and explicit
+ * delete flags, omitting unchanged photo slots and only using FormData when new files are attached.
+ */
+export function buildServiceOrderPatchRequest({
+  payload = {},
+  files = {},
+  removed = {},
+  serializeTime = null,
+  getFieldType = null,
+  isAuditField = null
+} = {}) {
+  const scalar = {}
+
+  Object.entries(payload || {}).forEach(([key, val]) => {
+    const lowerKey = normalizeSoKey(key)
+    if (lowerKey === 'id' || lowerKey === 'createdby' || lowerKey === 'createddate') return
+    if (SERVICE_ORDER_PHOTO_KEYS.has(lowerKey)) return
+    if (
+      typeof isAuditField === 'function' &&
+      isAuditField(key) &&
+      lowerKey !== 'modifiedby' &&
+      lowerKey !== 'modifieddate'
+    ) {
+      return
+    }
+    const nextVal = serializeSoScalarValue(key, val, {
+      payload,
+      serializeTime,
+      getFieldType,
+      numericAsNumber: true
+    })
+    if (nextVal !== undefined) {
+      scalar[key] = nextVal
+    }
+  })
+
+  const newFiles = []
+  for (const slot of SERVICE_ORDER_IMAGE_SLOTS) {
+    const isRemoved = Boolean(lookupSoMapValue(removed, slot.key, slot.formKey))
+    const selected = lookupSoMapValue(files, slot.key, slot.formKey)
+    if (isFileOrBlob(selected) && !isRemoved) {
+      newFiles.push({ slot, blob: selected, filename: selected.name || slot.fallbackFileName })
+      continue
+    }
+    if (isRemoved) {
+      scalar[slot.deleteKey] = true
+    }
+  }
+
+  if (newFiles.length === 0) {
+    return scalar
+  }
+
+  const form = new FormData()
+  Object.entries(scalar).forEach(([key, val]) => appendFormScalar(form, key, val))
+  newFiles.forEach(({ slot, blob, filename }) => {
+    form.append(slot.key, blob, filename)
+  })
+  return form
+}
+
+export function buildServiceOrderQuickStatusPatchPayload({
+  record = {},
+  statusKey = 'visitStatus',
+  nextStatus,
+  loggedInUserId = '',
+  authUserEmail = '',
+  currentUserEmail = ''
+} = {}) {
+  const targetKey = String(statusKey || 'visitStatus').trim() || 'visitStatus'
+  const userEmail = String(authUserEmail || record?.userEmail || currentUserEmail || '').trim()
+  const patch = {
+    [targetKey]: nextStatus
+  }
+  if (loggedInUserId !== undefined && loggedInUserId !== null && String(loggedInUserId).trim() !== '') {
+    patch.modifiedBy = String(loggedInUserId)
+  }
+  if (userEmail) {
+    patch.userEmail = userEmail
+  }
+  return patch
+}
+
+const normalizeSummaryBuckets = (rawList) => {
+  if (!Array.isArray(rawList)) return []
+  return rawList
+    .filter(item => item && item.key !== undefined && item.key !== null)
+    .map(item => ({
+      key: String(item.key).trim(),
+      count: Number(item.count) || 0
+    }))
+    .filter(item => item.key !== '')
+}
+
+export function normalizeServiceOrderSummary(raw) {
+  const d = unwrapApiPayload(raw)
+  return {
+    totalServiceOrders: Number(d?.totalServiceOrders ?? d?.totalCount ?? 0) || 0,
+    bySupportStatus: normalizeSummaryBuckets(d?.bySupportStatus),
+    byVisitStatus: normalizeSummaryBuckets(d?.byVisitStatus),
+    byConcern: normalizeSummaryBuckets(d?.byConcern),
+    byPriorityLevel: normalizeSummaryBuckets(d?.byPriorityLevel)
+  }
+}
+
+export function getServiceOrderSummaryBucketCount(buckets, keyName) {
+  const target = normalizeSoKey(keyName).replace(/\s+/g, '')
+  const list = Array.isArray(buckets) ? buckets : []
+  const match = list.find(b => normalizeSoKey(b?.key).replace(/\s+/g, '') === target)
+  return match ? (Number(match.count) || 0) : 0
+}
+
+export function resolveServiceOrderCreateAssignees(payload = {}, {
+  teamsById = null,
+  teamsByEmail = null,
+  usersByEmail = null
+} = {}) {
+  if (!payload || typeof payload !== 'object') return []
+  if (Array.isArray(payload.assignees) && payload.assignees.length > 0) {
+    return payload.assignees
+  }
+
+  const out = []
+  const rawTeamId = Number(payload.assignedTeamId ?? payload.AssignedTeamId)
+  if (Number.isFinite(rawTeamId) && rawTeamId > 0) {
+    out.push({ assigneeType: 'TEAM', teamId: rawTeamId, isPrimary: true })
+  }
+
+  const emailRaw = String(payload.assignedEmail ?? payload.AssignedEmail ?? '').trim().toLowerCase()
+  if (emailRaw) {
+    const matchedUser = usersByEmail instanceof Map ? usersByEmail.get(emailRaw) : null
+    if (matchedUser && Number(matchedUser.id) > 0) {
+      out.push({
+        assigneeType: 'USER',
+        userId: Number(matchedUser.id),
+        isPrimary: out.length === 0
+      })
+    } else if (!rawTeamId && teamsByEmail instanceof Map && teamsByEmail.has(emailRaw)) {
+      const matchedTeam = teamsByEmail.get(emailRaw)
+      if (matchedTeam && Number(matchedTeam.id) > 0) {
+        out.push({ assigneeType: 'TEAM', teamId: Number(matchedTeam.id), isPrimary: true })
+      }
+    }
+  }
+
+  return out
+}
+
+const withServiceOrderV2Headers = (data, config = {}) => {
+  const mergedHeaders = {
+    ...buildV2AuditHeaders(),
+    ...(config && config.headers)
+  }
+  if (typeof FormData !== 'undefined' && data instanceof FormData) {
+    delete mergedHeaders['Content-Type']
+    delete mergedHeaders['content-type']
+  }
+  return {
+    ...config,
+    headers: mergedHeaders
+  }
+}
+
 /**
  * Service Orders — post-installation support, repair, and pullout visits.
  * Adheres strictly to REST conventions (/api/ServiceOrders).
@@ -394,74 +766,72 @@ export const ServiceOrderService = {
     const record = res?.data || res
     return normalizeServiceOrder(record)
   },
-  // Gene - Nov 5, 2026: Added getServiceOrderImage(id) to fetch Service Order photos from GET /api/ServiceOrders/{id}/GetServiceOrderImage
-  /**
-   * Fetch binary / base64 image files for a Service Order
-   * @param {string|number} id
-   */
-  getServiceOrderImage(id) {
-    return apiClient.get(`/ServiceOrders/${id}/GetServiceOrderImage`)
-  },
-  // /**
-  //  * @param {import('../models/types').CreateServiceOrderRequest} data
-  //  */
-  // createServiceOrder(data) {
-  //   return apiClient.post('/ServiceOrders', data)
+  // // Gene - Nov 5, 2026: Added getServiceOrderImage(id) to fetch Service Order photos from GET /api/ServiceOrders/{id}/GetServiceOrderImage
+  // getServiceOrderImage(id) {
+  //   return apiClient.get(`/ServiceOrders/${id}/GetServiceOrderImage`)
   // },
-  // Gene - Nov, 27, 2026: Strip manual Content-Type header on FormData createServiceOrder payload so browser XHR/Axios sets multipart/form-data with dynamic boundary
+  // Gene - Dec, 13, 2026: read Service Order images from v2 /api/v2/ServiceOrders/{id}/images
+  /**
+   * Fetch Service Order image slots from v2 (fileContents, url, or null per slot).
+   * @param {string|number} id
+   * @param {Object} [config]
+   */
+  getServiceOrderImages(id, config = {}) {
+    return apiClient.get(`/v2/ServiceOrders/${id}/images`, config)
+  },
+  getServiceOrderImage(id, config = {}) {
+    return this.getServiceOrderImages(id, config)
+  },
+  // Gene - Dec, 13, 2026: read aggregate Service Order KPIs from /api/v2/ServiceOrders/summary
+  async getServiceOrderSummary(params = {}, config = {}) {
+    const res = await apiClient.get('/v2/ServiceOrders/summary', { ...config, params })
+    return normalizeServiceOrderSummary(res)
+  },
+  // // Gene - Nov, 27, 2026: Strip manual Content-Type header on FormData createServiceOrder payload so browser XHR/Axios sets multipart/form-data with dynamic boundary
+  // createServiceOrder(data, config = {}) {
+  //   if (typeof FormData !== 'undefined' && data instanceof FormData) {
+  //     const cleanHeaders = { ...(config && config.headers) }
+  //     delete cleanHeaders['Content-Type']
+  //     delete cleanHeaders['content-type']
+  //     return apiClient.post('/ServiceOrders', data, {
+  //       ...config,
+  //       headers: cleanHeaders
+  //     })
+  //   }
+  //   return apiClient.post('/ServiceOrders', data, config)
+  // },
+  // Gene - Dec, 13, 2026: create Service Order via /api/v2/ServiceOrders (JSON or multipart FormData) with v2 audit headers
   /**
    * @param {import('../models/types').CreateServiceOrderRequest|FormData} data
    * @param {Object} [config]
    */
   createServiceOrder(data, config = {}) {
-    if (typeof FormData !== 'undefined' && data instanceof FormData) {
-      const cleanHeaders = { ...(config && config.headers) }
-      delete cleanHeaders['Content-Type']
-      delete cleanHeaders['content-type']
-      return apiClient.post('/ServiceOrders', data, {
-        ...config,
-        headers: cleanHeaders
-      })
-    }
-    return apiClient.post('/ServiceOrders', data, config)
+    return apiClient.post('/v2/ServiceOrders', data, withServiceOrderV2Headers(data, config))
   },
   /**
    * @param {string|number} id
    * @param {import('../models/types').UpdateServiceOrderRequest|FormData} data
    * @param {Object} [config]
    */
-  /*
-  updateServiceOrder(id, data) {
-    return apiClient.put(`/ServiceOrders/${id}`, data)
+  // // Gene - Nov, 24, 2026: Strip manual Content-Type header on FormData updateServiceOrder payload so browser XHR/Axios sets the dynamic boundary delimiter
+  // updateServiceOrder(id, data, config = {}) {
+  //   if (typeof FormData !== 'undefined' && data instanceof FormData) {
+  //     const cleanHeaders = { ...(config && config.headers) }
+  //     delete cleanHeaders['Content-Type']
+  //     delete cleanHeaders['content-type']
+  //     return apiClient.put(`/ServiceOrders/${id}`, data, {
+  //       ...config,
+  //       headers: cleanHeaders
+  //     })
+  //   }
+  //   return apiClient.put(`/ServiceOrders/${id}`, data, config)
+  // },
+  // Gene - Dec, 13, 2026: partial update via PATCH /api/v2/ServiceOrders/{id} preserving omitted fields & images
+  patchServiceOrder(id, data, config = {}) {
+    return apiClient.patch(`/v2/ServiceOrders/${id}`, data, withServiceOrderV2Headers(data, config))
   },
-  */
-  /*
-  // Gene - Nov 5, 2026: Pass multipart/form-data header when updating Service Order with FormData payload to prevent 415 error
   updateServiceOrder(id, data, config = {}) {
-    if (typeof FormData !== 'undefined' && data instanceof FormData) {
-      return apiClient.put(`/ServiceOrders/${id}`, data, {
-        ...config,
-        headers: {
-          'Content-Type': 'multipart/form-data',
-          ...(config && config.headers)
-        }
-      })
-    }
-    return apiClient.put(`/ServiceOrders/${id}`, data, config)
-  },
-  */
-  // Gene - Nov, 24, 2026: Strip manual Content-Type header on FormData updateServiceOrder payload so browser XHR/Axios sets the dynamic boundary delimiter
-  updateServiceOrder(id, data, config = {}) {
-    if (typeof FormData !== 'undefined' && data instanceof FormData) {
-      const cleanHeaders = { ...(config && config.headers) }
-      delete cleanHeaders['Content-Type']
-      delete cleanHeaders['content-type']
-      return apiClient.put(`/ServiceOrders/${id}`, data, {
-        ...config,
-        headers: cleanHeaders
-      })
-    }
-    return apiClient.put(`/ServiceOrders/${id}`, data, config)
+    return this.patchServiceOrder(id, data, config)
   },
   deleteServiceOrder(id) {
     return apiClient.delete(`/ServiceOrders/${id}`)

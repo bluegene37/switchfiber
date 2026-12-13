@@ -2,7 +2,9 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 // import { ServiceOrderService } from '../services/serviceOrders'
 // Gene - Nov 5, 2026: Explicit .js extension for Node ESM test runner compatibility
-import { ServiceOrderService } from '../services/serviceOrders.js'
+// import { ServiceOrderService } from '../services/serviceOrders.js'
+// Gene - Dec, 13, 2026: import normalizeServiceOrderSummary alongside ServiceOrderService for /v2/ServiceOrders/summary
+import { ServiceOrderService, normalizeServiceOrderSummary } from '../services/serviceOrders.js'
 
 export const useServiceOrderStore = defineStore('serviceOrders', () => {
   const serviceOrders = ref([])
@@ -13,7 +15,12 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
   const activeOrdersLoaded = ref(false)
   const activeOrdersLoading = ref(false)
   const subscriberLoadingKeys = ref({})
+  // Gene - Dec, 12, 2026: remember failed subscriber lookups so the history card can offer a retry instead of saying "no history"
+  const subscriberErrorKeys = ref({})
   const pendingCreateDraft = ref(null)
+  // Gene - Dec, 13, 2026: store /v2/ServiceOrders/summary breakdown
+  const summary = ref(null)
+  const isLoadingSummary = ref(false)
   const error = ref(null)
 
   let pendingEnsurePromise = null
@@ -24,6 +31,9 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
   const pendingAssignedEmailPromises = new Map()
 
   const ACTIVE_VISIT_STATUS_QUERIES = ['Scheduled', 'Dispatched', 'inprogress', 'Reschedule']
+  // Gene - Dec, 12, 2026: page through each active status (500 per page, capped) so big statuses like Reschedule aren't cut off at 500
+  const ACTIVE_PAGE_SIZE = 500
+  const ACTIVE_MAX_PAGES = 10
 
   const mergeServiceOrders = (rows = []) => {
     if (!Array.isArray(rows) || rows.length === 0) return serviceOrders.value
@@ -87,25 +97,60 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
     if ((activeOrdersLoaded.value || hasLoadedList.value) && !force) return serviceOrders.value
 
     activeOrdersLoading.value = true
+    // const run = async () => {
+    //   try {
+    //     const results = await Promise.allSettled(
+    //       ACTIVE_VISIT_STATUS_QUERIES.map((visitStatus) =>
+    //         ServiceOrderService.getServiceOrdersPaged({
+    //           pageNumber: 1,
+    //           pageSize: 500,
+    //           sortBy: 'id',
+    //           sortDir: 'desc',
+    //           visitStatus
+    //         })
+    //       )
+    //     )
+    //     const combined = []
+    //     let anySucceeded = false
+    //     for (const result of results) {
+    //       if (result.status === 'fulfilled') {
+    //         anySucceeded = true
+    //         if (Array.isArray(result.value?.items)) {
+    //           combined.push(...result.value.items)
+    //         }
+    //       }
+    //     }
+    const fetchActivePage = (visitStatus, pageNumber) =>
+      ServiceOrderService.getServiceOrdersPaged({
+        pageNumber,
+        pageSize: ACTIVE_PAGE_SIZE,
+        sortBy: 'id',
+        sortDir: 'desc',
+        visitStatus
+      })
     const run = async () => {
       try {
-        const results = await Promise.allSettled(
-          ACTIVE_VISIT_STATUS_QUERIES.map((visitStatus) =>
-            ServiceOrderService.getServiceOrdersPaged({
-              pageNumber: 1,
-              pageSize: 500,
-              sortBy: 'id',
-              sortDir: 'desc',
-              visitStatus
-            })
-          )
+        const firstPages = await Promise.allSettled(
+          ACTIVE_VISIT_STATUS_QUERIES.map((visitStatus) => fetchActivePage(visitStatus, 1))
         )
         const combined = []
+        const extraPageRequests = []
         let anySucceeded = false
-        for (const result of results) {
-          if (result.status === 'fulfilled') {
-            anySucceeded = true
-            if (Array.isArray(result.value?.items)) {
+        firstPages.forEach((result, idx) => {
+          if (result.status !== 'fulfilled') return
+          anySucceeded = true
+          if (Array.isArray(result.value?.items)) {
+            combined.push(...result.value.items)
+          }
+          const totalPages = Math.min(Number(result.value?.totalPages) || 1, ACTIVE_MAX_PAGES)
+          for (let page = 2; page <= totalPages; page++) {
+            extraPageRequests.push(fetchActivePage(ACTIVE_VISIT_STATUS_QUERIES[idx], page))
+          }
+        })
+        if (extraPageRequests.length > 0) {
+          const extraPages = await Promise.allSettled(extraPageRequests)
+          for (const result of extraPages) {
+            if (result.status === 'fulfilled' && Array.isArray(result.value?.items)) {
               combined.push(...result.value.items)
             }
           }
@@ -141,6 +186,11 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
     if (!force && pendingSubscriberPromises.has(key)) return pendingSubscriberPromises.get(key)
 
     subscriberLoadingKeys.value = { ...subscriberLoadingKeys.value, [key]: true }
+    if (subscriberErrorKeys.value[key]) {
+      const nextErrors = { ...subscriberErrorKeys.value }
+      delete nextErrors[key]
+      subscriberErrorKeys.value = nextErrors
+    }
     const promise = ServiceOrderService.getServiceOrdersPaged({
       pageNumber: 1,
       pageSize: 50,
@@ -157,6 +207,7 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
       })
       .catch((err) => {
         console.warn(`[useServiceOrderStore] Failed targeted ServiceOrders lookup (${key}):`, err)
+        subscriberErrorKeys.value = { ...subscriberErrorKeys.value, [key]: true }
         return serviceOrders.value
       })
       .finally(() => {
@@ -170,19 +221,50 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
     return promise
   }
 
-  const isSubscriberLoading = (record) => {
-    if (!record || typeof record !== 'object') return false
-    const acct = String(
-      record.accountNumber ?? record.accountNo ?? record.billingDetails?.accountNo ?? ''
-    ).trim()
-    const user = String(
-      record.username ?? record.name ?? record.radiusUser?.name ?? ''
-    ).trim()
-    const loadingMap = subscriberLoadingKeys.value || {}
-    if (acct && loadingMap[`acct:${acct.toLowerCase()}`]) return true
-    if (user && loadingMap[`user:${user.toLowerCase()}`]) return true
-    return false
+  // const isSubscriberLoading = (record) => {
+  //   if (!record || typeof record !== 'object') return false
+  //   const acct = String(
+  //     record.accountNumber ?? record.accountNo ?? record.billingDetails?.accountNo ?? ''
+  //   ).trim()
+  //   const user = String(
+  //     record.username ?? record.name ?? record.radiusUser?.name ?? ''
+  //   ).trim()
+  //   const loadingMap = subscriberLoadingKeys.value || {}
+  //   if (acct && loadingMap[`acct:${acct.toLowerCase()}`]) return true
+  //   if (user && loadingMap[`user:${user.toLowerCase()}`]) return true
+  //   return false
+  // }
+  // Gene - Dec, 12, 2026: share the record -> lookup key logic between loading and failed checks
+  const subscriberLookupForRecord = (record) => {
+    if (!record || typeof record !== 'object') return { accountNumber: '', username: '' }
+    const firstFilled = (...vals) => {
+      for (const v of vals) {
+        const s = v === undefined || v === null ? '' : String(v).trim()
+        if (s) return s
+      }
+      return ''
+    }
+    return {
+      accountNumber: firstFilled(record.accountNo, record.accountNumber, record.billingDetails?.accountNo),
+      username: firstFilled(record.username, record.name, record.radiusUser?.name)
+    }
   }
+
+  const isSubscriberLoading = (record) => {
+    const key = subscriberLookupKeyFor(subscriberLookupForRecord(record))
+    return Boolean(key && subscriberLoadingKeys.value?.[key])
+  }
+
+  const hasSubscriberLookupFailed = (record) => {
+    const key = subscriberLookupKeyFor(subscriberLookupForRecord(record))
+    return Boolean(key && subscriberErrorKeys.value?.[key])
+  }
+
+  const ensureSubscriberServiceOrdersForRecord = (record, options = {}) =>
+    ensureSubscriberServiceOrdersLoaded(subscriberLookupForRecord(record), options)
+
+  const retrySubscriberServiceOrders = (record) =>
+    ensureSubscriberServiceOrdersForRecord(record, { force: true })
 
   // Gene - Dec, 12, 2026: fetch Service Orders assigned to a specific user email via /api/v2
   const ensureAssignedEmailServiceOrdersLoaded = async (email, { force = false } = {}) => {
@@ -238,6 +320,7 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
     activeOrdersLoaded.value = false
     loadedSubscriberKeys.clear()
     loadedAssignedEmails.clear()
+    subscriberErrorKeys.value = {}
     serviceOrders.value = []
   }
 
@@ -302,10 +385,40 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
     }
   }
 
+  const patchServiceOrder = async (id, data) => {
+    isLoading.value = true
+    error.value = null
+    try {
+      const response = await ServiceOrderService.patchServiceOrder(id, data)
+      invalidateListCache()
+      return response
+    } catch (err) {
+      error.value = err.message || `Failed to update service order #${id}`
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  // Gene - Dec, 13, 2026: fetch KPI counts from /api/v2/ServiceOrders/summary
+  const fetchSummary = async ({ fresh = false } = {}) => {
+    isLoadingSummary.value = !summary.value
+    try {
+      const res = await ServiceOrderService.getServiceOrderSummary(fresh ? { fresh: true } : {})
+      summary.value = normalizeServiceOrderSummary(res)
+      return summary.value
+    } catch (err) {
+      console.warn('[useServiceOrderStore] Failed to load ServiceOrders summary:', err)
+      return summary.value
+    } finally {
+      isLoadingSummary.value = false
+    }
+  }
+
   // Gene - Nov 5, 2026: Added fetchServiceOrderImage action to retrieve binary/base64 Service Order photos
   const fetchServiceOrderImage = async (id) => {
     try {
-      return await ServiceOrderService.getServiceOrderImage(id)
+      return await ServiceOrderService.getServiceOrderImages(id)
     } catch (err) {
       console.warn(`[useServiceOrderStore] Failed to fetch image for Service Order #${id}:`, err)
       throw err
@@ -314,25 +427,33 @@ export const useServiceOrderStore = defineStore('serviceOrders', () => {
 
   return {
     serviceOrders,
+    summary,
     isLoading,
+    isLoadingSummary,
     hasLoadedList,
     activeOrdersLoaded,
     activeOrdersLoading,
     subscriberLoadingKeys,
+    subscriberErrorKeys,
     pendingCreateDraft,
     error,
     fetchServiceOrders,
+    fetchSummary,
     ensureServiceOrdersLoaded,
     ensureActiveServiceOrdersLoaded,
     ensureSubscriberServiceOrdersLoaded,
+    ensureSubscriberServiceOrdersForRecord,
     ensureAssignedEmailServiceOrdersLoaded,
     isSubscriberLoading,
+    hasSubscriberLookupFailed,
+    retrySubscriberServiceOrders,
     setPendingCreateDraft,
     consumePendingCreateDraft,
     invalidateListCache,
     getServiceOrderById,
     fetchServiceOrderImage,
     createServiceOrder,
+    patchServiceOrder,
     updateServiceOrder,
     deleteServiceOrder
   }

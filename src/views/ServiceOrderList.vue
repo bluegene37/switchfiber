@@ -8,6 +8,70 @@
       </div>
     </div>
 
+    <!-- Gene - Dec, 13, 2026: /v2/ServiceOrders/summary KPI strip -->
+    <div class="row g-3 sfa-tracker-service-orders-summary">
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">Total Service Orders</span>
+            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-2 py-1">
+              <i class="pi pi-wrench"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-body mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.total }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">{{ summaryMetrics.topConcernText }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">For Visit</span>
+            <span class="badge bg-warning bg-opacity-15 text-warning-emphasis rounded-pill px-2 py-1">
+              <i class="pi pi-clock"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-warning-emphasis mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.forVisit }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">{{ summaryMetrics.unassigned }} unassigned visits</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">Completed Visits</span>
+            <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-2 py-1">
+              <i class="pi pi-check-circle"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-success mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.done }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">{{ summaryMetrics.resolved }} support resolved</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">Reschedule &amp; Failed</span>
+            <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-2 py-1">
+              <i class="pi pi-exclamation-triangle"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-danger mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.attentionTotal }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">{{ summaryMetrics.attentionBreakdown }}</div>
+        </div>
+      </div>
+    </div>
+
     <!-- Main Card Container: Filter Tabs & Data Table -->
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-body p-3 d-flex flex-column gap-3 sfa-tracker-service-order-list-card">
       <!-- Unified Filter Controls (Status Tabs on Left | Date Range right after divider) -->
@@ -320,6 +384,9 @@ import LocationFilterControls from '../components/LocationFilterControls.vue'
 import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
 import { useLocationFilter } from '../composables/useLocationFilter'
 import { isV2SupportedClientFilterField } from '../utils/v2ReadApi'
+// Gene - Dec, 13, 2026: ServiceOrders v2 summary store/helper for live KPI cards
+import { useServiceOrderStore } from '../stores/serviceOrders'
+import { getServiceOrderSummaryBucketCount } from '../services/serviceOrders'
 
 const route = useRoute()
 const router = useRouter()
@@ -327,6 +394,52 @@ const apiTableRef = ref(null)
 const statusStore = useStatusStore()
 const teamsStore = useTeamsStore()
 const authStore = useAuthStore()
+const serviceOrderStore = useServiceOrderStore()
+
+const fmtCount = (n) => {
+  const num = Number(n)
+  return Number.isFinite(num) ? num.toLocaleString() : '—'
+}
+
+const isLoadingSummary = computed(() => serviceOrderStore.isLoadingSummary && !serviceOrderStore.summary)
+const summaryMetrics = computed(() => {
+  const s = serviceOrderStore.summary
+  if (!s) {
+    return {
+      total: '—',
+      topConcernText: 'All support & visit tickets',
+      forVisit: '—',
+      unassigned: '—',
+      done: '—',
+      resolved: '—',
+      attentionTotal: '—',
+      attentionBreakdown: 'Needs visit follow-up'
+    }
+  }
+  const topConcern = Array.isArray(s.byConcern) && s.byConcern[0]
+    ? `Top: ${s.byConcern[0].key} (${s.byConcern[0].count.toLocaleString()})`
+    : 'All support & visit tickets'
+  const forVisitCount = getServiceOrderSummaryBucketCount(s.bySupportStatus, 'For Visit')
+  const unassignedCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Unassigned')
+  const doneCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Done')
+  const resolvedCount = getServiceOrderSummaryBucketCount(s.bySupportStatus, 'Resolved')
+  const rescheduleCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Reschedule')
+  const failedCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Failed')
+  const highPriority = getServiceOrderSummaryBucketCount(s.byPriorityLevel, 'High')
+
+  return {
+    total: fmtCount(s.totalServiceOrders),
+    topConcernText: topConcern,
+    forVisit: fmtCount(forVisitCount),
+    unassigned: fmtCount(unassignedCount),
+    done: fmtCount(doneCount),
+    resolved: fmtCount(resolvedCount),
+    attentionTotal: fmtCount(rescheduleCount + failedCount),
+    attentionBreakdown: highPriority > 0
+      ? `${rescheduleCount.toLocaleString()} reschedule, ${failedCount.toLocaleString()} failed (${highPriority.toLocaleString()} high)`
+      : `${rescheduleCount.toLocaleString()} reschedule, ${failedCount.toLocaleString()} failed`
+  }
+})
 
 // Gene - Dec, 13, 2026: City/Town -> Barangay state; URL query sync runs via hydrateFiltersFromRouteQuery below
 const {
@@ -545,6 +658,7 @@ const statusCounts = computed(() => {
 })
 
 const onTableMutated = () => {
+  serviceOrderStore.fetchSummary({ fresh: true }).catch(() => {})
   if (!isDedicatedStatusRoute.value) {
     v2StatusCounts.refreshCounts({ fresh: true })
   }
@@ -799,6 +913,7 @@ const clearAllFilters = () => {
 
 // Gene - Nov, 28, 2026: Preload centralized /api/Status options on ServiceOrderList mount
 onMounted(() => {
+  serviceOrderStore.fetchSummary().catch(() => {})
   if (!statusStore.isLoaded) {
     statusStore.loadStatuses()
   }

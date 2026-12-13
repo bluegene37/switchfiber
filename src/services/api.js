@@ -370,7 +370,9 @@ apiClient.interceptors.response.use((response) => {
   }
 
   // Standardize error message payload
-  let errorMessage = error.response?.data?.message
+  // let errorMessage = error.response?.data?.message
+  // Gene - Dec, 13, 2026: include RFC 7807 ProblemDetails detail when message is absent
+  let errorMessage = error.response?.data?.message || error.response?.data?.detail
   // Kept alongside the flattened sentence so a form can mark and scroll to the
   // fields the server named, instead of only showing a banner the user has to
   // match against an 80-field dialog by hand.

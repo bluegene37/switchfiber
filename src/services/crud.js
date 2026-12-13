@@ -112,6 +112,36 @@ export const update = (endpoint, id, payload, config = {}) => {
   return apiClient.put(`${toPath(endpoint)}/${id}`, payload, config)
 }
 
+// Gene - Dec, 13, 2026: add v2 write helpers (POST/PATCH/PUT) stripping manual Content-Type on FormData
+const sendWithFormDataHandling = (method, path, payload, config = {}) => {
+  if (typeof FormData !== 'undefined' && payload instanceof FormData) {
+    const cleanHeaders = { ...(config && config.headers) }
+    delete cleanHeaders['Content-Type']
+    delete cleanHeaders['content-type']
+    return apiClient[method](path, payload, {
+      ...config,
+      headers: cleanHeaders
+    })
+  }
+  return apiClient[method](path, payload, config)
+}
+
+/** POST /v2/{endpoint} */
+export const createV2 = (endpoint, payload, config = {}) => {
+  return sendWithFormDataHandling('post', toV2Path(endpoint), payload, config)
+}
+
+/** PATCH /v2/{endpoint}/{id} */
+export const patchV2 = (endpoint, id, payload, config = {}) => {
+  return sendWithFormDataHandling('patch', `${toV2Path(endpoint)}/${id}`, payload, config)
+}
+
+/** PUT /v2/{endpoint}/{id} */
+export const updateV2 = (endpoint, id, payload, config = {}) => {
+  return sendWithFormDataHandling('put', `${toV2Path(endpoint)}/${id}`, payload, config)
+}
+
+// /** DELETE /{endpoint}/{id} */
 /** DELETE /{endpoint}/{id} */
 export const remove = (endpoint, id, config = {}) => {
   return apiClient.delete(`${toPath(endpoint)}/${id}`, config)
@@ -140,6 +170,22 @@ export const requestWithRouteFallback = async (verb, path, altPath, payload) => 
 // export const CrudService = { toPath, toV2Path, list, getById, create, update, remove, requestWithRouteFallback }
 // export const CrudService = { toPath, toV2Path, list, listV2, getById, create, update, remove, requestWithRouteFallback }
 // Gene - Dec, 12, 2026: expose getByIdV2 alongside listV2
-export const CrudService = { toPath, toV2Path, list, listV2, getById, getByIdV2, create, update, remove, requestWithRouteFallback }
+// export const CrudService = { toPath, toV2Path, list, listV2, getById, getByIdV2, create, update, remove, requestWithRouteFallback }
+// Gene - Dec, 13, 2026: export v2 write helpers on CrudService
+export const CrudService = {
+  toPath,
+  toV2Path,
+  list,
+  listV2,
+  getById,
+  getByIdV2,
+  create,
+  createV2,
+  update,
+  patchV2,
+  updateV2,
+  remove,
+  requestWithRouteFallback
+}
 
 export default CrudService

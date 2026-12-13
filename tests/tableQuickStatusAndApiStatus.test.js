@@ -286,8 +286,23 @@ describe('Per-Endpoint Quick-Status PUT Builders', () => {
     assert.equal(speedForm.get('speedtestImage'), 'speed.png')
   })
 
-  test('ServiceOrders quick-status updates visitStatus/supportStatus as FormData while preserving createdDate and photos', () => {
-    const { payload, effectiveStatus } = buildQuickStatusUpdateRequest({
+  // test('ServiceOrders quick-status updates visitStatus/supportStatus as FormData while preserving createdDate and photos', () => {
+  //   const { payload, effectiveStatus } = buildQuickStatusUpdateRequest({
+  //     endpoint: 'ServiceOrders',
+  //     ...
+  //   })
+  //   assert.equal(payload instanceof FormData, true)
+  //   assert.equal(effectiveStatus, 'Done')
+  //   assert.equal(payload.get('visitStatus'), 'Done')
+  //   assert.equal(payload.get('supportStatus'), 'Pending')
+  //   assert.equal(payload.get('createdDate'), '2026-11-01T09:00:00.000Z')
+  //   assert.equal(payload.get('modifiedBy'), '12')
+  //   assert.equal(payload.get('userEmail'), 'tech@switchfiber.com')
+  //   assert.ok(payload.get('Image1'), 'existing Image1 must be preserved as Blob')
+  // })
+  // Gene - Dec, 13, 2026: ServiceOrders quick-status uses lean JSON PATCH to /v2/ServiceOrders/{id} without touching existing images
+  test('ServiceOrders quick-status updates visitStatus/supportStatus via lean JSON PATCH without re-uploading images', () => {
+    const { payload, effectiveStatus, method } = buildQuickStatusUpdateRequest({
       endpoint: 'ServiceOrders',
       record: {
         id: 303,
@@ -312,14 +327,14 @@ describe('Per-Endpoint Quick-Status PUT Builders', () => {
       }
     })
 
-    assert.equal(payload instanceof FormData, true)
+    assert.equal(payload instanceof FormData, false)
+    assert.equal(method, 'patch')
     assert.equal(effectiveStatus, 'Done')
-    assert.equal(payload.get('visitStatus'), 'Done')
-    assert.equal(payload.get('supportStatus'), 'Pending')
-    assert.equal(payload.get('createdDate'), '2026-11-01T09:00:00.000Z')
-    assert.equal(payload.get('modifiedBy'), '12')
-    assert.equal(payload.get('userEmail'), 'tech@switchfiber.com')
-    assert.ok(payload.get('Image1'), 'existing Image1 must be preserved as Blob')
+    assert.deepEqual(payload, {
+      visitStatus: 'Done',
+      modifiedBy: '12',
+      userEmail: 'tech@switchfiber.com'
+    })
   })
 
   test('BillingDetails quick-status updates status/billingStatus/deliveryStatus without clobbering sibling statuses', () => {

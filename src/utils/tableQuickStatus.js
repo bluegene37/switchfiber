@@ -3,7 +3,9 @@ import {
   normalizeStatusToken,
   getFallbackStatusOptions
 } from '../services/status.js'
-import { buildServiceOrderMultipartFormData } from '../services/serviceOrders.js'
+// import { buildServiceOrderMultipartFormData } from '../services/serviceOrders.js'
+// Gene - Dec, 13, 2026: use partial JSON PATCH payload for ServiceOrders quick status updates
+import { buildServiceOrderQuickStatusPatchPayload } from '../services/serviceOrders.js'
 import {
   APPLICATION_CANONICAL_STATUS_MAP,
   buildApplicationQuickStatusFormData,
@@ -833,28 +835,40 @@ export function buildQuickStatusUpdateRequest({
     return { payload: form, config: {}, effectiveStatus }
   }
 
+  // if (ep === 'serviceorders' || ep === 'serviceorder' || ep === 'service_order' || ep === 'service_orders') {
+  //   const merged = {
+  //     ...rec,
+  //     [actualKey]: nextStatus,
+  //     [canonicalKey]: nextStatus,
+  //     modifiedBy: loggedInUserId,
+  //     modifiedDate: nowIso,
+  //     userEmail: context.authUserEmail || rec.userEmail || currentUserEmail
+  //   }
+  //   if (rec.createdDate !== undefined && rec.createdDate !== null && rec.createdDate !== '') {
+  //     merged.createdDate = rec.createdDate
+  //   }
+  //   const form = buildServiceOrderMultipartFormData({
+  //     payload: merged,
+  //     files: {},
+  //     removed: {},
+  //     existingImages: context.existingImages || {},
+  //     serializeTime: context.serializeTime,
+  //     getFieldType: context.getFieldType,
+  //     isAuditField: context.isAuditField
+  //   })
+  //   return { payload: form, config: {}, effectiveStatus: nextStatus }
+  // }
+  // Gene - Dec, 13, 2026: send lean JSON PATCH to /api/v2/ServiceOrders/{id} so quick status keeps existing images intact
   if (ep === 'serviceorders' || ep === 'serviceorder' || ep === 'service_order' || ep === 'service_orders') {
-    const merged = {
-      ...rec,
-      [actualKey]: nextStatus,
-      [canonicalKey]: nextStatus,
-      modifiedBy: loggedInUserId,
-      modifiedDate: nowIso,
-      userEmail: context.authUserEmail || rec.userEmail || currentUserEmail
-    }
-    if (rec.createdDate !== undefined && rec.createdDate !== null && rec.createdDate !== '') {
-      merged.createdDate = rec.createdDate
-    }
-    const form = buildServiceOrderMultipartFormData({
-      payload: merged,
-      files: {},
-      removed: {},
-      existingImages: context.existingImages || {},
-      serializeTime: context.serializeTime,
-      getFieldType: context.getFieldType,
-      isAuditField: context.isAuditField
+    const patchPayload = buildServiceOrderQuickStatusPatchPayload({
+      record: rec,
+      statusKey: actualKey || canonicalKey,
+      nextStatus,
+      loggedInUserId,
+      authUserEmail: context.authUserEmail || '',
+      currentUserEmail
     })
-    return { payload: form, config: {}, effectiveStatus: nextStatus }
+    return { payload: patchPayload, config: {}, effectiveStatus: nextStatus, method: 'patch' }
   }
 
   if (ep === 'billingdetails' || ep === 'billing') {

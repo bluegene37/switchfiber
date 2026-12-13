@@ -299,6 +299,8 @@ test('fetchJobOrderAssignedEmailsLookup loads JobOrders emails and wires across 
   assert.match(activeSrc, /refreshTableLookups = \(\) => \{[\s\S]*hasAssignedEmailDropdown\.value\) fetchJobOrderAssignedEmailsLookup\(\)/)
   assert.match(activeSrc, /fetchFormLookups = \(\) => \{[\s\S]*await Promise\.allSettled\(pendingUserLookups\)/)
   assert.match(activeSrc, /const invalidateLookups = \(\) => \{[\s\S]*jobOrderEmailsLookupPromise = null/)
-  assert.match(activeSrc, /const createRes = await CrudService\.create\(props\.endpoint, finalPayload\)[\s\S]{0,250}recordSavedAssignedEmail\(/)
+  // assert.match(activeSrc, /const createRes = await CrudService\.create\(props\.endpoint, finalPayload\)[\s\S]{0,250}recordSavedAssignedEmail\(/)
+  // Gene - Dec, 13, 2026: ServiceOrders creates route through ServiceOrderService.createServiceOrder (/v2) alongside CrudService.create
+  assert.match(activeSrc, /const createRes = isServiceOrderEndpoint\.value[\s\S]{0,160}CrudService\.create\(props\.endpoint, finalPayload\)[\s\S]{0,250}recordSavedAssignedEmail\(/)
   assert.match(activeSrc, /await CrudService\.update\(props\.endpoint, updatedId, finalPayload, updateReqConfig\)[\s\S]{0,250}recordSavedAssignedEmail\(/)
 })

@@ -248,6 +248,8 @@ import apiClient from '../services/api'
 import { ApplicationService } from '../services/applications'
 // Gene - Dec, 13, 2026: query /v2/RadiusUser/summary for Dashboard KPI instead of downloading all RADIUS rows
 import { RadiusUserService } from '../services/radiusUsers'
+// Gene - Dec, 13, 2026: query /v2/ServiceOrders/summary for Dashboard Service Orders KPI
+import { ServiceOrderService } from '../services/serviceOrders'
 import { usePermissions } from '../composables/usePermissions'
 /*
 import { buildCategoricalRamp, buildPaletteFromHex, MASTER_THEME_COLOR } from '../composables/useTheme'
@@ -381,6 +383,7 @@ const unmappedLocationCount = ref(0)
 const liveCounts = ref({
   applications: null,
   jobOrders: null,
+  serviceOrders: null,
   plans: null,
   radiusUsers: null,
   routers: null,
@@ -422,6 +425,7 @@ const COUNT_SOURCES = [
   { key: 'users', label: 'Users', path: '/Users' }
 ]
 const radiusSummary = ref(null)
+const serviceOrderSummary = ref(null)
 
 // `applications` is tallied from the timeframe window (see loadWindowData);
 // `jobOrders` from the full table. `null` = not resolved, distinct from zero.
@@ -443,11 +447,12 @@ const countOf = (payload) => {
 
 const loadCounts = async () => {
   const failures = []
-  // totalCountSources.value = COUNT_SOURCES.length + 1 // + the paged Applications count
-  // Gene - Dec, 13, 2026: include paged Applications and v2 RadiusUser summary in source total
-  totalCountSources.value = COUNT_SOURCES.length + 2
+  // totalCountSources.value = COUNT_SOURCES.length + 2
+  // Gene - Dec, 13, 2026: include v2 ServiceOrders summary alongside Applications and RadiusUser summary
+  totalCountSources.value = COUNT_SOURCES.length + 3
   pendingCounts.value.applications = true
   pendingCounts.value.radiusUsers = true
+  pendingCounts.value.serviceOrders = true
   COUNT_SOURCES.forEach(({ key }) => { pendingCounts.value[key] = true })
 
   const tasks = COUNT_SOURCES.map(async ({ key, label, path, tallyField }) => {
@@ -508,6 +513,23 @@ const loadCounts = async () => {
       failures.push('RADIUS Users')
     } finally {
       pendingCounts.value.radiusUsers = false
+    }
+  })())
+
+  // Gene - Dec, 13, 2026: query /v2/ServiceOrders/summary for Dashboard Service Orders KPI
+  tasks.push((async () => {
+    try {
+      const summary = await ServiceOrderService.getServiceOrderSummary()
+      serviceOrderSummary.value = summary || null
+      const total = Number(summary?.totalServiceOrders)
+      liveCounts.value.serviceOrders = Number.isFinite(total) ? total : null
+      if (!Number.isFinite(total)) failures.push('Service Orders')
+    } catch {
+      serviceOrderSummary.value = null
+      liveCounts.value.serviceOrders = null
+      failures.push('Service Orders')
+    } finally {
+      pendingCounts.value.serviceOrders = false
     }
   })())
 
@@ -690,6 +712,15 @@ const kpiStats = computed(() => [
     icon: 'pi-ticket',
     iconBgClass: 'bg-primary bg-opacity-10',
     iconColorClass: 'text-primary'
+  },
+  {
+    title: 'Service Orders',
+    code: 'service-orders.all',
+    value: fmt(liveCounts.value.serviceOrders),
+    loading: !!pendingCounts.value.serviceOrders,
+    icon: 'pi-wrench',
+    iconBgClass: 'bg-warning bg-opacity-10',
+    iconColorClass: 'text-warning'
   },
   {
     title: 'RADIUS Users',

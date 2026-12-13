@@ -730,4 +730,70 @@ describe('Azure App Service Server - Staging & Environment Isolation (server.js)
     assert.equal(revalRes.headers.get('etag'), '"so-v1-etag-1"')
     assert.equal(primaryRequests[1].headers['if-none-match'], '"so-v1-etag-1"')
   })
+
+  // Gene - Dec, 13, 2026: verify server.js forwards PATCH, multipart boundary, and v2 audit/notification headers
+  it('proxy forwards PATCH, multipart FormData boundary, X-Actor-Email, X-App-Source, Location, and X-Email-Notification', async () => {
+    const received = []
+    const upstream = http.createServer((req, res) => {
+      const chunks = []
+      req.on('data', (c) => chunks.push(c))
+      req.on('end', () => {
+        received.push({
+          method: req.method,
+          url: req.url,
+          headers: req.headers,
+          body: Buffer.concat(chunks).toString('utf8')
+        })
+        res.statusCode = req.method === 'POST' ? 201 : 200
+        if (req.method === 'POST') res.setHeader('Location', '/api/v2/ServiceOrders/999')
+        res.setHeader('X-Email-Notification', 'sent')
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ id: 999 }))
+      })
+    })
+    await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+    activeServers.push(upstream)
+    const { port } = upstream.address()
+
+    const proxyUrl = await startTestServer({
+      appEnv: 'staging',
+      backendBaseUrl: `http://127.0.0.1:${port}`
+    })
+
+    const form = new FormData()
+    form.append('repairCategory', 'Transfer LCP / NAP / PORT')
+    form.append('image1', new Blob(['png-bytes'], { type: 'image/png' }), 'test.png')
+
+    const postRes = await fetch(`${proxyUrl}/api/v2/ServiceOrders`, {
+      method: 'POST',
+      headers: {
+        'X-Actor-Email': 'bluegene37@gmail.com',
+        'X-App-Source': 'ADMIN_PORTAL'
+      },
+      body: form
+    })
+    await postRes.text()
+    assert.equal(postRes.status, 201)
+    assert.equal(postRes.headers.get('location'), '/api/v2/ServiceOrders/999')
+    assert.equal(postRes.headers.get('x-email-notification'), 'sent')
+    assert.equal(received[0].headers['x-actor-email'], 'bluegene37@gmail.com')
+    assert.equal(received[0].headers['x-app-source'], 'ADMIN_PORTAL')
+    assert.match(received[0].headers['content-type'] || '', /^multipart\/form-data; boundary=/)
+    assert.ok(received[0].body.includes('Transfer LCP / NAP / PORT'))
+
+    const patchRes = await fetch(`${proxyUrl}/api/v2/ServiceOrders/999`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Actor-Email': 'bluegene37@gmail.com',
+        'X-App-Source': 'ADMIN_PORTAL'
+      },
+      body: JSON.stringify({ supportRemarks: 'Updated', deleteImage1: true })
+    })
+    await patchRes.text()
+    assert.equal(patchRes.status, 200)
+    assert.equal(received[1].method, 'PATCH')
+    assert.equal(received[1].headers['x-actor-email'], 'bluegene37@gmail.com')
+    assert.equal(received[1].headers['x-app-source'], 'ADMIN_PORTAL')
+  })
 })

@@ -59,12 +59,27 @@ export const getDirectImageUrl = (val) => {
   return ''
 }
 
+// export const fileResultToDataUrl = (fileResult) => {
+//   if (!fileResult) return null
+//   if (typeof fileResult === 'string') return getDirectImageUrl(fileResult)
+//   if (typeof fileResult === 'object' && fileResult.fileContents) {
+//     const mime = fileResult.contentType || 'image/jpeg'
+//     return `data:${mime};base64,${fileResult.fileContents}`
+//   }
+//   return null
+// }
+// Gene - Dec, 13, 2026: support v2 { url } image slots alongside { fileContents, contentType }
 export const fileResultToDataUrl = (fileResult) => {
   if (!fileResult) return null
   if (typeof fileResult === 'string') return getDirectImageUrl(fileResult)
-  if (typeof fileResult === 'object' && fileResult.fileContents) {
-    const mime = fileResult.contentType || 'image/jpeg'
-    return `data:${mime};base64,${fileResult.fileContents}`
+  if (typeof fileResult === 'object') {
+    if (fileResult.fileContents) {
+      const mime = fileResult.contentType || 'image/jpeg'
+      return `data:${mime};base64,${fileResult.fileContents}`
+    }
+    if (typeof fileResult.url === 'string' && fileResult.url.trim()) {
+      return getDirectImageUrl(fileResult.url) || fileResult.url.trim()
+    }
   }
   return null
 }

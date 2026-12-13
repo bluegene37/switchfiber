@@ -274,4 +274,74 @@ describe('useServiceOrderStore Cache & Draft Handoff + UI Wiring', () => {
       'DynamicApiTable must not trigger full v1 ensureServiceOrdersLoaded()'
     )
   })
+
+  // Gene - Dec, 12, 2026: active statuses with more than 500 rows must page instead of stopping at page 1
+  test('ensureActiveServiceOrdersLoaded pages through statuses with more than one page', async () => {
+    const requests = []
+    apiClient.get = async (url, cfg = {}) => {
+      const p = cfg.params || {}
+      requests.push({ url, params: p })
+      if (p.visitStatus === 'Reschedule') {
+        const page = p.pageNumber
+        const base = page === 1 ? 1000 : 2000
+        return {
+          items: [{ id: base + 1, accountNumber: `R-${page}`, visitStatus: 'Reschedule' }],
+          totalCount: 591,
+          pageNumber: page,
+          pageSize: 500,
+          totalPages: 2
+        }
+      }
+      return { items: [], totalCount: 0, pageNumber: 1, pageSize: 500, totalPages: 0 }
+    }
+
+    const store = useServiceOrderStore()
+    store.invalidateListCache()
+    await store.ensureActiveServiceOrdersLoaded({ force: true })
+
+    const rescheduleCalls = requests.filter(r => r.params.visitStatus === 'Reschedule')
+    assert.deepEqual(rescheduleCalls.map(r => r.params.pageNumber), [1, 2])
+    assert.ok(requests.every(r => r.params.pageSize === 500))
+    assert.deepEqual(store.serviceOrders.map(o => o.id).sort(), [1001, 2001])
+  })
+
+  test('failed subscriber lookup is flagged for retry instead of reading as no history', async () => {
+    let shouldFail = true
+    apiClient.get = async (url, cfg = {}) => {
+      if (shouldFail) {
+        const err = new Error('Request canceled by navigation.')
+        err.isCanceled = true
+        throw err
+      }
+      return {
+        items: [{ id: 301, accountNumber: 'ACCT-77', visitStatus: 'Done' }],
+        totalCount: 1,
+        pageNumber: 1,
+        pageSize: 50,
+        totalPages: 1
+      }
+    }
+
+    const store = useServiceOrderStore()
+    store.invalidateListCache()
+    const record = { accountNo: 'ACCT-77', accountNumber: '', username: 'sub77' }
+
+    await store.ensureSubscriberServiceOrdersForRecord(record)
+    assert.equal(store.isSubscriberLoading(record), false)
+    assert.equal(store.hasSubscriberLookupFailed(record), true)
+
+    shouldFail = false
+    await store.retrySubscriberServiceOrders(record)
+    assert.equal(store.hasSubscriberLookupFailed(record), false)
+    assert.deepEqual(store.serviceOrders.map(o => o.id), [301])
+
+    assert.ok(dynamicTableSrc.includes('sfa-tracker-subscriber-so-history-error'))
+    assert.ok(dynamicTableSrc.includes('serviceOrderStore.retrySubscriberServiceOrders(viewFormData)'))
+  })
+
+  test('router only aborts in-flight GETs when the path changes, not on query-only replaces', () => {
+    const routerSrc = readRepoFile('src/router/index.js')
+    const active = routerSrc.replace(/^\s*\/\/.*$/gm, '')
+    assert.match(active, /from\.matched\.length > 0 && to\.path !== from\.path\)\s*\{\s*abortPendingNavigationRequests\(\)/)
+  })
 })

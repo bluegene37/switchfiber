@@ -9,8 +9,15 @@ import {
   ServiceOrderService,
   sanitizeServiceOrderCreatePayload,
   hasServiceOrderUploadableImages,
-  buildServiceOrderMultipartFormData
+  buildServiceOrderMultipartFormData,
+  buildServiceOrderCreateRequest,
+  buildServiceOrderPatchRequest,
+  normalizeServiceOrderImagesResponse,
+  extractServiceOrderImageUrl,
+  normalizeServiceOrderSummary,
+  resolveServiceOrderCreateAssignees
 } from '../src/services/serviceOrders.js'
+import apiClient from '../src/services/api.js'
 import { useServiceOrderStore } from '../src/stores/serviceOrders.js'
 // Gene - Dec, 2, 2026: Import mapSubscriberToServiceOrderDraft to verify Subscriber-to-ServiceOrder Create JSON payload
 import { mapSubscriberToServiceOrderDraft } from '../src/utils/subscriberServiceOrder.js'
@@ -382,20 +389,37 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
     assert.ok(form.get('HouseFrontPicture') instanceof Blob, 'Existing HouseFrontPicture preserved')
   })
 
-  test('ServiceOrderService.updateServiceOrder strips manual Content-Type header on FormData', async () => {
+  // test('ServiceOrderService.updateServiceOrder strips manual Content-Type header on FormData', async () => {
+  //   const fs = await import('node:fs')
+  //   const content = fs.readFileSync('src/services/serviceOrders.js', 'utf8')
+  //   const activeContent = content.replace(/\/\*[\s\S]*?\*\//g, '')
+  //
+  //   assert.equal(
+  //     activeContent.includes("'Content-Type': 'multipart/form-data'"),
+  //     false,
+  //     'Active updateServiceOrder must not hardcode multipart/form-data without boundary'
+  //   )
+  //   assert.ok(
+  //     activeContent.includes("delete cleanHeaders['Content-Type']") &&
+  //     activeContent.includes("delete cleanHeaders['content-type']"),
+  //     'Active updateServiceOrder must strip Content-Type headers for FormData'
+  //   )
+  // })
+  // Gene - Dec, 13, 2026: verify v2 withServiceOrderV2Headers strips manual Content-Type headers for FormData
+  test('ServiceOrderService v2 write helpers strip manual Content-Type header on FormData', async () => {
     const fs = await import('node:fs')
     const content = fs.readFileSync('src/services/serviceOrders.js', 'utf8')
-    const activeContent = content.replace(/\/\*[\s\S]*?\*\//g, '')
+    const activeContent = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
     assert.equal(
       activeContent.includes("'Content-Type': 'multipart/form-data'"),
       false,
-      'Active updateServiceOrder must not hardcode multipart/form-data without boundary'
+      'Active serviceOrders.js must not hardcode multipart/form-data without boundary'
     )
     assert.ok(
-      activeContent.includes("delete cleanHeaders['Content-Type']") &&
-      activeContent.includes("delete cleanHeaders['content-type']"),
-      'Active updateServiceOrder must strip Content-Type headers for FormData'
+      activeContent.includes("delete mergedHeaders['Content-Type']") &&
+      activeContent.includes("delete mergedHeaders['content-type']"),
+      'Active withServiceOrderV2Headers must strip Content-Type headers for FormData'
     )
   })
 
@@ -420,11 +444,17 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
     )
   })
   */
-  // Gene - Nov, 27, 2026: Assert multipart FormData on ServiceOrderService.createServiceOrder, CrudService.create, DynamicApiTable Create path, and Create FormData builder
-  test('ServiceOrderService.createServiceOrder and CrudService.create strip manual Content-Type headers on FormData', async () => {
+  // test('ServiceOrderService.createServiceOrder and CrudService.create strip manual Content-Type headers on FormData', async () => {
+  //   const fs = await import('node:fs')
+  //   const soContent = fs.readFileSync('src/services/serviceOrders.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  //   const crudContent = fs.readFileSync('src/services/crud.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  //   ...
+  // })
+  // Gene - Dec, 13, 2026: verify ServiceOrderService.createServiceOrder, CrudService.create, and CrudService.createV2/patchV2 strip FormData Content-Type
+  test('ServiceOrderService.createServiceOrder and CrudService v1/v2 writers strip manual Content-Type headers on FormData', async () => {
     const fs = await import('node:fs')
-    const soContent = fs.readFileSync('src/services/serviceOrders.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    const crudContent = fs.readFileSync('src/services/crud.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const soContent = fs.readFileSync('src/services/serviceOrders.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    const crudContent = fs.readFileSync('src/services/crud.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
     assert.equal(
       soContent.includes("'Content-Type': 'multipart/form-data'"),
@@ -433,16 +463,17 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
     )
     assert.ok(
       soContent.includes('createServiceOrder(data, config = {})') &&
-      soContent.includes("delete cleanHeaders['Content-Type']") &&
-      soContent.includes("delete cleanHeaders['content-type']"),
-      'Active createServiceOrder must strip Content-Type headers for FormData'
+      soContent.includes('/v2/ServiceOrders') &&
+      soContent.includes("delete mergedHeaders['Content-Type']") &&
+      soContent.includes("delete mergedHeaders['content-type']"),
+      'Active createServiceOrder must call /v2/ServiceOrders and strip Content-Type headers for FormData'
     )
     assert.ok(
       crudContent.includes('export const create = (endpoint, payload, config = {})') &&
-      crudContent.includes('payload instanceof FormData') &&
+      crudContent.includes('export const patchV2 = (endpoint, id, payload, config = {})') &&
       crudContent.includes("delete cleanHeaders['Content-Type']") &&
       crudContent.includes("delete cleanHeaders['content-type']"),
-      'Active CrudService.create must strip Content-Type headers for FormData'
+      'Active CrudService v1/v2 writers must strip Content-Type headers for FormData'
     )
   })
 
@@ -467,42 +498,189 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
   //     'Edit path must continue building ServiceOrders multipart FormData using buildServiceOrderMultipartFormData'
   //   )
   // })
-  // Gene - Dec, 2, 2026: Assert POST /api/ServiceOrders uses application/json in OpenAPI + sanitized JSON Create in DynamicApiTable with follow-up multipart PUT for images
-  test('OpenAPI and DynamicApiTable wire ServiceOrders Create as sanitized JSON POST with follow-up multipart PUT for images', async () => {
+  // // Gene - Dec, 2, 2026: Assert POST /api/ServiceOrders uses application/json in OpenAPI + sanitized JSON Create in DynamicApiTable with follow-up multipart PUT for images
+  // test('OpenAPI and DynamicApiTable wire ServiceOrders Create as sanitized JSON POST with follow-up multipart PUT for images', async () => {
+  //   ...
+  // })
+  // Gene - Dec, 13, 2026: verify full /api/v2/ServiceOrders Create, Patch, Images, Summary, and Assignments wiring in UI & stores
+  test('DynamicApiTable, ServiceOrderList, and Dashboard wire /api/v2/ServiceOrders Create, PATCH, Images, Summary, and Assignments', async () => {
     const fs = await import('node:fs')
-    const spec = JSON.parse(fs.readFileSync('openapi.json', 'utf8'))
-    const postContent = spec.paths?.['/api/ServiceOrders']?.post?.requestBody?.content || {}
-    assert.ok(postContent['application/json'], 'POST /api/ServiceOrders must declare application/json')
-    assert.equal(Boolean(postContent['multipart/form-data']), false, 'POST /api/ServiceOrders must NOT require multipart/form-data')
-    const createSchemaProps = spec.components?.schemas?.CreateServiceOrderRequest?.properties || {}
-    for (const imgField of ['clientSignature', 'image1', 'image2', 'image3', 'houseFrontPicture']) {
-      assert.deepEqual(createSchemaProps[imgField]?.type, ['null', 'string'], `CreateServiceOrderRequest.${imgField} must be nullable string`)
+    const tableContent = fs.readFileSync('src/components/DynamicApiTable.vue', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    const soViewContent = fs.readFileSync('src/views/ServiceOrderList.vue', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    const dashContent = fs.readFileSync('src/views/Dashboard.vue', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+
+    assert.ok(tableContent.includes('buildServiceOrderCreateRequest('), 'Create path must build v2 JSON/FormData payload')
+    assert.ok(tableContent.includes('ServiceOrderService.createServiceOrder(finalPayload)'), 'Create path must POST to /v2/ServiceOrders')
+    assert.ok(
+      tableContent.includes("AssignmentsV2Service.updateEntityAssignments('ServiceOrders', createdId, createAssignees)"),
+      'Create path must assign team/user via PUT /v2/ServiceOrders/{id}/assignments after creation'
+    )
+    assert.ok(tableContent.includes('buildServiceOrderPatchRequest('), 'Edit path must build safe partial v2 PATCH payload')
+    assert.ok(tableContent.includes('ServiceOrderService.patchServiceOrder(updatedId, finalPayload, updateReqConfig)'), 'Edit path must call PATCH /v2/ServiceOrders/{id}')
+    assert.ok(tableContent.includes('ServiceOrderService.patchServiceOrder(recordId, payload, config)'), 'Quick-status must call PATCH /v2/ServiceOrders/{id}')
+    assert.ok(tableContent.includes('ServiceOrderService.getServiceOrderImages('), 'Image viewer must call GET /v2/ServiceOrders/{id}/images')
+    assert.equal(tableContent.includes('buildServiceOrderMultipartFormData'), false, 'DynamicApiTable active code must not re-upload unchanged v1 images via buildServiceOrderMultipartFormData')
+
+    assert.ok(soViewContent.includes('serviceOrderStore.fetchSummary'), 'ServiceOrderList must load /v2/ServiceOrders/summary')
+    assert.ok(soViewContent.includes('sfa-tracker-service-orders-summary'), 'ServiceOrderList must render summary KPI cards')
+    assert.ok(dashContent.includes('ServiceOrderService.getServiceOrderSummary()'), 'Dashboard must fetch /v2/ServiceOrders/summary')
+  })
+
+  test('ServiceOrderService routes Create, PATCH, Images, and Summary to /v2/ServiceOrders with audit headers', async () => {
+    const origPost = apiClient.post
+    const origPatch = apiClient.patch
+    const origGet = apiClient.get
+    const origStorage = globalThis.localStorage
+
+    const calls = []
+    globalThis.localStorage = {
+      getItem: (k) => (k === 'user' ? JSON.stringify({ id: 2, email: 'admin@switchfiber.ph' }) : null)
     }
-    const putMultipart = spec.paths?.['/api/ServiceOrders/{id}']?.put?.requestBody?.content?.['multipart/form-data']
-    assert.ok(putMultipart, 'PUT /api/ServiceOrders/{id} must still declare multipart/form-data')
+    apiClient.post = async (url, data, cfg) => { calls.push({ method: 'POST', url, data, cfg }); return { id: 17310 } }
+    apiClient.patch = async (url, data, cfg) => { calls.push({ method: 'PATCH', url, data, cfg }); return { id: 17310 } }
+    apiClient.get = async (url, cfg) => {
+      calls.push({ method: 'GET', url, cfg })
+      if (url.endsWith('/summary')) {
+        return { totalServiceOrders: 17309, bySupportStatus: [{ key: 'For Visit', count: 8598 }] }
+      }
+      return { id: 17310, image1: null }
+    }
 
-    const content = fs.readFileSync('src/components/DynamicApiTable.vue', 'utf8')
-    const activeContent = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    try {
+      await ServiceOrderService.createServiceOrder({ repairCategory: 'Transfer LCP / NAP / PORT' })
+      const form = new FormData()
+      form.append('supportRemarks', 'Updated')
+      form.append('image1', new Blob(['x'], { type: 'image/png' }), 'photo.png')
+      await ServiceOrderService.updateServiceOrder(17310, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+      await ServiceOrderService.getServiceOrderImages(17310)
+      const summary = await ServiceOrderService.getServiceOrderSummary()
 
-    assert.ok(
-      activeContent.includes('finalPayload = sanitizeServiceOrderCreatePayload(finalPayload)') &&
-      activeContent.includes('delete finalPayload.id') &&
-      activeContent.includes('delete finalPayload.createdBy'),
-      'Create path must sanitize ServiceOrders JSON payload and omit id/createdBy before POST /api/ServiceOrders'
-    )
-    assert.equal(
-      activeContent.includes('const sanitizedSoCreate = sanitizeServiceOrderCreatePayload(finalPayload)'),
-      false,
-      'Create path must not wrap POST /api/ServiceOrders payload in FormData'
-    )
-    assert.ok(
-      activeContent.includes('hasServiceOrderUploadableImages(createFiles, formData.value || {}, createRemoved)') &&
-      activeContent.includes('buildServiceOrderMultipartFormData'),
-      'Create path must upload attached images via follow-up multipart PUT /api/ServiceOrders/{id}'
-    )
-    assert.ok(
-      activeContent.includes('existingImages: editFormData.value || {}'),
-      'Edit path must continue building ServiceOrders multipart FormData using buildServiceOrderMultipartFormData'
+      assert.equal(calls[0].method, 'POST')
+      assert.equal(calls[0].url, '/v2/ServiceOrders')
+      assert.equal(calls[0].cfg.headers['X-App-Source'], 'ADMIN_PORTAL')
+      assert.equal(calls[0].cfg.headers['X-Actor-Email'], 'admin@switchfiber.ph')
+
+      assert.equal(calls[1].method, 'PATCH')
+      assert.equal(calls[1].url, '/v2/ServiceOrders/17310')
+      assert.equal(calls[1].cfg.headers['X-App-Source'], 'ADMIN_PORTAL')
+      assert.equal(calls[1].cfg.headers['X-Actor-Email'], 'admin@switchfiber.ph')
+      assert.equal('Content-Type' in calls[1].cfg.headers, false, 'manual Content-Type stripped on FormData PATCH')
+
+      assert.equal(calls[2].url, '/v2/ServiceOrders/17310/images')
+      assert.equal(calls[3].url, '/v2/ServiceOrders/summary')
+      assert.equal(summary.totalServiceOrders, 17309)
+      assert.deepEqual(summary.bySupportStatus, [{ key: 'For Visit', count: 8598 }])
+    } finally {
+      apiClient.post = origPost
+      apiClient.patch = origPatch
+      apiClient.get = origGet
+      if (origStorage === undefined) delete globalThis.localStorage
+      else globalThis.localStorage = origStorage
+    }
+  })
+
+  test('buildServiceOrderCreateRequest switches cleanly between JSON and v2 FormData slots', () => {
+    const jsonBody = buildServiceOrderCreateRequest({
+      payload: {
+        id: 99,
+        createdBy: '1',
+        accountNumber: '202312949',
+        repairCategory: 'Transfer LCP / NAP / PORT',
+        assignedTeamId: '9',
+        serviceCharge: '',
+        dateInstalled: '0001-01-01T00:00:00'
+      },
+      files: {},
+      removed: {}
+    })
+    assert.equal(jsonBody instanceof FormData, false)
+    assert.equal('id' in jsonBody, false)
+    assert.equal('createdBy' in jsonBody, false)
+    assert.equal(jsonBody.repairCategory, 'Transfer LCP / NAP / PORT')
+    assert.equal(jsonBody.assignedTeamId, 9)
+    assert.equal('serviceCharge' in jsonBody, false)
+
+    const imgBlob = new Blob(['png'], { type: 'image/png' })
+    imgBlob.name = 'photo.png'
+    const formBody = buildServiceOrderCreateRequest({
+      payload: { accountNumber: '202312949', repairCategory: 'Transfer LCP / NAP / PORT' },
+      files: { image1: imgBlob },
+      removed: {}
+    })
+    assert.equal(formBody instanceof FormData, true)
+    assert.equal(formBody.get('repairCategory'), 'Transfer LCP / NAP / PORT')
+    assert.ok(formBody.get('image1') instanceof Blob, 'v2 Create FormData must use lowercase image1 key')
+    assert.equal(formBody.has('Image1'), false)
+  })
+
+  test('buildServiceOrderPatchRequest preserves omitted images and emits deleteImage* flags when removed', () => {
+    const jsonPatch = buildServiceOrderPatchRequest({
+      payload: {
+        id: 17309,
+        createdBy: '1',
+        createdDate: '2026-12-01T00:00:00',
+        supportRemarks: 'Updated remarks',
+        image1: 'data:image/png;base64,AAA',
+        houseFrontPicture: 'https://drive.google.com/open?id=abc'
+      },
+      files: {},
+      removed: { image1: true, image3: true }
+    })
+    assert.equal(jsonPatch instanceof FormData, false)
+    assert.equal('id' in jsonPatch, false)
+    assert.equal('createdBy' in jsonPatch, false)
+    assert.equal('createdDate' in jsonPatch, false)
+    assert.equal('houseFrontPicture' in jsonPatch, false, 'unchanged existing image slot must not be re-sent')
+    assert.equal(jsonPatch.deleteImage1, true)
+    assert.equal(jsonPatch.deleteImage3, true)
+    assert.equal('deleteImage2' in jsonPatch, false)
+
+    const replacement = new Blob(['new'], { type: 'image/jpeg' })
+    replacement.name = 'sig.jpg'
+    const multipartPatch = buildServiceOrderPatchRequest({
+      payload: { supportRemarks: 'Replaced sig' },
+      files: { clientSignature: replacement },
+      removed: { image2: true }
+    })
+    assert.equal(multipartPatch instanceof FormData, true)
+    assert.ok(multipartPatch.get('clientSignature') instanceof Blob)
+    assert.equal(multipartPatch.get('deleteImage2'), 'true')
+    assert.equal(multipartPatch.has('image1'), false)
+  })
+
+  test('normalizeServiceOrderImagesResponse handles fileContents, Drive URLs, and null slots', () => {
+    const normalized = normalizeServiceOrderImagesResponse({
+      id: 17309,
+      clientSignature: { fileContents: 'AAAA', contentType: 'image/png', fileDownloadName: '17309-ClientSignature.png' },
+      image1: { fileContents: 'BBBB', contentType: 'image/jpeg', fileDownloadName: '17309-Image1.jpg' },
+      image2: null,
+      image3: null,
+      houseFrontPicture: { url: 'https://drive.google.com/open?id=1CFUAZYTOomxZcbsO5L581TayuXlTeA0y' }
+    })
+
+    assert.equal(normalized.clientSignature, 'data:image/png;base64,AAAA')
+    assert.equal(normalized.image1, 'data:image/jpeg;base64,BBBB')
+    assert.equal(normalized.image2, null)
+    assert.equal(normalized.image3, null)
+    assert.equal(normalized.houseFrontPicture, 'https://lh3.googleusercontent.com/d/1CFUAZYTOomxZcbsO5L581TayuXlTeA0y')
+    assert.equal(extractServiceOrderImageUrl(normalized, 'houseFront'), normalized.houseFrontPicture)
+  })
+
+  test('resolveServiceOrderCreateAssignees prepares team and user entries for post-create assignments PUT', () => {
+    const usersByEmail = new Map([['tech1@switchfiber.ph', { id: 12, email: 'tech1@switchfiber.ph' }]])
+    const teamsByEmail = new Map([['office@switchfiber.ph', { id: 9, email: 'office@switchfiber.ph' }]])
+    assert.deepEqual(
+      resolveServiceOrderCreateAssignees({ assignedTeamId: 9, assignedEmail: 'tech1@switchfiber.ph' }, { usersByEmail, teamsByEmail }),
+      [
+        { assigneeType: 'TEAM', teamId: 9, isPrimary: true },
+        { assigneeType: 'USER', userId: 12, isPrimary: false }
+      ]
     )
   })
 
@@ -603,5 +781,45 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
     })
 
     assert.ok(formWithImage.get('Image1') instanceof Blob, 'Create FormData must attach Image1 when selected')
+  })
+
+  // Gene - Dec, 13, 2026: verify ASP.NET 400 ValidationProblem (detail + errors) maps cleanly to error.fieldErrors and error.message
+  test('apiClient response interceptor flattens 400 ValidationProblem detail and fieldErrors', async () => {
+    const origAdapter = apiClient.defaults.adapter
+    apiClient.defaults.adapter = async (config) => {
+      const err = new Error('Request failed with status code 400')
+      err.config = config
+      err.response = {
+        status: 400,
+        headers: {},
+        data: {
+          title: 'One or more validation errors occurred.',
+          status: 400,
+          detail: 'Service Order validation failed.',
+          errors: {
+            '$.repairCategory': ['Repair category is invalid.'],
+            AccountNumber: ['Account Number is required.']
+          }
+        }
+      }
+      throw err
+    }
+
+    try {
+      await assert.rejects(
+        () => ServiceOrderService.createServiceOrder({}),
+        (err) => {
+          assert.equal(err.status, 400)
+          assert.equal(err.fieldErrors?.repairCategory, 'Repair category is invalid.')
+          assert.equal(err.fieldErrors?.AccountNumber, 'Account Number is required.')
+          assert.match(err.message, /Service Order validation failed\./)
+          assert.match(err.message, /repairCategory: Repair category is invalid\./)
+          assert.equal(err.problem?.status, 400)
+          return true
+        }
+      )
+    } finally {
+      apiClient.defaults.adapter = origAdapter
+    }
   })
 })

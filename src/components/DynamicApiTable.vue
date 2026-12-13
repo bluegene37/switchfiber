@@ -8946,12 +8946,16 @@ import { BillingDetailService } from '../services/billingDetails'
 import { ServiceOrderService } from '../services/serviceOrders'
 */
 // Gene - Nov, 24, 2026: Import Service Order image helpers alongside ServiceOrderService for Create and Edit multipart image uploads
+// Gene - Dec, 13, 2026: import ServiceOrders v2 request, image slot, and assignee helpers
 import {
   ServiceOrderService,
   SERVICE_ORDER_PHOTO_FIELDS,
-  sanitizeServiceOrderCreatePayload,
-  hasServiceOrderUploadableImages,
-  buildServiceOrderMultipartFormData
+  SERVICE_ORDER_IMAGE_SLOTS,
+  buildServiceOrderCreateRequest,
+  buildServiceOrderPatchRequest,
+  normalizeServiceOrderImagesResponse,
+  extractServiceOrderImageUrl,
+  resolveServiceOrderCreateAssignees
 } from '../services/serviceOrders'
 // Gene - Nov, 18, 2026: Import Application-to-JobOrder automation helpers
 import {
@@ -9105,6 +9109,7 @@ import { isEndpointAudited, resolveAuditTargetForRow } from '../utils/auditTrail
 import StatusBadge from './StatusBadge.vue'
 // Gene - Dec, 13, 2026: v2 Teams & multi-assignee store and UI components for JO/SO
 import { useTeamsStore } from '../stores/teams'
+import { AssignmentsV2Service } from '../services/teams'
 import AssigneeBadges from './AssigneeBadges.vue'
 import WorkAssignmentDialog from './WorkAssignmentDialog.vue'
 import {
@@ -10547,34 +10552,57 @@ const handleTableImageClick = async (row, col) => {
     }
   }
 
-  // Gene - Nov 5, 2026: Fetch Service Order photos using GetServiceOrderImage with on-demand caching
+  // // Gene - Nov 5, 2026: Fetch Service Order photos using GetServiceOrderImage with on-demand caching
+  // if (isServiceOrderEndpoint.value && row?.id) {
+  //   fetchingCellKey.value = cellKey
+  //   isFetchingImageOnDemand.value = true
+  //   try {
+  //     let imgData = recordImagesCache.get(`so:${row.id}`)
+  //     if (!imgData) {
+  //       const rawRes = await ServiceOrderService.getServiceOrderImage(row.id)
+  //       imgData = unwrapApiPayload(rawRes)
+  //       if (imgData) recordImagesCache.set(`so:${row.id}`, imgData)
+  //     }
+  //     if (imgData) {
+  //       const normCol = normalizeColKey(col)
+  //       const fileKeyMap = {
+  //         clientsignature: 'clientSignatureFile',
+  //         image1: 'image1File',
+  //         image2: 'image2File',
+  //         image3: 'image3File',
+  //         housefrontpicture: 'houseFrontPictureFile',
+  //         housefront: 'houseFrontPictureFile'
+  //       }
+  //       const fileKey = fileKeyMap[normCol]
+  //       const fileObj = fileKey ? imgData[fileKey] : null
+  //       const dataUrl = fileResultToDataUrl(fileObj)
+  //       if (dataUrl) {
+  //         openImagePreview(dataUrl, title)
+  //         return
+  //       }
+  //     }
+  //   } catch (err) {
+  //     console.warn('[handleTableImageClick] Could not fetch Service Order image:', err)
+  //   } finally {
+  //     if (fetchingCellKey.value === cellKey) fetchingCellKey.value = ''
+  //     isFetchingImageOnDemand.value = false
+  //   }
+  // }
+  // Gene - Dec, 13, 2026: fetch Service Order image slots from v2 /api/v2/ServiceOrders/{id}/images
   if (isServiceOrderEndpoint.value && row?.id) {
     fetchingCellKey.value = cellKey
     isFetchingImageOnDemand.value = true
     try {
       let imgData = recordImagesCache.get(`so:${row.id}`)
       if (!imgData) {
-        const rawRes = await ServiceOrderService.getServiceOrderImage(row.id)
-        imgData = unwrapApiPayload(rawRes)
+        const rawRes = await ServiceOrderService.getServiceOrderImages(row.id)
+        imgData = normalizeServiceOrderImagesResponse(rawRes)
         if (imgData) recordImagesCache.set(`so:${row.id}`, imgData)
       }
-      if (imgData) {
-        const normCol = normalizeColKey(col)
-        const fileKeyMap = {
-          clientsignature: 'clientSignatureFile',
-          image1: 'image1File',
-          image2: 'image2File',
-          image3: 'image3File',
-          housefrontpicture: 'houseFrontPictureFile',
-          housefront: 'houseFrontPictureFile'
-        }
-        const fileKey = fileKeyMap[normCol]
-        const fileObj = fileKey ? imgData[fileKey] : null
-        const dataUrl = fileResultToDataUrl(fileObj)
-        if (dataUrl) {
-          openImagePreview(dataUrl, title)
-          return
-        }
+      const imageUrl = extractServiceOrderImageUrl(imgData, col)
+      if (imageUrl) {
+        openImagePreview(imageUrl, title)
+        return
       }
     } catch (err) {
       console.warn('[handleTableImageClick] Could not fetch Service Order image:', err)
@@ -22983,13 +23011,29 @@ const saveData = async () => {
       //     isAuditField
       //   })
       // Gene - Dec, 2, 2026: Send sanitized JSON payload to POST /api/ServiceOrders matching updated live OpenAPI application/json contract to fix HTTP 415 Unsupported Media Type
+      // } else if (isServiceOrderEndpoint.value) {
+      //   finalPayload = sanitizeServiceOrderCreatePayload(finalPayload)
+      //   delete finalPayload.id
+      //   delete finalPayload.createdBy
+      //   if (!finalPayload.userEmail) {
+      //     finalPayload.userEmail = currentUserEmail
+      //   }
+      // Gene - Dec, 13, 2026: build JSON or multipart POST /api/v2/ServiceOrders request directly with attached files
       } else if (isServiceOrderEndpoint.value) {
-        finalPayload = sanitizeServiceOrderCreatePayload(finalPayload)
-        delete finalPayload.id
-        delete finalPayload.createdBy
-        if (!finalPayload.userEmail) {
-          finalPayload.userEmail = currentUserEmail
+        const soCreateInput = {
+          ...finalPayload,
+          modifiedBy: loggedInUserId,
+          userEmail: finalPayload.userEmail || currentUserEmail
         }
+        finalPayload = buildServiceOrderCreateRequest({
+          payload: soCreateInput,
+          files: selectedFilesByCol.value.create || {},
+          removed: removedImagesByCol.value.create || {},
+          formValues: formData.value || {},
+          serializeTime: serializeTimeForPayload,
+          getFieldType,
+          isAuditField
+        })
       // Gene - Nov, 25, 2026: Normalize Status POST payload to match StatusRequest schema
       } else if (isStatusEndpoint.value) {
         finalPayload = normalizeStatusPayload(finalPayload, String(loggedInUserId))
@@ -23001,7 +23045,11 @@ const saveData = async () => {
     await CrudService.create(props.endpoint, finalPayload)
     */
     // Gene - Nov 7, 2026: Capture created record response and perform follow-up multipart PUT for JobOrders when images are uploaded on create
-    const createRes = await CrudService.create(props.endpoint, finalPayload)
+    // const createRes = await CrudService.create(props.endpoint, finalPayload)
+    // Gene - Dec, 13, 2026: post ServiceOrders creates to /api/v2/ServiceOrders
+    const createRes = isServiceOrderEndpoint.value
+      ? await ServiceOrderService.createServiceOrder(finalPayload)
+      : await CrudService.create(props.endpoint, finalPayload)
     // Gene - Nov, 14, 2026: Record newly created assignedEmail so dropdown options immediately include it
     recordSavedAssignedEmail(payload?.assignedEmail || payload?.assigned_email || (finalPayload && !(typeof FormData !== 'undefined' && finalPayload instanceof FormData) ? (finalPayload.assignedEmail || finalPayload.assigned_email) : ''))
     if (isJobOrderEndpoint.value) {
@@ -23140,43 +23188,63 @@ const saveData = async () => {
       }
     }
     */
-    // Gene - Dec, 2, 2026: Restore follow-up multipart PUT /api/ServiceOrders/{id} when images are attached on Create now that POST /api/ServiceOrders is JSON-only
+    // // Gene - Dec, 2, 2026: Restore follow-up multipart PUT /api/ServiceOrders/{id} when images are attached on Create now that POST /api/ServiceOrders is JSON-only
+    // else if (isServiceOrderEndpoint.value) {
+    //   const createFiles = selectedFilesByCol.value.create || {}
+    //   const createRemoved = removedImagesByCol.value.create || {}
+    //   if (hasServiceOrderUploadableImages(createFiles, formData.value || {}, createRemoved)) {
+    //     try {
+    //       const createdObj = unwrapApiPayload(createRes)
+    //       const createdId = getRecordId(createdObj)
+    //       if (createdId) {
+    //         const soPutScalarPayload = {
+    //           ...finalPayload,
+    //           id: createdId,
+    //           createdDate: createdObj?.createdDate || finalPayload?.createdDate || payload.createdDate || nowIso,
+    //           modifiedBy: loggedInUserId,
+    //           modifiedDate: nowIso,
+    //           userEmail: authStore.user?.email || payload.userEmail || currentUserEmail
+    //         }
+    //         const createSoForm = buildServiceOrderMultipartFormData({
+    //           payload: soPutScalarPayload,
+    //           files: createFiles,
+    //           removed: createRemoved,
+    //           existingImages: formData.value || {},
+    //           serializeTime: serializeTimeForPayload,
+    //           getFieldType,
+    //           isAuditField
+    //         })
+    //         await CrudService.update(props.endpoint, createdId, createSoForm)
+    //         recordImagesCache.delete(`so:${createdId}`)
+    //       }
+    //     } catch (soCreateImgErr) {
+    //       console.warn('[DynamicApiTable] Follow-up ServiceOrder image upload after create warning:', soCreateImgErr)
+    //       toast.add({
+    //         severity: 'warn',
+    //         summary: 'Images not uploaded',
+    //         detail: 'Service Order was created, but uploading attached images failed. You can retry by editing the record.',
+    //         life: 6000
+    //       })
+    //     }
+    //   }
+    // }
+    // Gene - Dec, 13, 2026: sync team/user assignees after v2 ServiceOrder create returns created.id (images already sent in POST)
     else if (isServiceOrderEndpoint.value) {
-      const createFiles = selectedFilesByCol.value.create || {}
-      const createRemoved = removedImagesByCol.value.create || {}
-      if (hasServiceOrderUploadableImages(createFiles, formData.value || {}, createRemoved)) {
-        try {
-          const createdObj = unwrapApiPayload(createRes)
-          const createdId = getRecordId(createdObj)
-          if (createdId) {
-            const soPutScalarPayload = {
-              ...finalPayload,
-              id: createdId,
-              createdDate: createdObj?.createdDate || finalPayload?.createdDate || payload.createdDate || nowIso,
-              modifiedBy: loggedInUserId,
-              modifiedDate: nowIso,
-              userEmail: authStore.user?.email || payload.userEmail || currentUserEmail
-            }
-            const createSoForm = buildServiceOrderMultipartFormData({
-              payload: soPutScalarPayload,
-              files: createFiles,
-              removed: createRemoved,
-              existingImages: formData.value || {},
-              serializeTime: serializeTimeForPayload,
-              getFieldType,
-              isAuditField
-            })
-            await CrudService.update(props.endpoint, createdId, createSoForm)
-            recordImagesCache.delete(`so:${createdId}`)
+      const createdObj = unwrapApiPayload(createRes)
+      const createdId = getRecordId(createdObj)
+      if (createdId) {
+        recordImagesCache.delete(`so:${createdId}`)
+        const createAssignees = resolveServiceOrderCreateAssignees(payload, {
+          teamsById: teamsStore.teamsById,
+          teamsByEmail: teamsStore.teamsByEmail,
+          usersByEmail: teamsStore.usersByEmail
+        })
+        if (createAssignees.length > 0) {
+          try {
+            await AssignmentsV2Service.updateEntityAssignments('ServiceOrders', createdId, createAssignees)
+          } catch (soAssignErr) {
+            console.warn('[DynamicApiTable] Post-create ServiceOrder assignment warning:', soAssignErr)
           }
-        } catch (soCreateImgErr) {
-          console.warn('[DynamicApiTable] Follow-up ServiceOrder image upload after create warning:', soCreateImgErr)
-          toast.add({
-            severity: 'warn',
-            summary: 'Images not uploaded',
-            detail: 'Service Order was created, but uploading attached images failed. You can retry by editing the record.',
-            life: 6000
-          })
         }
       }
     }
@@ -23704,49 +23772,44 @@ const fetchAndAttachImagesForDialog = async (scope, record) => {
         let imgData = recordImagesCache.get(`so:${record.id}`)
         if (!imgData) {
           try {
-            const rawRes = await ServiceOrderService.getServiceOrderImage(record.id)
-            imgData = unwrapApiPayload(rawRes)
+            // const rawRes = await ServiceOrderService.getServiceOrderImage(record.id)
+            // imgData = unwrapApiPayload(rawRes)
+            // Gene - Dec, 13, 2026: read v2 ServiceOrders/{id}/images slots (fileContents, url, or null)
+            const rawRes = await ServiceOrderService.getServiceOrderImages(record.id)
+            imgData = normalizeServiceOrderImagesResponse(rawRes)
             if (imgData) recordImagesCache.set(`so:${record.id}`, imgData)
           } catch (soErr) {
-            console.warn(`[DynamicApiTable] GetServiceOrderImage error for #${record.id}:`, soErr)
+            console.warn(`[DynamicApiTable] ServiceOrders/{id}/images error for #${record.id}:`, soErr)
           }
         }
-        /*
-        if (imgData) {
-          const mapping = {
-            clientSignature: imgData.clientSignatureFile,
-            image1: imgData.image1File,
-            image2: imgData.image2File,
-            image3: imgData.image3File,
-            houseFrontPicture: imgData.houseFrontPictureFile,
-            houseFront: imgData.houseFrontPictureFile
-          }
-          Object.entries(mapping).forEach(([colKey, fileObj]) => {
-            if (fileObj) {
-              const u = typeof fileObj === 'string' && isRenderableImageUrl(fileObj)
-                ? fileObj
-                : fileResultToDataUrl(fileObj)
-              if (u) attachToTargetForm(colKey, u)
-            }
-          })
-        }
-        */
         // Gene - Nov 6, 2026: Map only canonical houseFrontPicture for Service Orders and clean up any redundant houseFront on targetForm
+        // if (imgData) {
+        //   const mapping = {
+        //     clientSignature: imgData.clientSignatureFile,
+        //     image1: imgData.image1File,
+        //     image2: imgData.image2File,
+        //     image3: imgData.image3File,
+        //     houseFrontPicture: imgData.houseFrontPictureFile
+        //   }
+        //   Object.entries(mapping).forEach(([colKey, fileObj]) => {
+        //     if (fileObj) {
+        //       const u = typeof fileObj === 'string' && isRenderableImageUrl(fileObj)
+        //         ? fileObj
+        //         : fileResultToDataUrl(fileObj)
+        //       if (u) attachToTargetForm(colKey, u)
+        //     }
+        //   })
+        //   if (targetForm.value && (targetForm.value.houseFront || targetForm.value.housefront)) {
+        //     delete targetForm.value.houseFront
+        //     delete targetForm.value.housefront
+        //   }
+        // }
+        // Gene - Dec, 13, 2026: attach resolved v2 image slots (base64 data URI, external URL, or null)
         if (imgData) {
-          const mapping = {
-            clientSignature: imgData.clientSignatureFile,
-            image1: imgData.image1File,
-            image2: imgData.image2File,
-            image3: imgData.image3File,
-            houseFrontPicture: imgData.houseFrontPictureFile
-          }
-          Object.entries(mapping).forEach(([colKey, fileObj]) => {
-            if (fileObj) {
-              const u = typeof fileObj === 'string' && isRenderableImageUrl(fileObj)
-                ? fileObj
-                : fileResultToDataUrl(fileObj)
-              if (u) attachToTargetForm(colKey, u)
-            }
+          const normalized = normalizeServiceOrderImagesResponse(imgData)
+          SERVICE_ORDER_IMAGE_SLOTS.forEach(({ key }) => {
+            const url = extractServiceOrderImageUrl(normalized, key)
+            if (url) attachToTargetForm(key, url)
           })
           if (targetForm.value && (targetForm.value.houseFront || targetForm.value.housefront)) {
             delete targetForm.value.houseFront
@@ -25226,106 +25289,42 @@ const saveEdit = async () => {
       await attachJoPhoto('houseFront', 'HouseFront', 'houseFront.jpg')
       await attachJoPhoto('speedtestImage', 'SpeedtestImage', 'speedtestImage.jpg')
       finalPayload = form
-    // Gene - Nov 5, 2026: Switched ServiceOrders update to FormData (multipart/form-data) supporting image uploads, existing photo preservation, and clear support
+    // // Gene - Nov 5, 2026: Switched ServiceOrders update to FormData (multipart/form-data) supporting image uploads, existing photo preservation, and clear support
+    // } else if (isServiceOrderEndpoint.value) {
+    //   if (pendingDialogImageFetch.edit) {
+    //     try { await pendingDialogImageFetch.edit } catch (_) {}
+    //   }
+    //   const originalCreatedDate = editBaseSnapshot.value?.createdDate
+    //   if (originalCreatedDate !== undefined && originalCreatedDate !== null && originalCreatedDate !== '') {
+    //     payload.createdDate = originalCreatedDate
+    //   }
+    //   payload.modifiedBy = loggedInUserId
+    //   payload.modifiedDate = nowIso
+    //   payload.userEmail = authStore.user?.email || payload.userEmail || currentUserEmail
+    //   finalPayload = buildServiceOrderMultipartFormData({
+    //     payload,
+    //     files: selectedFilesByCol.value.edit || {},
+    //     removed: removedImagesByCol.value.edit || {},
+    //     existingImages: editFormData.value || {},
+    //     serializeTime: serializeTimeForPayload,
+    //     getFieldType,
+    //     isAuditField
+    //   })
+    /*
+    // Legacy inline FormData time serialization (kept commented for git history parity):
+    // const serializedTime = serializeTimeForPayload(val, payload.assignedDate || payload.dateInstalled || null)
+    */
+    // Gene - Dec, 13, 2026: build partial PATCH /api/v2/ServiceOrders/{id} body without re-uploading unchanged images
     } else if (isServiceOrderEndpoint.value) {
-      if (pendingDialogImageFetch.edit) {
-        try { await pendingDialogImageFetch.edit } catch (_) {}
+      const soPatchInput = {
+        ...payload,
+        modifiedBy: loggedInUserId,
+        userEmail: authStore.user?.email || payload.userEmail || currentUserEmail
       }
-
-      // PUT /ServiceOrders/{id} is a full replace: preserve original createdDate from snapshot
-      const originalCreatedDate = editBaseSnapshot.value?.createdDate
-      if (originalCreatedDate !== undefined && originalCreatedDate !== null && originalCreatedDate !== '') {
-        payload.createdDate = originalCreatedDate
-      }
-      payload.modifiedBy = loggedInUserId
-      payload.modifiedDate = nowIso
-      // Gene - Nov, 11, 2026: Update userEmail to the logged-in user on ServiceOrders update
-      payload.userEmail = authStore.user?.email || payload.userEmail || currentUserEmail
-
-      /*
-      const form = new FormData()
-
-      // PUT /ServiceOrders/{id} is a full replace: preserve original createdDate from snapshot
-      const originalCreatedDate = editBaseSnapshot.value?.createdDate
-      if (originalCreatedDate !== undefined && originalCreatedDate !== null && originalCreatedDate !== '') {
-        payload.createdDate = originalCreatedDate
-      }
-      payload.modifiedBy = loggedInUserId
-      payload.modifiedDate = nowIso
-      // Gene - Nov, 11, 2026: Update userEmail to the logged-in user on ServiceOrders update
-      payload.userEmail = authStore.user?.email || payload.userEmail || currentUserEmail
-
-      const soPhotoKeys = ['clientsignature', 'image1', 'image2', 'image3', 'housefrontpicture', 'housefront']
-      Object.entries(payload).forEach(([key, val]) => {
-        const lowerKey = key.toLowerCase()
-        if (soPhotoKeys.includes(lowerKey)) return
-        if (isAuditField(key) && key.toLowerCase() !== 'id' && key.toLowerCase() !== 'createddate' && key.toLowerCase() !== 'modifiedby' && key.toLowerCase() !== 'modifieddate') {
-          return
-        }
-      */
-        /*
-        if (val !== undefined && val !== null) {
-          form.append(key, val instanceof Date ? val.toISOString() : String(val))
-        }
-        */
-      /*
-        // Gene - Nov, 14, 2026: Serialize ServiceOrders time fields as local YYYY-MM-DDTHH:mm:ss and omit blank/null date & time keys in FormData
-        const fieldType = getFieldType(key)
-        if (fieldType === 'time') {
-          const serializedTime = serializeTimeForPayload(val, payload.assignedDate || payload.dateInstalled || null)
-          if (serializedTime) {
-            form.append(key, serializedTime)
-          }
-        } else if (fieldType === 'date') {
-          if (val !== undefined && val !== null && String(val).trim() !== '') {
-            form.append(key, val instanceof Date ? val.toISOString() : String(val))
-          }
-        } else if (val !== undefined && val !== null) {
-          form.append(key, val instanceof Date ? val.toISOString() : String(val))
-        }
-      })
-
-      const files = selectedFilesByCol.value.edit || {}
-      const removed = removedImagesByCol.value.edit || {}
-
-      const attachSoPhoto = (colKey, formField, fallbackFileName) => {
-        const norm = normalizeColKey(colKey)
-        const newlySelected = files[colKey] || files[norm] || files[formField] || files[normalizeColKey(formField)]
-        if (newlySelected && (newlySelected instanceof Blob || (typeof File !== 'undefined' && newlySelected instanceof File))) {
-          form.append(formField, newlySelected, newlySelected.name || fallbackFileName)
-          return
-        }
-        if (removed[colKey] || removed[norm] || removed[formField] || removed[normalizeColKey(formField)]) {
-          return // User explicitly removed it
-        }
-        const existingDataUrl = editFormData.value ? (
-          editFormData.value[colKey] ||
-          editFormData.value[formField] ||
-          editFormData.value[formField.charAt(0).toLowerCase() + formField.slice(1)] ||
-          editFormData.value[formField.toLowerCase()] ||
-          editFormData.value[Object.keys(editFormData.value).find(k => k.toLowerCase() === colKey.toLowerCase())]
-        ) : null
-        if (typeof existingDataUrl === 'string' && existingDataUrl.startsWith('data:image/')) {
-          const blob = dataUriToBlob(existingDataUrl)
-          if (blob) {
-            form.append(formField, blob, fallbackFileName)
-          }
-        }
-      }
-
-      attachSoPhoto('clientSignature', 'ClientSignature', 'clientSignature.jpg')
-      attachSoPhoto('image1', 'Image1', 'image1.jpg')
-      attachSoPhoto('image2', 'Image2', 'image2.jpg')
-      attachSoPhoto('image3', 'Image3', 'image3.jpg')
-      attachSoPhoto('houseFrontPicture', 'HouseFrontPicture', 'houseFrontPicture.jpg')
-      finalPayload = form
-      */
-      // Gene - Nov, 24, 2026: Use shared buildServiceOrderMultipartFormData helper so empty numeric/date fields are omitted cleanly alongside 5 photo uploads
-      finalPayload = buildServiceOrderMultipartFormData({
-        payload,
+      finalPayload = buildServiceOrderPatchRequest({
+        payload: soPatchInput,
         files: selectedFilesByCol.value.edit || {},
         removed: removedImagesByCol.value.edit || {},
-        existingImages: editFormData.value || {},
         serializeTime: serializeTimeForPayload,
         getFieldType,
         isAuditField
@@ -25746,7 +25745,13 @@ const saveEdit = async () => {
     const updateReqConfig = {
       ...(paymentTxnId ? { params: { transactionid: finalPayload.transactionID || editBaseSnapshot.value?.transactionID || paymentTxnId } } : {})
     }
-    await CrudService.update(props.endpoint, updatedId, finalPayload, updateReqConfig)
+    // await CrudService.update(props.endpoint, updatedId, finalPayload, updateReqConfig)
+    // Gene - Dec, 13, 2026: patch ServiceOrders via /api/v2/ServiceOrders/{id}
+    if (isServiceOrderEndpoint.value) {
+      await ServiceOrderService.patchServiceOrder(updatedId, finalPayload, updateReqConfig)
+    } else {
+      await CrudService.update(props.endpoint, updatedId, finalPayload, updateReqConfig)
+    }
     // Gene - Nov, 14, 2026: Record newly updated assignedEmail so dropdown options immediately include it
     recordSavedAssignedEmail(payload?.assignedEmail || payload?.assigned_email || (finalPayload && !(typeof FormData !== 'undefined' && finalPayload instanceof FormData) ? (finalPayload.assignedEmail || finalPayload.assigned_email) : ''))
     // Gene - Nov 7, 2026: Persist uploaded Job Order images, remove cleared images, and invalidate recordImagesCache on update so View, Edit, and Table cells immediately reflect the saved images
@@ -26713,39 +26718,30 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
         existingImages[colKey] = record[colKey]
       }
     })
+  // } else if (isServiceOrderEndpoint.value) {
+  //   let imgData = recordImagesCache.get(`so:${recordId}`)
+  //   if (!imgData) {
+  //     try {
+  //       const rawRes = await ServiceOrderService.getServiceOrderImage(recordId)
+  //       imgData = unwrapApiPayload(rawRes)
+  //       if (imgData) recordImagesCache.set(`so:${recordId}`, imgData)
+  //     } catch (err) {
+  //       console.warn(`[DynamicApiTable] Quick-status GetServiceOrderImage error for #${recordId}:`, err)
+  //     }
+  //   }
+  //   if (imgData) {
+  //     const mapping = {
+  //       clientSignature: imgData.clientSignatureFile,
+  //       image1: imgData.image1File,
+  //       image2: imgData.image2File,
+  //       image3: imgData.image3File,
+  //       houseFrontPicture: imgData.houseFrontPictureFile
+  //     }
+  //     ...
+  //   }
+  // Gene - Dec, 13, 2026: v2 PATCH /api/v2/ServiceOrders/{id} keeps omitted image slots intact so quick status needs no image pre-fetch
   } else if (isServiceOrderEndpoint.value) {
-    let imgData = recordImagesCache.get(`so:${recordId}`)
-    if (!imgData) {
-      try {
-        const rawRes = await ServiceOrderService.getServiceOrderImage(recordId)
-        imgData = unwrapApiPayload(rawRes)
-        if (imgData) recordImagesCache.set(`so:${recordId}`, imgData)
-      } catch (err) {
-        console.warn(`[DynamicApiTable] Quick-status GetServiceOrderImage error for #${recordId}:`, err)
-      }
-    }
-    if (imgData) {
-      const mapping = {
-        clientSignature: imgData.clientSignatureFile,
-        image1: imgData.image1File,
-        image2: imgData.image2File,
-        image3: imgData.image3File,
-        houseFrontPicture: imgData.houseFrontPictureFile
-      }
-      Object.entries(mapping).forEach(([colKey, fileObj]) => {
-        if (fileObj) {
-          const u = typeof fileObj === 'string' && isRenderableImageUrl(fileObj)
-            ? fileObj
-            : fileResultToDataUrl(fileObj)
-          if (u) existingImages[colKey] = u
-        }
-      })
-    }
-    SERVICE_ORDER_PHOTO_FIELDS.forEach(([colKey]) => {
-      if (!existingImages[colKey] && typeof record?.[colKey] === 'string' && record[colKey].startsWith('data:image/')) {
-        existingImages[colKey] = record[colKey]
-      }
-    })
+    return {}
   }
   return existingImages
 }
@@ -26953,11 +26949,15 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
     ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim()
     : (authStore.user?.name || authStore.user?.username || currentUserEmail || 'Admin')
 
-  const existingImages = (isJobOrderEndpoint.value || isServiceOrderEndpoint.value)
+  // const existingImages = (isJobOrderEndpoint.value || isServiceOrderEndpoint.value)
+  //   ? await resolveExistingImagesForQuickStatus(record, recordId)
+  //   : {}
+  // Gene - Dec, 13, 2026: only JobOrders needs image preservation on quick status; ServiceOrders uses v2 partial PATCH
+  const existingImages = isJobOrderEndpoint.value
     ? await resolveExistingImagesForQuickStatus(record, recordId)
     : {}
 
-  const { payload, config, effectiveStatus } = buildQuickStatusUpdateRequest({
+  const { payload, config, effectiveStatus, method } = buildQuickStatusUpdateRequest({
     endpoint: props.endpoint,
     record,
     recordId,
@@ -26985,7 +26985,13 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
     }
   })
 
-  await CrudService.update(props.endpoint, recordId, payload, config)
+  // await CrudService.update(props.endpoint, recordId, payload, config)
+  // Gene - Dec, 13, 2026: route ServiceOrders quick status through PATCH /api/v2/ServiceOrders/{id}
+  if (isServiceOrderEndpoint.value || method === 'patch') {
+    await ServiceOrderService.patchServiceOrder(recordId, payload, config)
+  } else {
+    await CrudService.update(props.endpoint, recordId, payload, config)
+  }
 
   fetchToken += 1
   data.value = applyQuickStatusLocally(data.value, recordId, col, effectiveStatus, {
