@@ -138,6 +138,83 @@
             />
           </div>
 
+          <!-- Gene - Dec, 13, 2026: v2 server-side Team, User, My Work, and Workload filters -->
+          <div class="d-flex align-items-center gap-2 sfa-tracker-service-order-list-team-filter">
+            <span class="small text-secondary fw-semibold text-nowrap">Team:</span>
+            <Select
+              v-model="selectedAssignedTeamId"
+              :options="teamFilterOptions"
+              optionLabel="label"
+              optionValue="value"
+              :filterFields="['label', 'code', 'teamType']"
+              placeholder="All teams"
+              filterPlaceholder="Search team"
+              size="small"
+              showClear
+              filter
+              class="assigned-filter-select"
+              aria-label="Filter by assigned team"
+            >
+              <template #option="{ option }">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="rounded-circle border flex-shrink-0" :style="teamDotStyle(option.color)" aria-hidden="true"></span>
+                  <span class="text-truncate">{{ option.label }}</span>
+                </div>
+              </template>
+            </Select>
+          </div>
+
+          <div class="d-flex align-items-center gap-2 sfa-tracker-service-order-list-user-filter">
+            <span class="small text-secondary fw-semibold text-nowrap">Tech / User:</span>
+            <Select
+              v-model="selectedAssignedUserId"
+              :options="userFilterOptions"
+              optionLabel="label"
+              optionValue="value"
+              :filterFields="['label', 'email']"
+              placeholder="All users"
+              filterPlaceholder="Search tech or user"
+              size="small"
+              showClear
+              filter
+              class="assigned-filter-select"
+              aria-label="Filter by assigned user ID"
+            />
+          </div>
+
+          <div class="d-flex align-items-center gap-2 ms-auto">
+            <!-- Gene - Dec, 13, 2026: use undefined for default primary severity in PrimeVue 4 -->
+            <Button
+              v-if="currentUserId"
+              type="button"
+              icon="pi pi-briefcase"
+              label="My Work"
+              size="small"
+              :severity="isMyWorkActive ? undefined : 'secondary'"
+              :outlined="!isMyWorkActive"
+              @click="toggleMyWorkFilter"
+            />
+            <Button
+              type="button"
+              icon="pi pi-chart-bar"
+              label="Workload"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="openWorkloadDrawer"
+            />
+            <Button
+              class="p-button-primary p-button-sm rounded-3 px-3 shadow-xs fw-semibold d-inline-flex align-items-center gap-1.5 flex-shrink-0"
+              aria-label="Create Service Order"
+              @click="openCreateDialog"
+            >
+              <i class="pi pi-plus"></i>
+              <span class="d-none d-sm-inline">Create Service Order</span>
+              <span class="d-sm-none">Create</span>
+            </Button>
+          </div>
+
+          <!--
           <Button
             class="p-button-primary p-button-sm rounded-3 px-3 shadow-xs ms-auto fw-semibold d-inline-flex align-items-center gap-1.5 flex-shrink-0"
             aria-label="Create Service Order"
@@ -147,6 +224,7 @@
             <span class="d-none d-sm-inline">Create Service Order</span>
             <span class="d-sm-none">Create</span>
           </Button>
+          -->
         </div>
 
       </div>
@@ -173,6 +251,14 @@
         @mutated="onTableMutated"
       />
     </div>
+
+    <!-- Gene - Dec, 13, 2026: Dispatch Workload & My Assigned Work drawer -->
+    <DispatchWorkloadDrawer
+      v-model:open="workloadDrawerOpen"
+      entity-scope="SERVICE_ORDER"
+      @select-team="onDrawerSelectTeam"
+      @select-user="onDrawerSelectUser"
+    />
   </div>
 </template>
 
@@ -196,12 +282,19 @@ import { normalizeStatusToken } from '../services/status'
 import { useStatusStore } from '../stores/statuses'
 import { buildStatusFilterTabs } from '../utils/tableQuickStatus'
 // Gene - Dec, 13, 2026: color helpers for status filter pills
-import { buildStatusTabStyle, getStatusTabCountClass } from '../utils/statusColor'
+import { buildStatusTabStyle, getStatusTabCountClass, getStatusSwatchColor } from '../utils/statusColor'
+// Gene - Dec, 13, 2026: v2 Teams store and workload drawer for SO Team/User filtering
+import DispatchWorkloadDrawer from '../components/DispatchWorkloadDrawer.vue'
+import { useTeamsStore } from '../stores/teams'
+import { useAuthStore } from '../stores/auth'
+import { formatTeamTypeLabel } from '../services/teams'
 
 const route = useRoute()
 const router = useRouter()
 const apiTableRef = ref(null)
 const statusStore = useStatusStore()
+const teamsStore = useTeamsStore()
+const authStore = useAuthStore()
 
 // The create form lives in DynamicApiTable; the filter-bar button is just
 // another way in to the dialog it already exposes.
@@ -234,7 +327,54 @@ const {
 // Gene - Dec, 12, 2026: hydrate assigned filter from URL query and expose explicit All date flag
 const selectedAssignedEmail = ref(route.query.assignedEmail ? String(route.query.assignedEmail).trim() : null)
 const assignedOptions = computed(() => apiTableRef.value?.assignedEmailFilterOptions || [])
-const clientFilters = computed(() => ({ assignedEmail: selectedAssignedEmail.value || '' }))
+// const clientFilters = computed(() => ({ assignedEmail: selectedAssignedEmail.value || '' }))
+// Gene - Dec, 13, 2026: team and user ID filters synced with URL query and forwarded to /api/v2/ServiceOrders
+const selectedAssignedTeamId = ref(Number(route.query.assignedTeamId) || null)
+const selectedAssignedUserId = ref(Number(route.query.assignedUserId) || null)
+const workloadDrawerOpen = ref(false)
+const currentUserId = computed(() => Number(authStore.user?.id || 0) || null)
+const isMyWorkActive = computed(() =>
+  Boolean(currentUserId.value && Number(selectedAssignedUserId.value) === currentUserId.value)
+)
+const teamFilterOptions = computed(() =>
+  teamsStore.assignmentTeams.map(t => ({
+    label: t.teamType ? `${t.name} (${formatTeamTypeLabel(t.teamType)})` : t.name,
+    value: t.id,
+    color: t.color,
+    code: t.code,
+    teamType: t.teamType
+  }))
+)
+const userFilterOptions = computed(() =>
+  teamsStore.assignmentUsers.map(u => ({
+    label: u.fullName,
+    value: u.id,
+    email: u.email || ''
+  }))
+)
+const teamDotStyle = (color) => ({
+  width: '8px',
+  height: '8px',
+  backgroundColor: getStatusSwatchColor(color) || 'var(--bs-secondary-bg)'
+})
+const clientFilters = computed(() => ({
+  assignedEmail: selectedAssignedEmail.value || '',
+  assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : '',
+  assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : ''
+}))
+const toggleMyWorkFilter = () => {
+  if (!currentUserId.value) return
+  selectedAssignedUserId.value = isMyWorkActive.value ? null : currentUserId.value
+}
+const openWorkloadDrawer = () => {
+  workloadDrawerOpen.value = true
+}
+const onDrawerSelectTeam = (id) => {
+  selectedAssignedTeamId.value = id || null
+}
+const onDrawerSelectUser = (id) => {
+  selectedAssignedUserId.value = id || null
+}
 const isAllDatesActive = computed(() => !fromDate.value && !toDate.value && selectedDatePreset.value !== CUSTOM_PRESET)
 const applyAllDates = () => resetDateFilters()
 
@@ -463,6 +603,14 @@ const hydrateFiltersFromRouteQuery = () => {
     if (selectedAssignedEmail.value !== qAssigned) {
       selectedAssignedEmail.value = qAssigned
     }
+    const qTeamId = Number(route.query.assignedTeamId) || null
+    if (selectedAssignedTeamId.value !== qTeamId) {
+      selectedAssignedTeamId.value = qTeamId
+    }
+    const qUserId = Number(route.query.assignedUserId) || null
+    if (selectedAssignedUserId.value !== qUserId) {
+      selectedAssignedUserId.value = qUserId
+    }
 
     const allDatesFlag = String(route.query.allDates || '') === '1'
     const locateId = String(route.query.locateServiceOrderId || '').trim()
@@ -511,7 +659,9 @@ watch(
     route.query.toDate,
     route.query.dateFrom,
     route.query.dateTo,
-    route.query.assignedEmail
+    route.query.assignedEmail,
+    route.query.assignedTeamId,
+    route.query.assignedUserId
   ],
   () => {
     hydrateFiltersFromRouteQuery()
@@ -520,7 +670,7 @@ watch(
 )
 
 watch(
-  [selectedStatus, fromDate, toDate, selectedDatePreset, selectedAssignedEmail],
+  [selectedStatus, fromDate, toDate, selectedDatePreset, selectedAssignedEmail, selectedAssignedTeamId, selectedAssignedUserId],
   () => {
     if (isHydratingFromUrl) return
     if (String(route.query.locateServiceOrderId || '').trim() !== '') return
@@ -538,6 +688,8 @@ watch(
     const patch = {
       status: !isDedicatedStatusRoute.value && selectedStatus.value ? selectedStatus.value.trim() : undefined,
       assignedEmail: selectedAssignedEmail.value ? String(selectedAssignedEmail.value).trim() : undefined,
+      assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : undefined,
+      assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : undefined,
       dateFrom: undefined,
       dateTo: undefined
     }
@@ -565,6 +717,8 @@ const clearAllFilters = () => {
     selectedStatus.value = ''
   }
   selectedAssignedEmail.value = null
+  selectedAssignedTeamId.value = null
+  selectedAssignedUserId.value = null
   resetDateFilters()
 }
 
@@ -572,6 +726,9 @@ const clearAllFilters = () => {
 onMounted(() => {
   if (!statusStore.isLoaded) {
     statusStore.loadStatuses()
+  }
+  if (!teamsStore.isLoadedOptions && !teamsStore.isLoadingOptions) {
+    teamsStore.loadAssignmentOptions()
   }
 })
 </script>

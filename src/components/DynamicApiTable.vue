@@ -951,6 +951,19 @@
           <span v-else-if="col.toLowerCase() === 'accesslevel_id' || col.toLowerCase() === 'accesslevelid'">
             {{ getAccessLevelLabel(slotProps.data[col]) }}
           </span>
+          <!-- Gene - Dec, 13, 2026: render team / multi-assignee badges for JO and SO assignedEmail before isUserRefField intercepts -->
+          <div
+            v-else-if="isWorkAssignableEndpoint && normalizeColKey(col) === 'assignedemail'"
+            class="d-flex align-items-center"
+            @click.stop
+          >
+            <AssigneeBadges
+              :entity-type="workEntityType"
+              :row="slotProps.data"
+              :clickable="!readOnly"
+              @click="openWorkAssignmentDialog(slotProps.data)"
+            />
+          </div>
           <span v-else-if="isUserRefField(col)">
             {{ getUserDisplayName(slotProps.data[col]) }}
           </span>
@@ -1195,7 +1208,9 @@
       <!-- Gene - Nov, 26, 2026: Widen Actions column on RadiusUser/Subscribers for Go to Service Order & Create Service Order actions -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : ((isApplicationEndpoint || isRadiusUserEndpoint) ? '150px' : '105px'), width: isMenuEndpoint ? '150px' : ((isApplicationEndpoint || isRadiusUserEndpoint) ? '150px' : '105px') }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 13, 2026: make room in Actions column for per-row Audit History button -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
+      <!-- Gene - Dec, 13, 2026: make room in Actions column for Team/User assign button on JO and SO -->
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1234,6 +1249,15 @@
               v-tooltip.top="'Audit History'"
               aria-label="Audit History"
               @click="openAuditHistory(slotProps.data)"
+            />
+            <!-- Gene - Dec, 13, 2026: open Team/User work assignment modal on JO and SO rows -->
+            <Button
+              v-if="isWorkAssignableEndpoint && !readOnly"
+              icon="pi pi-users"
+              class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-row-assign-btn"
+              v-tooltip.top="'Assign Team / User'"
+              aria-label="Assign Team or User"
+              @click="openWorkAssignmentDialog(slotProps.data)"
             />
             <!-- Gene - Nov, 16, 2026: Per-row action button on Applications to auto-locate and view the linked Job Order -->
             <!--
@@ -5128,6 +5152,19 @@
                 <span v-else class="text-muted">-</span>
               </div>
 
+              <!-- Gene - Dec, 13, 2026: show Team / multi-assignee badges in View Details modal -->
+              <div
+                v-else-if="isWorkAssignableEndpoint && normalizeColKey(col) === 'assignedemail'"
+                class="d-flex flex-wrap align-items-center gap-2 pt-1"
+              >
+                <AssigneeBadges
+                  :entity-type="workEntityType"
+                  :row="viewFormData"
+                  :clickable="!readOnly"
+                  @click="openWorkAssignmentDialog(viewFormData)"
+                />
+              </div>
+
               <!-- InputText for Standard / Monospace Fields -->
               <InputText 
                 v-else 
@@ -5192,6 +5229,16 @@
               outlined
               class="p-button-outlined p-button-secondary p-button-sm rounded-3 px-3 sfa-tracker-view-audit-btn"
               @click="openAuditHistory(viewFormData.value || viewFormData)"
+            />
+            <!-- Gene - Dec, 13, 2026: Assign Team / User button in View Details modal footer -->
+            <Button
+              v-if="isWorkAssignableEndpoint && !readOnly"
+              label="Assign"
+              icon="pi pi-users"
+              severity="info"
+              outlined
+              class="p-button-outlined p-button-info p-button-sm rounded-3 px-3 sfa-tracker-view-assign-btn"
+              @click="openWorkAssignmentDialog(viewFormData.value || viewFormData)"
             />
             <template v-if="isApplicationEndpoint">
               <Button
@@ -8009,6 +8056,23 @@
                 :can-manage-users="canManageUsersPage"
                 @open-users="openUsersForDuplicateEmail"
               />
+              <!-- Gene - Dec, 13, 2026: Team and multi-assignee picker launcher inside Edit modal -->
+              <div
+                v-if="isWorkAssignableEndpoint && normalizeColKey(col) === 'assignedemail' && editingRecordId && !readOnly"
+                class="mt-2 p-2 rounded-3 border bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2"
+              >
+                <AssigneeBadges :entity-type="workEntityType" :row="editFormData" compact />
+                <Button
+                  type="button"
+                  icon="pi pi-users"
+                  label="Assign Team / Multiple..."
+                  severity="secondary"
+                  outlined
+                  size="small"
+                  class="sfa-tracker-edit-assign-btn"
+                  @click="openWorkAssignmentDialog(editFormData)"
+                />
+              </div>
 
               <div
                 v-if="!isPinnedPlaceholder(sec, col) && hasFieldError('edit', col)"
@@ -8576,6 +8640,17 @@
       :title="auditDrawerState.title"
       @close="closeAuditHistory"
     />
+
+    <!-- Gene - Dec, 13, 2026: Team & multi-assignee modal for Job Orders and Service Orders -->
+    <WorkAssignmentDialog
+      v-model:open="workAssignDialog.open"
+      :entity-type="workAssignDialog.entityType"
+      :entity-id="workAssignDialog.entityId"
+      :title="workAssignDialog.title"
+      :subtitle="workAssignDialog.subtitle"
+      :read-only="readOnly"
+      @saved="onWorkAssignmentSaved"
+    />
   </div>
 </template>
 
@@ -8805,6 +8880,10 @@ import AuditHistoryDrawer from './AuditHistoryDrawer.vue'
 import { isEndpointAudited, resolveAuditTargetForRow } from '../utils/auditTrail'
 // Gene - Dec, 13, 2026: unified status pill component using v2 colors and active/inactive state
 import StatusBadge from './StatusBadge.vue'
+// Gene - Dec, 13, 2026: v2 Teams & multi-assignee store and UI components for JO/SO
+import { useTeamsStore } from '../stores/teams'
+import AssigneeBadges from './AssigneeBadges.vue'
+import WorkAssignmentDialog from './WorkAssignmentDialog.vue'
 import {
   evaluateCreateJobOrderKycGate,
   evaluateBillingProvisionReadiness,
@@ -8855,6 +8934,7 @@ const toast = useToast()
 const authStore = useAuthStore()
 const userStore = useUserStore()
 const appConfigStore = useAppConfigStore()
+const teamsStore = useTeamsStore()
 const statusStore = useStatusStore()
 const serviceOrderStore = useServiceOrderStore()
 /*
@@ -9197,6 +9277,70 @@ const openAuditHistory = (record) => {
 const closeAuditHistory = () => {
   auditDrawerState.value.open = false
 }
+
+// Gene - Dec, 13, 2026: v2 Team and multi-assignee modal state for JobOrders and ServiceOrders
+const isWorkAssignableEndpoint = computed(() => isJobOrderEndpoint.value || isServiceOrderEndpoint.value)
+const workEntityType = computed(() => {
+  if (isJobOrderEndpoint.value) return 'JOB_ORDER'
+  if (isServiceOrderEndpoint.value) return 'SERVICE_ORDER'
+  return ''
+})
+const workAssignDialog = ref({
+  open: false,
+  entityType: 'JOB_ORDER',
+  entityId: '',
+  title: '',
+  subtitle: ''
+})
+const openWorkAssignmentDialog = (record) => {
+  if (!isWorkAssignableEndpoint.value || !record) return
+  const rowId = record.id ?? record.Id ?? record.ID
+  if (!rowId) return
+  const kind = workEntityType.value === 'SERVICE_ORDER' ? 'Service Order' : 'Job Order'
+  const name =
+    record.fullName ||
+    [record.firstName, record.lastName].filter(Boolean).join(' ') ||
+    record.accountNumber ||
+    record.accountNo ||
+    ''
+  workAssignDialog.value = {
+    open: true,
+    entityType: workEntityType.value,
+    entityId: rowId,
+    title: `Assign ${kind} #${rowId}`,
+    subtitle: name ? `Select 1 Team, 1 User, or multiple assignees (${name}).` : ''
+  }
+}
+const onWorkAssignmentSaved = (res) => {
+  if (!res || !res.entityId) return
+  const targetId = Number(res.entityId)
+  const nextEmail = res.assignedEmail ?? ''
+  const nextTeamId = res.assignedTeamId ?? null
+  if (Array.isArray(data.value)) {
+    data.value = data.value.map(r =>
+      Number(r?.id ?? r?.Id ?? r?.ID) === targetId
+        ? { ...r, assignedEmail: nextEmail, assignedTeamId: nextTeamId }
+        : r
+    )
+  }
+  if (viewFormData.value && Number(viewFormData.value?.id) === targetId) {
+    viewFormData.value = { ...viewFormData.value, assignedEmail: nextEmail, assignedTeamId: nextTeamId }
+  }
+  if (editFormData.value && Number(editFormData.value?.id) === targetId) {
+    editFormData.value = { ...editFormData.value, assignedEmail: nextEmail, assignedTeamId: nextTeamId }
+  }
+  emit('mutated')
+  refreshData()
+}
+watch(
+  isWorkAssignableEndpoint,
+  (yes) => {
+    if (yes && !teamsStore.isLoadedOptions && !teamsStore.isLoadingOptions) {
+      teamsStore.loadAssignmentOptions()
+    }
+  },
+  { immediate: true }
+)
 
 // Gene - Oct, 16, 2026: Added endpoint flags for Promotions, Inventory Category, Inventory Item, and Inventory Logs
 const isPromotionEndpoint = computed(() => {

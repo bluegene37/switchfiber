@@ -132,6 +132,73 @@
             />
           </div>
 
+          <!-- Gene - Dec, 13, 2026: v2 server-side Team, User, My Work, and Workload filters -->
+          <div class="d-flex align-items-center gap-2 sfa-tracker-job-order-list-team-filter">
+            <span class="small text-secondary fw-semibold text-nowrap">Team:</span>
+            <Select
+              v-model="selectedAssignedTeamId"
+              :options="teamFilterOptions"
+              optionLabel="label"
+              optionValue="value"
+              :filterFields="['label', 'code', 'teamType']"
+              placeholder="All teams"
+              filterPlaceholder="Search team"
+              size="small"
+              showClear
+              filter
+              class="assigned-filter-select"
+              aria-label="Filter by assigned team"
+            >
+              <template #option="{ option }">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="rounded-circle border flex-shrink-0" :style="teamDotStyle(option.color)" aria-hidden="true"></span>
+                  <span class="text-truncate">{{ option.label }}</span>
+                </div>
+              </template>
+            </Select>
+          </div>
+
+          <div class="d-flex align-items-center gap-2 sfa-tracker-job-order-list-user-filter">
+            <span class="small text-secondary fw-semibold text-nowrap">Tech / User:</span>
+            <Select
+              v-model="selectedAssignedUserId"
+              :options="userFilterOptions"
+              optionLabel="label"
+              optionValue="value"
+              :filterFields="['label', 'email']"
+              placeholder="All users"
+              filterPlaceholder="Search tech or user"
+              size="small"
+              showClear
+              filter
+              class="assigned-filter-select"
+              aria-label="Filter by assigned user ID"
+            />
+          </div>
+
+          <div class="d-flex align-items-center gap-2 ms-auto">
+            <!-- Gene - Dec, 13, 2026: use undefined for default primary severity in PrimeVue 4 -->
+            <Button
+              v-if="currentUserId"
+              type="button"
+              icon="pi pi-briefcase"
+              label="My Work"
+              size="small"
+              :severity="isMyWorkActive ? undefined : 'secondary'"
+              :outlined="!isMyWorkActive"
+              @click="toggleMyWorkFilter"
+            />
+            <Button
+              type="button"
+              icon="pi pi-chart-bar"
+              label="Workload"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="openWorkloadDrawer"
+            />
+          </div>
+
           <!-- Gene - Nov, 16, 2026: Hide Job Order Create button because Job Orders are automated and auto-created from Applications -->
           <!--
           <Button
@@ -212,6 +279,14 @@
         @widen-date-range="searchAllDates"
       />
     </div>
+
+    <!-- Gene - Dec, 13, 2026: Dispatch Workload & My Assigned Work drawer -->
+    <DispatchWorkloadDrawer
+      v-model:open="workloadDrawerOpen"
+      entity-scope="JOB_ORDER"
+      @select-team="onDrawerSelectTeam"
+      @select-user="onDrawerSelectUser"
+    />
   </div>
 </template>
 
@@ -231,12 +306,19 @@ import { useStatusStore } from '../stores/statuses'
 import { normalizeStatusToken } from '../services/status'
 import { buildStatusFilterTabs } from '../utils/tableQuickStatus'
 // Gene - Dec, 13, 2026: color helpers for status filter pills
-import { buildStatusTabStyle, getStatusTabCountClass } from '../utils/statusColor'
+import { buildStatusTabStyle, getStatusTabCountClass, getStatusSwatchColor } from '../utils/statusColor'
+// Gene - Dec, 13, 2026: v2 Teams store and workload drawer for JO Team/User filtering
+import DispatchWorkloadDrawer from '../components/DispatchWorkloadDrawer.vue'
+import { useTeamsStore } from '../stores/teams'
+import { useAuthStore } from '../stores/auth'
+import { formatTeamTypeLabel } from '../services/teams'
 
 const route = useRoute()
 const router = useRouter()
 const apiTableRef = ref(null)
 const statusStore = useStatusStore()
+const teamsStore = useTeamsStore()
+const authStore = useAuthStore()
 
 // The create form lives in DynamicApiTable; the filter-bar button is just
 // another way in to the dialog it already exposes.
@@ -264,7 +346,54 @@ const selectedStatus = ref('')
 // adds any assignee email in the loaded rows that has no user record.
 const selectedAssignedEmail = ref(null)
 const assignedOptions = computed(() => apiTableRef.value?.assignedEmailFilterOptions || [])
-const clientFilters = computed(() => ({ assignedEmail: selectedAssignedEmail.value || '' }))
+// const clientFilters = computed(() => ({ assignedEmail: selectedAssignedEmail.value || '' }))
+// Gene - Dec, 13, 2026: team and user ID filters forwarded to /api/v2/JobOrders
+const selectedAssignedTeamId = ref(null)
+const selectedAssignedUserId = ref(null)
+const workloadDrawerOpen = ref(false)
+const currentUserId = computed(() => Number(authStore.user?.id || 0) || null)
+const isMyWorkActive = computed(() =>
+  Boolean(currentUserId.value && Number(selectedAssignedUserId.value) === currentUserId.value)
+)
+const teamFilterOptions = computed(() =>
+  teamsStore.assignmentTeams.map(t => ({
+    label: t.teamType ? `${t.name} (${formatTeamTypeLabel(t.teamType)})` : t.name,
+    value: t.id,
+    color: t.color,
+    code: t.code,
+    teamType: t.teamType
+  }))
+)
+const userFilterOptions = computed(() =>
+  teamsStore.assignmentUsers.map(u => ({
+    label: u.fullName,
+    value: u.id,
+    email: u.email || ''
+  }))
+)
+const teamDotStyle = (color) => ({
+  width: '8px',
+  height: '8px',
+  backgroundColor: getStatusSwatchColor(color) || 'var(--bs-secondary-bg)'
+})
+const clientFilters = computed(() => ({
+  assignedEmail: selectedAssignedEmail.value || '',
+  assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : '',
+  assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : ''
+}))
+const toggleMyWorkFilter = () => {
+  if (!currentUserId.value) return
+  selectedAssignedUserId.value = isMyWorkActive.value ? null : currentUserId.value
+}
+const openWorkloadDrawer = () => {
+  workloadDrawerOpen.value = true
+}
+const onDrawerSelectTeam = (id) => {
+  selectedAssignedTeamId.value = id || null
+}
+const onDrawerSelectUser = (id) => {
+  selectedAssignedUserId.value = id || null
+}
 
 // The legacy /job-orders/<slug> routes still resolve, so their slugs need a
 // display spelling for the "no record has the status X" message. Real statuses
@@ -354,7 +483,7 @@ const {
   fallbackSteps: DATE_FALLBACK_STEPS,
   apiTableRef,
   selectedStatus,
-  resetWatchSources: [selectedStatus, selectedAssignedEmail]
+  resetWatchSources: [selectedStatus, selectedAssignedEmail, selectedAssignedTeamId, selectedAssignedUserId]
 })
 
 // const autoWidenStep = ref(-1)        // -1 = still on the default window
@@ -544,6 +673,8 @@ const clearAllFilters = () => {
     selectedStatus.value = ''
   }
   selectedAssignedEmail.value = null
+  selectedAssignedTeamId.value = null
+  selectedAssignedUserId.value = null
   // "Cleared" dates mean the default week, never an unbounded range
   autoWidenEnabled.value = true
   autoWidenStep.value = -1
@@ -557,6 +688,8 @@ const clearAllFilters = () => {
     selectedStatus.value = ''
   }
   selectedAssignedEmail.value = null
+  selectedAssignedTeamId.value = null
+  selectedAssignedUserId.value = null
   // "Cleared" dates mean the default week, never an unbounded range
   // autoWidenEnabled.value = true
   // autoWidenStep.value = -1
@@ -592,6 +725,9 @@ const clearAllFilters = () => {
 onMounted(() => {
   if (!statusStore.isLoaded) {
     statusStore.loadStatuses()
+  }
+  if (!teamsStore.isLoadedOptions && !teamsStore.isLoadingOptions) {
+    teamsStore.loadAssignmentOptions()
   }
 })
 </script>

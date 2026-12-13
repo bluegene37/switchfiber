@@ -10,7 +10,9 @@ export const AUDIT_ENTITIES = Object.freeze([
   'Invoices',
   'Discounts',
   'Status',
-  'LCPNapLocation'
+  'LCPNapLocation',
+  // Gene - Dec, 13, 2026: v2 Teams changes are audited under Teams
+  'Teams'
 ])
 
 export const AUDIT_ACTIONS = Object.freeze(['CREATE', 'UPDATE', 'DELETE'])
@@ -33,7 +35,8 @@ const ENTITY_META = {
   Invoices: { label: 'Invoices', singular: 'Invoice' },
   Discounts: { label: 'Discounts', singular: 'Discount' },
   Status: { label: 'Status', singular: 'Status' },
-  LCPNapLocation: { label: 'LCP NAP Location', singular: 'LCP NAP Location' }
+  LCPNapLocation: { label: 'LCP NAP Location', singular: 'LCP NAP Location' },
+  Teams: { label: 'Teams', singular: 'Team' }
 }
 
 const ENDPOINT_ENTITY_MAP = {
@@ -59,19 +62,25 @@ const ENDPOINT_ENTITY_MAP = {
   status: 'Status',
   statuses: 'Status',
   lcpnaplocation: 'LCPNapLocation',
-  lcpnaplocations: 'LCPNapLocation'
+  lcpnaplocations: 'LCPNapLocation',
+  team: 'Teams',
+  teams: 'Teams'
 }
 
 const QUICK_FIELDS_BY_ENTITY = {
   Application: ['Status', 'Plan', 'AssignedEmail', 'Barangay'],
-  JobOrder: ['Status', 'OnsiteStatus', 'AssignedEmail', 'Lcp'],
-  ServiceOrders: ['VisitStatus', 'SupportStatus', 'AssignedEmail', 'Concern'],
+  // JobOrder: ['Status', 'OnsiteStatus', 'AssignedEmail', 'Lcp'],
+  // ServiceOrders: ['VisitStatus', 'SupportStatus', 'AssignedEmail', 'Concern'],
+  // Gene - Dec, 13, 2026: include AssignedTeamId on JO/SO and Teams quick diff fields
+  JobOrder: ['Status', 'OnsiteStatus', 'AssignedEmail', 'AssignedTeamId', 'Lcp'],
+  ServiceOrders: ['VisitStatus', 'SupportStatus', 'AssignedEmail', 'AssignedTeamId', 'Concern'],
   BillingDetails: ['BillingStatus', 'Status', 'Plan', 'BillingDay'],
   Payments: ['Status', 'PaymentMethod', 'ReceivedPayment', 'ApprovedBy'],
   Invoices: ['InvoiceStatus', 'Status', 'TotalAmount', 'InvoiceBalance'],
   Discounts: ['DiscountStatus', 'DiscountAmount', 'Status'],
   Status: ['IsEnabled', 'Color', 'Name', 'Description'],
-  LCPNapLocation: ['Lcpnap', 'PortTotal', 'Coordinates', 'Barangay']
+  LCPNapLocation: ['Lcpnap', 'PortTotal', 'Coordinates', 'Barangay'],
+  Teams: ['Name', 'TeamType', 'IsActive', 'Color', 'LeaderUserId']
 }
 
 const SOURCE_META = {
@@ -147,6 +156,9 @@ const FIELD_LABEL_OVERRIDES = {
   invoicestatus: 'Invoice Status',
   discountstatus: 'Discount Status',
   assignedemail: 'Assigned Email',
+  assignedteamid: 'Assigned Team',
+  teamtype: 'Team Type',
+  leaderuserid: 'Team Leader',
   assigneddate: 'Assigned Date',
   createdby: 'Created By',
   createddate: 'Created Date',
@@ -227,6 +239,9 @@ export function resolveAuditTargetForRow(endpoint, row) {
     if (!recordId) recordId = recordKey
   } else if (entity === 'LCPNapLocation') {
     recordKey = pickFirstNonEmpty(row, ['lcpnap', 'lcpNap', 'Lcpnap'])
+  } else if (entity === 'Teams') {
+    recordKey = pickFirstNonEmpty(row, ['code', 'Code'])
+    if (!recordId) recordId = recordKey
   }
 
   if (!recordId) return null
@@ -235,7 +250,7 @@ export function resolveAuditTargetForRow(endpoint, row) {
   const descriptor =
     entity === 'Status'
       ? pickFirstNonEmpty(row, ['description', 'name', 'code'])
-      : ''
+      : (entity === 'Teams' ? pickFirstNonEmpty(row, ['name', 'code']) : '')
   const title = descriptor
     ? `${label}: ${descriptor}`
     : `${label} #${recordId}`

@@ -661,6 +661,7 @@ ul.p-select-list-container {
   color: var(--bs-secondary-color, #6c757d) !important;
 }
 
+/*
 .btn-outline-secondary:hover,
 .p-button.p-button-outlined.p-button-secondary:hover,
 .p-button-outlined.p-button-secondary:hover,
@@ -677,6 +678,25 @@ ul.p-select-list-container {
 .p-button-outlined.p-button-secondary:hover .p-button-icon,
 .p-button-outlined.p-button-secondary:hover .pi {
   color: #ffffff !important;
+}
+*/
+/* Gene - Dec, 13, 2026: keep hovered outlined secondary buttons readable on light and dark themes */
+.btn-outline-secondary:hover,
+.p-button.p-button-outlined.p-button-secondary:hover,
+.p-button-outlined.p-button-secondary:hover,
+.p-button[data-p-severity="secondary"].p-button-outlined:hover {
+  background-color: var(--bs-secondary-bg, #e9ecef) !important;
+  border-color: var(--bs-border-color, #cbd5e1) !important;
+  color: var(--bs-emphasis-color, #212529) !important;
+}
+
+.p-button.p-button-outlined.p-button-secondary:hover .p-button-label,
+.p-button.p-button-outlined.p-button-secondary:hover .p-button-icon,
+.p-button.p-button-outlined.p-button-secondary:hover .pi,
+.p-button-outlined.p-button-secondary:hover .p-button-label,
+.p-button-outlined.p-button-secondary:hover .p-button-icon,
+.p-button-outlined.p-button-secondary:hover .pi {
+  color: var(--bs-emphasis-color, #212529) !important;
 }
 
 /* Red for Delete and Danger Buttons */

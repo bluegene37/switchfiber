@@ -472,6 +472,17 @@ export const MENU_CATALOG = [
         path: '/tech',
         icon: 'pi-wrench'
       },
+      // Gene - Dec, 13, 2026: Teams Management screen under Users Management (TM1)
+      {
+        code: 'users-management.teams',
+        shortCode: 'TM1',
+        codeAliases: ['TEAMS', 'TEAM', 'USERS_TEAMS', 'WORK_TEAMS'],
+        name: 'Teams',
+        serverMenu: 'Teams',
+        aliases: ['Teams', 'Team', 'Teams Management', 'Work Teams', 'Field Teams', 'Users Management - Teams'],
+        path: '/teams',
+        icon: 'pi-users'
+      },
       {
         code: 'users-management.access-level',
         shortCode: 'AL1',
@@ -904,7 +915,9 @@ const PATH_CODE_ALIASES = new Map([
   // Gene - Dec, 12, 2026: map /accounting redirect alias to accounting dashboard permission
   ['/accounting', 'dashboard.accounting'],
   // Gene - Dec, 13, 2026: map /audit-trail redirect alias to All Audit Trail permission
-  ['/audit-trail', 'audit-trail.all']
+  ['/audit-trail', 'audit-trail.all'],
+  // Gene - Dec, 13, 2026: map /team alias to Teams management permission
+  ['/team', 'users-management.teams']
 ])
 
 /**

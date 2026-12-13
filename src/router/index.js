@@ -70,6 +70,8 @@ const ROUTE_TITLES = {
   user: 'User',
   // Gene - Nov, 23, 2026: Route title for Tech menu under Users Management
   tech: 'Tech',
+  // Gene - Dec, 13, 2026: Route title for Teams Management
+  teams: 'Teams',
   menu: 'Menu',
   access_level: 'Access Level',
   access_level_menu: 'Access Level Menu',
@@ -355,6 +357,17 @@ const router = createRouter({
       name: 'tech',
       component: () => import('../views/FileMaintenance.vue'),
       meta: { requiresAuth: true }
+    },
+    // Gene - Dec, 13, 2026: Teams Management screen under Users Management
+    {
+      path: '/teams',
+      name: 'teams',
+      component: () => import('../views/TeamsView.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/team',
+      redirect: '/teams'
     },
     {
       path: '/menu',
