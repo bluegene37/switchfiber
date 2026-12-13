@@ -176,6 +176,17 @@
             />
           </div>
 
+          <!-- Gene - Dec, 13, 2026: cascading City/Town -> Barangay filter and Areas list toggle -->
+          <LocationFilterControls
+            :city="selectedCity"
+            :barangay="selectedBarangay"
+            :navigator-open="navigatorOpen"
+            @update:city="setCity"
+            @update:barangay="setBarangay"
+            @toggle-navigator="toggleNavigator"
+            @clear="clearLocation"
+          />
+
           <div class="d-flex align-items-center gap-2 ms-auto">
             <!-- Gene - Dec, 13, 2026: use undefined for default primary severity in PrimeVue 4 -->
             <Button
@@ -260,24 +271,37 @@
         @widen-date-range="searchAllDates"
       />
       -->
-      <DynamicApiTable
-        ref="apiTableRef"
-        endpoint="JobOrders"
-        filter-endpoint="JobOrders/status-date"
-        server-date-filter
-        :filter-params="activeFilterParams"
-        :client-filters="clientFilters"
-        :client-status-filter="!isDedicatedStatusRoute"
-        :status-label="activeStatusLabel"
-        :show-top-bar="false"
-        :hide-create-button="true"
-        :create-button-in-toolbar="false"
-        hide-status-filter
-        create-button-label="Create Job Order"
-        @reset-filters="clearAllFilters"
-        @select-status="onSelectStatus"
-        @widen-date-range="searchAllDates"
-      />
+      <!-- Gene - Dec, 13, 2026: split City/Town -> Barangay navigation list beside table -->
+      <div class="d-flex flex-column flex-lg-row gap-3 align-items-start">
+        <LocationNavigatorPanel
+          v-model:open="navigatorOpen"
+          :city="selectedCity"
+          :barangay="selectedBarangay"
+          @select="onSelectLocation"
+          @clear="clearLocation"
+        />
+
+        <div class="min-w-0 flex-grow-1 w-100">
+          <DynamicApiTable
+            ref="apiTableRef"
+            endpoint="JobOrders"
+            filter-endpoint="JobOrders/status-date"
+            server-date-filter
+            :filter-params="activeFilterParams"
+            :client-filters="clientFilters"
+            :client-status-filter="!isDedicatedStatusRoute"
+            :status-label="activeStatusLabel"
+            :show-top-bar="false"
+            :hide-create-button="true"
+            :create-button-in-toolbar="false"
+            hide-status-filter
+            create-button-label="Create Job Order"
+            @reset-filters="clearAllFilters"
+            @select-status="onSelectStatus"
+            @widen-date-range="searchAllDates"
+          />
+        </div>
+      </div>
     </div>
 
     <!-- Gene - Dec, 13, 2026: Dispatch Workload & My Assigned Work drawer -->
@@ -312,6 +336,10 @@ import DispatchWorkloadDrawer from '../components/DispatchWorkloadDrawer.vue'
 import { useTeamsStore } from '../stores/teams'
 import { useAuthStore } from '../stores/auth'
 import { formatTeamTypeLabel } from '../services/teams'
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter controls and hierarchical navigator
+import LocationFilterControls from '../components/LocationFilterControls.vue'
+import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
+import { useLocationFilter } from '../composables/useLocationFilter'
 
 const route = useRoute()
 const router = useRouter()
@@ -319,6 +347,22 @@ const apiTableRef = ref(null)
 const statusStore = useStatusStore()
 const teamsStore = useTeamsStore()
 const authStore = useAuthStore()
+
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter and URL query sync
+const {
+  selectedCity,
+  selectedBarangay,
+  navigatorOpen,
+  setCity,
+  setBarangay,
+  selectLocation,
+  clearLocation,
+  toggleNavigator
+} = useLocationFilter({ route, router, syncUrl: true })
+
+const onSelectLocation = ({ city, barangay }) => {
+  selectLocation(city, barangay)
+}
 
 // The create form lives in DynamicApiTable; the filter-bar button is just
 // another way in to the dialog it already exposes.
@@ -376,10 +420,18 @@ const teamDotStyle = (color) => ({
   height: '8px',
   backgroundColor: getStatusSwatchColor(color) || 'var(--bs-secondary-bg)'
 })
+// const clientFilters = computed(() => ({
+//   assignedEmail: selectedAssignedEmail.value || '',
+//   assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : '',
+//   assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : ''
+// }))
+// Gene - Dec, 13, 2026: include City/Town and Barangay filters alongside assignee filters
 const clientFilters = computed(() => ({
   assignedEmail: selectedAssignedEmail.value || '',
   assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : '',
-  assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : ''
+  assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : '',
+  city: selectedCity.value || '',
+  barangay: selectedBarangay.value || ''
 }))
 const toggleMyWorkFilter = () => {
   if (!currentUserId.value) return
@@ -483,7 +535,9 @@ const {
   fallbackSteps: DATE_FALLBACK_STEPS,
   apiTableRef,
   selectedStatus,
-  resetWatchSources: [selectedStatus, selectedAssignedEmail, selectedAssignedTeamId, selectedAssignedUserId]
+  // resetWatchSources: [selectedStatus, selectedAssignedEmail, selectedAssignedTeamId, selectedAssignedUserId]
+  // Gene - Dec, 13, 2026: re-evaluate date fallback window when City/Town or Barangay changes
+  resetWatchSources: [selectedStatus, selectedAssignedEmail, selectedAssignedTeamId, selectedAssignedUserId, selectedCity, selectedBarangay]
 })
 
 // const autoWidenStep = ref(-1)        // -1 = still on the default window
@@ -690,6 +744,7 @@ const clearAllFilters = () => {
   selectedAssignedEmail.value = null
   selectedAssignedTeamId.value = null
   selectedAssignedUserId.value = null
+  clearLocation()
   // "Cleared" dates mean the default week, never an unbounded range
   // autoWidenEnabled.value = true
   // autoWidenStep.value = -1
@@ -706,7 +761,9 @@ const clearAllFilters = () => {
     route.query.dateTo !== undefined ||
     route.query.toDate !== undefined ||
     route.query.search !== undefined ||
-    route.query.q !== undefined
+    route.query.q !== undefined ||
+    route.query.city !== undefined ||
+    route.query.barangay !== undefined
   )) {
     const nextQuery = { ...route.query }
     delete nextQuery.locateJobOrderId
@@ -717,6 +774,8 @@ const clearAllFilters = () => {
     delete nextQuery.toDate
     delete nextQuery.search
     delete nextQuery.q
+    delete nextQuery.city
+    delete nextQuery.barangay
     router.replace({ path: route.path, query: nextQuery }).catch(() => {})
   }
 }

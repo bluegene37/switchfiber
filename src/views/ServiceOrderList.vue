@@ -182,6 +182,17 @@
             />
           </div>
 
+          <!-- Gene - Dec, 13, 2026: cascading City/Town -> Barangay filter and Areas list toggle -->
+          <LocationFilterControls
+            :city="selectedCity"
+            :barangay="selectedBarangay"
+            :navigator-open="navigatorOpen"
+            @update:city="setCity"
+            @update:barangay="setBarangay"
+            @toggle-navigator="toggleNavigator"
+            @clear="clearLocation"
+          />
+
           <div class="d-flex align-items-center gap-2 ms-auto">
             <!-- Gene - Dec, 13, 2026: use undefined for default primary severity in PrimeVue 4 -->
             <Button
@@ -232,24 +243,37 @@
       <!-- Data Table with standard inside-the-card toolbar Create button.
            Service Orders have no `status` column: the lifecycle the tabs and the
            sidebar sub-menu follow is `visitStatus`, hence `status-field`. -->
-      <DynamicApiTable
-        ref="apiTableRef"
-        endpoint="ServiceOrders"
-        :filter-params="activeFilterParams"
-        :client-filters="clientFilters"
-        client-status-filter
-        status-field="visitStatus"
-        :status-label="selectedStatus"
-        :show-top-bar="false"
-        :hide-create-button="false"
-        :create-button-in-toolbar="false"
-        hide-status-filter
-        sync-url-query
-        create-button-label="Create Service Order"
-        @reset-filters="clearAllFilters"
-        @select-status="onSelectStatus"
-        @mutated="onTableMutated"
-      />
+      <!-- Gene - Dec, 13, 2026: split City/Town -> Barangay navigation list beside table -->
+      <div class="d-flex flex-column flex-lg-row gap-3 align-items-start">
+        <LocationNavigatorPanel
+          v-model:open="navigatorOpen"
+          :city="selectedCity"
+          :barangay="selectedBarangay"
+          @select="onSelectLocation"
+          @clear="clearLocation"
+        />
+
+        <div class="min-w-0 flex-grow-1 w-100">
+          <DynamicApiTable
+            ref="apiTableRef"
+            endpoint="ServiceOrders"
+            :filter-params="activeFilterParams"
+            :client-filters="clientFilters"
+            client-status-filter
+            status-field="visitStatus"
+            :status-label="selectedStatus"
+            :show-top-bar="false"
+            :hide-create-button="false"
+            :create-button-in-toolbar="false"
+            hide-status-filter
+            sync-url-query
+            create-button-label="Create Service Order"
+            @reset-filters="clearAllFilters"
+            @select-status="onSelectStatus"
+            @mutated="onTableMutated"
+          />
+        </div>
+      </div>
     </div>
 
     <!-- Gene - Dec, 13, 2026: Dispatch Workload & My Assigned Work drawer -->
@@ -288,6 +312,11 @@ import DispatchWorkloadDrawer from '../components/DispatchWorkloadDrawer.vue'
 import { useTeamsStore } from '../stores/teams'
 import { useAuthStore } from '../stores/auth'
 import { formatTeamTypeLabel } from '../services/teams'
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter controls, navigator, and v2 field support check
+import LocationFilterControls from '../components/LocationFilterControls.vue'
+import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
+import { useLocationFilter } from '../composables/useLocationFilter'
+import { isV2SupportedClientFilterField } from '../utils/v2ReadApi'
 
 const route = useRoute()
 const router = useRouter()
@@ -295,6 +324,23 @@ const apiTableRef = ref(null)
 const statusStore = useStatusStore()
 const teamsStore = useTeamsStore()
 const authStore = useAuthStore()
+
+// Gene - Dec, 13, 2026: City/Town -> Barangay state; URL query sync runs via hydrateFiltersFromRouteQuery below
+const {
+  selectedCity,
+  selectedBarangay,
+  navigatorOpen,
+  hasLocationFilter,
+  setCity,
+  setBarangay,
+  selectLocation,
+  clearLocation,
+  toggleNavigator
+} = useLocationFilter({ route, router, syncUrl: false })
+
+const onSelectLocation = ({ city, barangay }) => {
+  selectLocation(city, barangay)
+}
 
 // The create form lives in DynamicApiTable; the filter-bar button is just
 // another way in to the dialog it already exposes.
@@ -357,10 +403,18 @@ const teamDotStyle = (color) => ({
   height: '8px',
   backgroundColor: getStatusSwatchColor(color) || 'var(--bs-secondary-bg)'
 })
+// const clientFilters = computed(() => ({
+//   assignedEmail: selectedAssignedEmail.value || '',
+//   assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : '',
+//   assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : ''
+// }))
+// Gene - Dec, 13, 2026: include City/Town and Barangay filters alongside assignee filters
 const clientFilters = computed(() => ({
   assignedEmail: selectedAssignedEmail.value || '',
   assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : '',
-  assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : ''
+  assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : '',
+  city: selectedCity.value || '',
+  barangay: selectedBarangay.value || ''
 }))
 const toggleMyWorkFilter = () => {
   if (!currentUserId.value) return
@@ -452,6 +506,9 @@ const routeStatusSlug = () => {
 // })
 // Gene - Dec, 12, 2026: parallel pageSize=1 status tab counts for /api/v2/ServiceOrders
 const isDedicatedStatusRoute = computed(() => !!ROUTE_STATUS[routeStatusSlug()])
+const hasResidualLocationFilter = computed(() =>
+  hasLocationFilter.value && !isV2SupportedClientFilterField('ServiceOrders', 'city')
+)
 
 const v2StatusCounts = useV2StatusCounts({
   endpoint: 'ServiceOrders',
@@ -471,11 +528,16 @@ const v2StatusCounts = useV2StatusCounts({
     const table = apiTableRef.value
     return !table || !table.hasFetched || Boolean(table.isFetchingList)
   }),
-  enabled: computed(() => !isDedicatedStatusRoute.value)
+  // enabled: computed(() => !isDedicatedStatusRoute.value)
+  // Gene - Dec, 13, 2026: skip unfiltered server tab counts when client location scan narrows results
+  enabled: computed(() => !isDedicatedStatusRoute.value && !hasResidualLocationFilter.value)
 })
 
 const statusCounts = computed(() => {
   if (isDedicatedStatusRoute.value) return null
+  if (hasResidualLocationFilter.value) {
+    return apiTableRef.value?.statusCounts || null
+  }
   return v2StatusCounts
 })
 
@@ -611,6 +673,11 @@ const hydrateFiltersFromRouteQuery = () => {
     if (selectedAssignedUserId.value !== qUserId) {
       selectedAssignedUserId.value = qUserId
     }
+    const qCity = route.query.city ? String(route.query.city).trim() : ''
+    const qBrgy = qCity && route.query.barangay ? String(route.query.barangay).trim() : ''
+    if (selectedCity.value !== qCity || selectedBarangay.value !== qBrgy) {
+      selectLocation(qCity, qBrgy)
+    }
 
     const allDatesFlag = String(route.query.allDates || '') === '1'
     const locateId = String(route.query.locateServiceOrderId || '').trim()
@@ -661,7 +728,9 @@ watch(
     route.query.dateTo,
     route.query.assignedEmail,
     route.query.assignedTeamId,
-    route.query.assignedUserId
+    route.query.assignedUserId,
+    route.query.city,
+    route.query.barangay
   ],
   () => {
     hydrateFiltersFromRouteQuery()
@@ -670,7 +739,7 @@ watch(
 )
 
 watch(
-  [selectedStatus, fromDate, toDate, selectedDatePreset, selectedAssignedEmail, selectedAssignedTeamId, selectedAssignedUserId],
+  [selectedStatus, fromDate, toDate, selectedDatePreset, selectedAssignedEmail, selectedAssignedTeamId, selectedAssignedUserId, selectedCity, selectedBarangay],
   () => {
     if (isHydratingFromUrl) return
     if (String(route.query.locateServiceOrderId || '').trim() !== '') return
@@ -690,6 +759,8 @@ watch(
       assignedEmail: selectedAssignedEmail.value ? String(selectedAssignedEmail.value).trim() : undefined,
       assignedTeamId: selectedAssignedTeamId.value ? String(selectedAssignedTeamId.value) : undefined,
       assignedUserId: selectedAssignedUserId.value ? String(selectedAssignedUserId.value) : undefined,
+      city: selectedCity.value ? String(selectedCity.value).trim() : undefined,
+      barangay: selectedCity.value && selectedBarangay.value ? String(selectedBarangay.value).trim() : undefined,
       dateFrom: undefined,
       dateTo: undefined
     }
@@ -719,6 +790,7 @@ const clearAllFilters = () => {
   selectedAssignedEmail.value = null
   selectedAssignedTeamId.value = null
   selectedAssignedUserId.value = null
+  clearLocation()
   resetDateFilters()
 }
 

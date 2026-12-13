@@ -133,6 +133,17 @@
             </button>
           </div>
 
+          <!-- Gene - Dec, 13, 2026: cascading City/Town -> Barangay filter and Areas list toggle -->
+          <LocationFilterControls
+            :city="selectedCity"
+            :barangay="selectedBarangay"
+            :navigator-open="navigatorOpen"
+            @update:city="setCity"
+            @update:barangay="setBarangay"
+            @toggle-navigator="toggleNavigator"
+            @clear="clearLocation"
+          />
+
           <Button
             class="p-button-primary p-button-sm rounded-3 px-3 shadow-xs ms-auto fw-semibold d-inline-flex align-items-center gap-1.5 flex-shrink-0"
             aria-label="Create Application"
@@ -207,25 +218,39 @@
            answers 13,633 rows for a 5,000-row list, and a status-filtered
            response cannot tell an empty tab from a status the window never
            carried. -->
-      <DynamicApiTable
-        ref="apiTableRef"
-        endpoint="Applications"
-        :filter-params="activeFilterParams"
-        :kyc-filter="kycRiskFilter"
-        client-status-filter
-        server-date-filter
-        :show-top-bar="false"
-        :hide-create-button="false"
-        :create-button-in-toolbar="false"
-        hide-status-filter
-        create-button-label="Create Application"
-        :default-sort-order="-1"
-        default-sort-field="id"
-        @reset-filters="clearAllFilters"
-        @select-status="onSelectStatus"
-        @widen-date-range="searchAllDates"
-        @created="onCreated"
-      />
+      <!-- Gene - Dec, 13, 2026: split City/Town -> Barangay navigation list beside table -->
+      <div class="d-flex flex-column flex-lg-row gap-3 align-items-start">
+        <LocationNavigatorPanel
+          v-model:open="navigatorOpen"
+          :city="selectedCity"
+          :barangay="selectedBarangay"
+          @select="onSelectLocation"
+          @clear="clearLocation"
+        />
+
+        <div class="min-w-0 flex-grow-1 w-100">
+          <DynamicApiTable
+            ref="apiTableRef"
+            endpoint="Applications"
+            :filter-params="activeFilterParams"
+            :client-filters="locationClientFilters"
+            :kyc-filter="kycRiskFilter"
+            client-status-filter
+            server-date-filter
+            :show-top-bar="false"
+            :hide-create-button="false"
+            :create-button-in-toolbar="false"
+            hide-status-filter
+            create-button-label="Create Application"
+            :default-sort-order="-1"
+            default-sort-field="id"
+            @reset-filters="clearAllFilters"
+            @select-status="onSelectStatus"
+            @widen-date-range="searchAllDates"
+            @created="onCreated"
+          />
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -247,11 +272,34 @@ import { normalizeStatusToken } from '../services/status'
 import { buildStatusFilterTabs } from '../utils/tableQuickStatus'
 // Gene - Dec, 13, 2026: color helpers for status filter pills
 import { buildStatusTabStyle, getStatusTabCountClass } from '../utils/statusColor'
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter controls and hierarchical navigator
+import LocationFilterControls from '../components/LocationFilterControls.vue'
+import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
+import { useLocationFilter } from '../composables/useLocationFilter'
+import { matchesLocationFilter } from '../utils/locationCatalog'
 
 const route = useRoute()
 const router = useRouter()
 const apiTableRef = ref(null)
 const statusStore = useStatusStore()
+
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter and URL query sync
+const {
+  selectedCity,
+  selectedBarangay,
+  navigatorOpen,
+  hasLocationFilter,
+  locationClientFilters,
+  setCity,
+  setBarangay,
+  selectLocation,
+  clearLocation,
+  toggleNavigator
+} = useLocationFilter({ route, router, syncUrl: true })
+
+const onSelectLocation = ({ city, barangay }) => {
+  selectLocation(city, barangay)
+}
 
 // The create form lives in DynamicApiTable; the filter-bar button is just
 // another way in to the dialog it already exposes.
@@ -347,7 +395,9 @@ const {
   fallbackSteps: DATE_FALLBACK_STEPS,
   apiTableRef,
   selectedStatus,
-  resetWatchSources: [selectedStatus]
+  // resetWatchSources: [selectedStatus]
+  // Gene - Dec, 13, 2026: re-evaluate date fallback window when City/Town or Barangay changes
+  resetWatchSources: [selectedStatus, selectedCity, selectedBarangay]
 })
 
 // const autoWidenStep = ref(-1)        // -1 = still on the default window
@@ -504,6 +554,14 @@ const onCreated = ({ payload } = {}) => {
     fromDate: fromDate.value,
     toDate: toDate.value
   })
+  const hiddenByLocation = Boolean(
+    hasLocationFilter.value &&
+    payload &&
+    !matchesLocationFilter(payload, { city: selectedCity.value, barangay: selectedBarangay.value })
+  )
+  if (hiddenByLocation) {
+    clearLocation()
+  }
   if (!hidden) return
   clearAllFilters()
   // A dedicated /application/<status> route keeps its status from the URL, so
@@ -585,9 +643,9 @@ const activeFilterParams = computed(() => {
 // Gene - Dec, 2, 2026: Include kycRiskFilter in hasActiveFilter and activeFilterSummary
 const hasActiveFilter = computed(() => {
   if (isDedicatedStatusRoute.value) {
-    return !!fromDate.value || !!toDate.value || !!kycRiskFilter.value
+    return !!fromDate.value || !!toDate.value || !!kycRiskFilter.value || hasLocationFilter.value
   }
-  return !!selectedStatus.value || !!fromDate.value || !!toDate.value || !!kycRiskFilter.value
+  return !!selectedStatus.value || !!fromDate.value || !!toDate.value || !!kycRiskFilter.value || hasLocationFilter.value
 })
 
 const activeFilterSummary = computed(() => {
@@ -595,6 +653,8 @@ const activeFilterSummary = computed(() => {
   if (!isDedicatedStatusRoute.value && selectedStatus.value) {
     parts.push(`Status: ${selectedStatus.value}`)
   }
+  if (selectedCity.value) parts.push(`City: ${selectedCity.value}`)
+  if (selectedBarangay.value) parts.push(`Barangay: ${selectedBarangay.value}`)
   if (kycRiskFilter.value) parts.push(`KYC: ${kycRiskFilter.value}`)
   if (fromDate.value) parts.push(`From: ${formatDisplayDate(fromDate.value)}`)
   if (toDate.value) parts.push(`To: ${formatDisplayDate(toDate.value)}`)
@@ -623,6 +683,7 @@ const clearAllFilters = () => {
     selectedStatus.value = ''
   }
   kycRiskFilter.value = ''
+  clearLocation()
   // "Cleared" dates mean the default week, never an unbounded range
   resetDateFilters()
 }

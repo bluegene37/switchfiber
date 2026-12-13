@@ -340,6 +340,18 @@
           </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+          <!-- Gene - Dec, 13, 2026: City/Town -> Barangay filter for Outstanding Balances & Receivables -->
+          <LocationFilterControls
+            :city="receivablesCity"
+            :barangay="receivablesBarangay"
+            :navigator-open="receivablesNavOpen"
+            compact
+            @update:city="setReceivablesCity"
+            @update:barangay="setReceivablesBarangay"
+            @toggle-navigator="toggleReceivablesNav"
+            @clear="clearReceivablesLocation"
+          />
+
           <!-- Search Box -->
           <div class="position-relative" style="width: 240px;">
             <i class="pi pi-search position-absolute top-50 translate-middle-y text-secondary pointer-events-none" style="left: 0.7rem; font-size: 0.8rem; z-index: 2;"></i>
@@ -371,6 +383,16 @@
           />
         </div>
       </div>
+
+      <!-- Gene - Dec, 13, 2026: Areas drawer for Accounting receivables filter -->
+      <LocationNavigatorPanel
+        v-model:open="receivablesNavOpen"
+        :city="receivablesCity"
+        :barangay="receivablesBarangay"
+        :drawer-only="true"
+        @select="onSelectReceivablesLocation"
+        @clear="clearReceivablesLocation"
+      />
 
       <!-- Outstanding Receivables DataTable -->
       <!-- Gene - Nov, 14, 2026: Enable resizable/draggable column widths in expand mode with resizer click sort guard on Outstanding Receivables DataTable. -->
@@ -530,6 +552,11 @@ import { pad, formatShortDate, rgbaOf } from '../utils/formatters'
 import { useStatusStore } from '../stores/statuses'
 import StatusBadge from '../components/StatusBadge.vue'
 import { buildStatusTabStyle, getStatusSwatchColor } from '../utils/statusColor'
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter controls and Areas drawer for receivables
+import LocationFilterControls from '../components/LocationFilterControls.vue'
+import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
+import { useLocationFilter } from '../composables/useLocationFilter'
+import { matchesLocationFilter } from '../utils/locationCatalog'
 
 const router = useRouter()
 const toast = useToast()
@@ -622,6 +649,23 @@ const isExporting = ref(false)
 const isDegraded = ref(false)
 const paymentsSearchQuery = ref('')
 const receivablesSearchQuery = ref('')
+
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter state for Outstanding Receivables ledger
+const {
+  selectedCity: receivablesCity,
+  selectedBarangay: receivablesBarangay,
+  navigatorOpen: receivablesNavOpen,
+  hasLocationFilter: hasReceivablesLocationFilter,
+  setCity: setReceivablesCity,
+  setBarangay: setReceivablesBarangay,
+  selectLocation: selectReceivablesLocation,
+  clearLocation: clearReceivablesLocation,
+  toggleNavigator: toggleReceivablesNav
+} = useLocationFilter({ syncUrl: false, defaultNavigatorOpen: false })
+
+const onSelectReceivablesLocation = ({ city, barangay }) => {
+  selectReceivablesLocation(city, barangay)
+}
 const searchQuery = paymentsSearchQuery
 const selectedStatusFilter = ref('all')
 const activeLedgerTab = ref('payments')
@@ -949,13 +993,19 @@ onMounted(() => {
   }
 })
 
-// Gene - Dec, 13, 2026: search /v2/BillingDetails server-side with debounce when receivablesSearchQuery changes
-watch(receivablesSearchQuery, (newQuery) => {
+// watch(receivablesSearchQuery, (newQuery) => {
+//   ...
+//   pageSize: clean ? 100 : 200,
+// })
+// Gene - Dec, 13, 2026: search /v2/BillingDetails server-side with debounce when receivablesSearchQuery or location changes
+watch([receivablesSearchQuery, receivablesCity, receivablesBarangay], ([newQuery, cityVal, brgyVal]) => {
   if (receivablesDebounceTimer) {
     clearTimeout(receivablesDebounceTimer)
     receivablesDebounceTimer = null
   }
   const clean = String(newQuery || '').trim()
+  const cleanCity = String(cityVal || '').trim()
+  const cleanBrgy = cleanCity ? String(brgyVal || '').trim() : ''
   receivablesDebounceTimer = setTimeout(async () => {
     if (receivablesAbortController) {
       receivablesAbortController.abort()
@@ -967,8 +1017,11 @@ watch(receivablesSearchQuery, (newQuery) => {
       const res = await BillingDetailService.getBillingDetailsPaged(
         {
           ...(clean ? { search: clean } : {}),
+          ...(cleanCity ? { city: cleanCity } : {}),
+          ...(cleanBrgy ? { barangay: cleanBrgy } : {}),
           pageNumber: 1,
-          pageSize: clean ? 100 : 200,
+          // pageSize: clean ? 100 : 200,
+          pageSize: 200,
           sortBy: 'accountBalance',
           sortDir: 'desc'
         },
@@ -1243,6 +1296,11 @@ const outstandingAccounts = computed(() => {
 const filteredOutstandingAccounts = computed(() => {
   const q = receivablesSearchQuery.value.trim().toLowerCase()
   let list = outstandingAccounts.value
+  if (hasReceivablesLocationFilter.value) {
+    list = list.filter(b =>
+      matchesLocationFilter(b, { city: receivablesCity.value, barangay: receivablesBarangay.value })
+    )
+  }
   if (!q) return list
   return list.filter(b =>
     (b.accountNo && String(b.accountNo).toLowerCase().includes(q)) ||

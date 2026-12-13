@@ -16,6 +16,10 @@
           </div>
           <div v-if="hasStatusFilter" class="skeleton-box rounded-3" style="width: 140px; height: 32px;"></div>
           <div v-if="hasDateFilter" class="skeleton-box rounded-3" style="width: 150px; height: 32px;"></div>
+          <div v-if="hasLocationFilterBar" class="d-flex align-items-center gap-2">
+            <div class="skeleton-box rounded-3" style="width: 165px; height: 32px;"></div>
+            <div class="skeleton-box rounded-3" style="width: 165px; height: 32px;"></div>
+          </div>
         </div>
         <div v-if="showTopCreateButton" class="skeleton-box rounded-3 ms-auto" style="width: 130px; height: 32px;"></div>
       </div>
@@ -210,6 +214,18 @@
               </button>
             </div>
           </div>
+
+          <!-- Gene - Dec, 13, 2026: inline City/Town -> Barangay filter and Areas panel toggle -->
+          <LocationFilterControls
+            v-if="hasLocationFilterBar"
+            :city="internalCity"
+            :barangay="internalBarangay"
+            :navigator-open="internalLocationNavOpen"
+            @update:city="setInternalCity"
+            @update:barangay="setInternalBarangay"
+            @toggle-navigator="toggleInternalLocationNav"
+            @clear="clearInternalLocation"
+          />
 
           <!-- Active Filter Count Badge & Reset Button -->
           <button 
@@ -447,10 +463,41 @@
         :class="['small highlight-selected-row', densityClass]"
       >
       -->
+      <!-- Gene - Dec, 13, 2026: split City/Town -> Barangay navigator panel beside table when enabled -->
+      <div :class="hasLocationFilterBar ? 'd-flex flex-column flex-lg-row gap-3 align-items-start' : ''">
+        <LocationNavigatorPanel
+          v-if="hasLocationFilterBar"
+          v-model:open="internalLocationNavOpen"
+          :city="internalCity"
+          :barangay="internalBarangay"
+          @select="onSelectInternalLocation"
+          @clear="clearInternalLocation"
+        />
+
+        <div class="min-w-0 flex-grow-1 w-100">
+          <div
+            v-if="v2ResidualScanMeta.active && v2ResidualScanMeta.isTruncated"
+            class="alert alert-info d-flex align-items-center gap-2 py-2 px-3 mb-2 small rounded-3 sfa-tracker-v2-scan-notice"
+            role="status"
+          >
+            <i class="pi pi-info-circle flex-shrink-0" aria-hidden="true"></i>
+            <div>
+              Location filter checked the latest <strong>{{ v2ResidualScanMeta.scannedCount.toLocaleString() }}</strong>
+              of <strong>{{ v2ResidualScanMeta.serverTotalCount.toLocaleString() }}</strong> records in this window.
+              Narrow the date range to search older records.
+            </div>
+          </div>
+
       <!-- Gene - Dec, 12, 2026: dim table slightly during v2 page fetches while keeping previous rows visible -->
+      <!-- Gene - Dec, 13, 2026: bind tableDisplayRows so residual location scans paginate cleanly in memory -->
+      <!--
       <DataTable class="sfa-tracker-table-datatable" 
         ref="dt"
         :value="filteredData" 
+      -->
+      <DataTable class="sfa-tracker-table-datatable" 
+        ref="dt"
+        :value="tableDisplayRows" 
         :lazy="isV2ReadMode"
         :totalRecords="isV2ReadMode ? v2TotalCount : filteredRecordsCount"
         @page="handleDataTablePage"
@@ -1470,6 +1517,8 @@
         </div>
       </template>
     </DataTable>
+        </div>
+      </div>
     </div>
 
     <!-- Enhanced Create Record Dialog -->
@@ -8979,6 +9028,13 @@ import {
   toV2DateString
 } from '../utils/v2ReadApi'
 import { patchRouteQuery } from '../utils/urlQuerySync'
+// Gene - Dec, 13, 2026: reusable City/Town -> Barangay filter controls, store, and v2 scan helpers
+import LocationFilterControls from './LocationFilterControls.vue'
+import LocationNavigatorPanel from './LocationNavigatorPanel.vue'
+import { useLocationStore } from '../stores/locations'
+import { useLocationFilter } from '../composables/useLocationFilter'
+import { endpointSupportsLocationFilter, matchesLocationFilter } from '../utils/locationCatalog'
+import { getResidualV2ClientFilters, fetchV2WindowForResidualFilters } from '../utils/v2ResidualFilterScan'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -8990,6 +9046,7 @@ const appConfigStore = useAppConfigStore()
 const teamsStore = useTeamsStore()
 const statusStore = useStatusStore()
 const serviceOrderStore = useServiceOrderStore()
+const locationStore = useLocationStore()
 /*
 const { activeColorTheme, THEME_PALETTES } = useTheme()
 */
@@ -9126,6 +9183,11 @@ const props = defineProps({
   },
   // Gene - Dec, 12, 2026: keep page, pageSize, sort, and search synced with URL query
   syncUrlQuery: {
+    type: Boolean,
+    default: false
+  },
+  // Gene - Dec, 13, 2026: let parent list views opt out of built-in location bar when they render their own
+  hideLocationFilter: {
     type: Boolean,
     default: false
   }
@@ -9522,11 +9584,27 @@ const showTopCreateButton = computed(() => (
 const showToolbarCreateButton = computed(() => showCreateButton.value && props.createButtonInToolbar)
 
 // Determines whether the Level 1 top filter / action bar is rendered
+// const hasTopBar = computed(() => (
+//   props.showTopBar && (
+//     isRadiusUserEndpoint.value ||
+//     hasStatusFilter.value ||
+//     hasDateFilter.value ||
+//     showTopCreateButton.value
+//   )
+// ))
+// Gene - Dec, 13, 2026: show built-in City/Town -> Barangay filter bar on top-bar location screens
+const hasLocationFilterBar = computed(() => (
+  props.showTopBar &&
+  !props.hideLocationFilter &&
+  endpointSupportsLocationFilter(props.endpoint)
+))
+
 const hasTopBar = computed(() => (
   props.showTopBar && (
     isRadiusUserEndpoint.value ||
     hasStatusFilter.value ||
     hasDateFilter.value ||
+    hasLocationFilterBar.value ||
     showTopCreateButton.value
   )
 ))
@@ -9702,7 +9780,15 @@ const lastFetchedParams = ref(null)
 // Gene - Dec, 12, 2026: track server-side v2 pagination counts and endpoint config
 const v2ReadConfig = computed(() => getV2ReadEndpointConfig(props.endpoint))
 const isV2ReadMode = computed(() => Boolean(v2ReadConfig.value))
-const v2TotalCount = ref(0)
+// const v2TotalCount = ref(0)
+// Gene - Dec, 13, 2026: track raw server total alongside bounded scan state for residual location filters
+const v2RawTotalCount = ref(0)
+const v2ResidualScanMeta = ref({
+  active: false,
+  scannedCount: 0,
+  serverTotalCount: 0,
+  isTruncated: false
+})
 const v2TotalPages = ref(0)
 const v2PageNumber = ref(1)
 const v2HasPreviousPage = ref(false)
@@ -13130,16 +13216,102 @@ const rowFieldOf = (row, field) => {
 const rowFilterStatusOf = (row) => (props.statusField ? rowFieldOf(row, props.statusField) : rowStatusOf(row))
 
 // `clientFilters` entries that carry a value; blanks mean "no filter on that column".
+// const activeClientFilters = computed(() =>
+//   Object.entries(props.clientFilters || {}).filter(([, v]) =>
+//     v !== undefined && v !== null && String(v).trim() !== ''
+//   )
+// )
+//
+// const matchesClientFilters = (row) =>
+//   activeClientFilters.value.every(([field, value]) =>
+//     rowFieldOf(row, field).toLowerCase() === String(value).trim().toLowerCase()
+//   )
+// Gene - Dec, 13, 2026: merge built-in location bar filters and match City/Town -> Barangay via locationCatalog
+const LOCATION_FILTER_FIELDS = new Set(['city', 'barangay'])
+
+const {
+  selectedCity: internalCity,
+  selectedBarangay: internalBarangay,
+  navigatorOpen: internalLocationNavOpen,
+  setCity: setInternalCity,
+  setBarangay: setInternalBarangay,
+  selectLocation: selectInternalLocation,
+  clearLocation: clearInternalLocation,
+  toggleNavigator: toggleInternalLocationNav
+} = useLocationFilter({
+  route,
+  router,
+  syncUrl: true,
+  enabled: hasLocationFilterBar
+})
+
+const onSelectInternalLocation = ({ city, barangay }) => {
+  selectInternalLocation(city, barangay)
+}
+
+const mergedClientFilters = computed(() => {
+  const parent = props.clientFilters && typeof props.clientFilters === 'object' ? { ...props.clientFilters } : {}
+  if (hasLocationFilterBar.value) {
+    if (!String(parent.city ?? '').trim() && internalCity.value) {
+      parent.city = internalCity.value
+    }
+    if (!String(parent.barangay ?? '').trim() && internalBarangay.value) {
+      parent.barangay = internalBarangay.value
+    }
+  }
+  return parent
+})
+
 const activeClientFilters = computed(() =>
-  Object.entries(props.clientFilters || {}).filter(([, v]) =>
+  Object.entries(mergedClientFilters.value || {}).filter(([, v]) =>
     v !== undefined && v !== null && String(v).trim() !== ''
   )
 )
 
-const matchesClientFilters = (row) =>
-  activeClientFilters.value.every(([field, value]) =>
-    rowFieldOf(row, field).toLowerCase() === String(value).trim().toLowerCase()
-  )
+watch(
+  () => activeClientFilters.value.some(([field]) => LOCATION_FILTER_FIELDS.has(String(field).toLowerCase())),
+  (needsLocationLookup) => {
+    if (needsLocationLookup && !locationStore.isLoaded && !locationStore.isLoading) {
+      locationStore.ensureLoaded().catch(() => {})
+    }
+  },
+  { immediate: true }
+)
+
+const matchesFilterPairs = (row, pairs) => {
+  if (!pairs.length) return true
+  let cityVal = ''
+  let brgyVal = ''
+  let hasLoc = false
+
+  for (const [field, value] of pairs) {
+    const lowerField = String(field || '').toLowerCase()
+    if (lowerField === 'city') {
+      cityVal = String(value).trim()
+      hasLoc = true
+      continue
+    }
+    if (lowerField === 'barangay') {
+      brgyVal = String(value).trim()
+      hasLoc = true
+      continue
+    }
+    if (rowFieldOf(row, field).toLowerCase() !== String(value).trim().toLowerCase()) {
+      return false
+    }
+  }
+
+  if (hasLoc) {
+    return matchesLocationFilter(
+      row,
+      { city: cityVal, barangay: brgyVal },
+      { barangayById: locationStore.barangayById }
+    )
+  }
+  return true
+}
+
+const matchesClientFilters = (row) => matchesFilterPairs(row, activeClientFilters.value)
 
 // Rows with no recognisable date field are kept: an unknown date is not evidence
 // that the row falls outside the range.
@@ -13201,12 +13373,16 @@ const applyFilters = (rows, { applyDateWindow = true, applyKycFilter = true, app
     const residualClientFilters = activeClientFilters.value.filter(
       ([field]) => !isV2SupportedClientFilterField(props.endpoint, field)
     )
+    // if (residualClientFilters.length) {
+    //   list = list.filter(row =>
+    //     residualClientFilters.every(([field, value]) =>
+    //       rowFieldOf(row, field).toLowerCase() === String(value).trim().toLowerCase()
+    //     )
+    //   )
+    // }
+    // Gene - Dec, 13, 2026: use location-aware matcher for residual City/Town -> Barangay filters
     if (residualClientFilters.length) {
-      list = list.filter(row =>
-        residualClientFilters.every(([field, value]) =>
-          rowFieldOf(row, field).toLowerCase() === String(value).trim().toLowerCase()
-        )
-      )
+      list = list.filter(row => matchesFilterPairs(row, residualClientFilters))
     }
 
     if (applyKycFilter && isApplicationEndpoint.value && props.kycFilter) {
@@ -13430,6 +13606,30 @@ const filteredData = computed(() => applyFilters(data.value))
 */
 // Gene - Nov, 23, 2026: Apply client filters on scopedData so Access Level scoped views (e.g., Tech) never leak non-matching rows
 const filteredData = computed(() => applyFilters(scopedData.value))
+
+// Gene - Dec, 13, 2026: residual client filters for v2 endpoints without server-side city/barangay filtering
+const residualV2ClientFilters = computed(() =>
+  isV2ReadMode.value ? getResidualV2ClientFilters(props.endpoint, effectiveV2ClientFilters.value) : []
+)
+const hasResidualV2ClientFilters = computed(() => residualV2ClientFilters.value.length > 0)
+const residualFilterSignature = computed(() =>
+  residualV2ClientFilters.value
+    .map(([k, v]) => `${String(k).toLowerCase()}=${String(v).trim().toLowerCase()}`)
+    .sort()
+    .join('&')
+)
+const v2TotalCount = computed(() =>
+  hasResidualV2ClientFilters.value ? (filteredData.value || []).length : v2RawTotalCount.value
+)
+const tableDisplayRows = computed(() => {
+  const rows = filteredData.value || []
+  if (isV2ReadMode.value && hasResidualV2ClientFilters.value) {
+    const start = Math.max(0, Number(firstRowIndex.value) || 0)
+    const size = Math.max(1, Number(rowsPerPage.value) || 50)
+    return rows.slice(start, start + size)
+  }
+  return rows
+})
 
 // const filteredRecordsCount = computed(() => (filteredData.value || []).length)
 // Gene - Dec, 12, 2026: report server totalCount for v2 paginated tables unless local KYC filter narrows the page
@@ -13742,6 +13942,7 @@ const clearAllFilters = () => {
   selectedDatePreset.value = ''
   internalFromDate.value = null
   internalToDate.value = null
+  clearInternalLocation()
   if (props.defaultSortField) {
     const match = displayedColumns.value.find(c => c.toLowerCase() === props.defaultSortField.toLowerCase())
     sortField.value = match || props.defaultSortField
@@ -13759,6 +13960,8 @@ const clearAllFilters = () => {
   if (!props.syncUrlQuery && router?.replace && route?.query && (
     route.query.search !== undefined ||
     route.query.q !== undefined ||
+    route.query.city !== undefined ||
+    route.query.barangay !== undefined ||
     route.query.locateJobOrderId !== undefined ||
     route.query.locateApplicationId !== undefined ||
     route.query.dateFrom !== undefined ||
@@ -13769,6 +13972,8 @@ const clearAllFilters = () => {
     const nextQuery = { ...route.query }
     delete nextQuery.search
     delete nextQuery.q
+    delete nextQuery.city
+    delete nextQuery.barangay
     delete nextQuery.locateJobOrderId
     delete nextQuery.locateApplicationId
     delete nextQuery.dateFrom
@@ -13908,7 +14113,9 @@ const radiusGroupFilterOptions = computed(() => {
 })
 
 const effectiveV2ClientFilters = computed(() => {
-  const merged = { ...(props.clientFilters || {}) }
+  // const merged = { ...(props.clientFilters || {}) }
+  // Gene - Dec, 13, 2026: include internal location bar filters alongside parent clientFilters
+  const merged = { ...(mergedClientFilters.value || {}) }
   if (isRadiusUserEndpoint.value) {
     if (connectionFilter.value) {
       merged.disabled = connectionFilter.value === 'disconnected'
@@ -14047,7 +14254,7 @@ const recordRangeStart = computed(() => {
 const recordRangeEnd = computed(() => {
   if (filteredRecordsCount.value === 0) return 0
   if (isV2ReadMode.value && !(isApplicationEndpoint.value && props.kycFilter)) {
-    const pageLen = Array.isArray(filteredData.value) ? filteredData.value.length : 0
+    const pageLen = Array.isArray(tableDisplayRows.value) ? tableDisplayRows.value.length : 0
     return Math.min(firstRowIndex.value + (pageLen || rowsPerPage.value), filteredRecordsCount.value)
   }
   return Math.min(firstRowIndex.value + rowsPerPage.value, filteredRecordsCount.value)
@@ -16407,7 +16614,7 @@ const fetchExportRows = async ({ allowV1FullExport = false } = {}) => {
 //   }
 // }
 const exportCSV = async () => {
-  if (!isV2ReadMode.value || v2TotalCount.value <= (Array.isArray(data.value) ? data.value.length : 0)) {
+  if (!hasResidualV2ClientFilters.value && (!isV2ReadMode.value || v2TotalCount.value <= (Array.isArray(data.value) ? data.value.length : 0))) {
     if (dt.value) {
       dt.value.exportCSV()
     }
@@ -25733,26 +25940,55 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
         .sort()
         .map(k => `${k}=${v2Req.params[k]}`)
         .join('&')
-      lastDispatchedV2Signature = `${v2Req.path}|${baseSigParams}|pageNumber=${v2Req.params.pageNumber}`
+      lastDispatchedV2Signature = `${v2Req.path}|${baseSigParams}|scan=${hasResidualV2ClientFilters.value ? '1' : '0'}|pageNumber=${v2Req.params.pageNumber}`
       lastV2FetchedEndpoint = props.endpoint
       lastV2FetchedFilterKey = JSON.stringify(serverParams)
       params = v2Req.params
 
-      const response = await CrudService.listV2(v2Req.path, v2Req.params, reqConfig)
-      if (token !== fetchToken || controller?.signal?.aborted) return
+      if (hasResidualV2ClientFilters.value) {
+        const scan = await fetchV2WindowForResidualFilters({
+          path: v2Req.path,
+          baseParams: v2Req.params,
+          listFn: CrudService.listV2,
+          signal: controller?.signal
+        })
+        if (token !== fetchToken || controller?.signal?.aborted) return
+        unwrappedData = scan.items
+        v2RawTotalCount.value = scan.serverTotalCount
+        v2TotalPages.value = Math.max(1, Math.ceil(scan.items.length / safePageSize))
+        v2PageNumber.value = pageNumber
+        v2HasPreviousPage.value = pageNumber > 1
+        v2HasNextPage.value = pageNumber * safePageSize < scan.items.length
+        v2ResidualScanMeta.value = {
+          active: true,
+          scannedCount: scan.scannedCount,
+          serverTotalCount: scan.serverTotalCount,
+          isTruncated: scan.isTruncated
+        }
+        hasLoadedOnce.value = true
+      } else {
+        const response = await CrudService.listV2(v2Req.path, v2Req.params, reqConfig)
+        if (token !== fetchToken || controller?.signal?.aborted) return
 
-      const parsed = parseV2PagedResponse(response)
-      if (parsed.items.length === 0 && parsed.totalCount > 0 && parsed.totalPages > 0 && pageNumber > parsed.totalPages) {
-        firstRowIndex.value = (parsed.totalPages - 1) * safePageSize
-        return await fetchData({ silent, fresh })
+        const parsed = parseV2PagedResponse(response)
+        if (parsed.items.length === 0 && parsed.totalCount > 0 && parsed.totalPages > 0 && pageNumber > parsed.totalPages) {
+          firstRowIndex.value = (parsed.totalPages - 1) * safePageSize
+          return await fetchData({ silent, fresh })
+        }
+        unwrappedData = parsed.items
+        v2RawTotalCount.value = parsed.totalCount
+        v2TotalPages.value = parsed.totalPages
+        v2PageNumber.value = parsed.pageNumber
+        v2HasPreviousPage.value = parsed.hasPreviousPage
+        v2HasNextPage.value = parsed.hasNextPage
+        v2ResidualScanMeta.value = {
+          active: false,
+          scannedCount: 0,
+          serverTotalCount: 0,
+          isTruncated: false
+        }
+        hasLoadedOnce.value = true
       }
-      unwrappedData = parsed.items
-      v2TotalCount.value = parsed.totalCount
-      v2TotalPages.value = parsed.totalPages
-      v2PageNumber.value = parsed.pageNumber
-      v2HasPreviousPage.value = parsed.hasPreviousPage
-      v2HasNextPage.value = parsed.hasNextPage
-      hasLoadedOnce.value = true
     } else {
       // Date bounds only go upstream for endpoints that opted in via
       // `serverDateFilter` (older /filter backends returned an empty array as soon
@@ -27612,7 +27848,7 @@ const v2FilterSignature = computed(() => {
     .sort()
     .map(k => `${k}=${req.params[k]}`)
     .join('&')
-  return `${req.path}|${serialized}`
+  return `${req.path}|${serialized}|scan=${hasResidualV2ClientFilters.value ? '1' : '0'}`
 })
 
 const v2RequestedPageNumber = computed(() => {
@@ -27655,16 +27891,32 @@ watch(
       return
     }
     syncTableUrlQuery()
+    if (hasResidualV2ClientFilters.value && prevFilterSig !== undefined && nextFilterSig === prevFilterSig) {
+      return
+    }
     const fullSig = `${nextFilterSig}|pageNumber=${nextPage}`
     if (fullSig === lastDispatchedV2Signature) return
     fetchData({ silent: hasLoadedOnce.value })
   }
 )
 
+watch(residualFilterSignature, (nextSig, prevSig) => {
+  if (!isV2ReadMode.value || nextSig === prevSig) return
+  if (firstRowIndex.value !== 0) {
+    firstRowIndex.value = 0
+  }
+})
+
 watch(() => props.endpoint, () => {
   hasLoadedOnce.value = false
   lastDispatchedV2Signature = ''
-  v2TotalCount.value = 0
+  v2RawTotalCount.value = 0
+  v2ResidualScanMeta.value = {
+    active: false,
+    scannedCount: 0,
+    serverTotalCount: 0,
+    isTruncated: false
+  }
   v2TotalPages.value = 0
   v2PageNumber.value = 1
   v2HasPreviousPage.value = false

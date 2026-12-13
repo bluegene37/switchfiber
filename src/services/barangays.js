@@ -1,12 +1,14 @@
-import apiClient from './api'
+// Gene - Dec, 13, 2026: use explicit .js import for Node ESM tests and enable /Barangays lookup
+import apiClient from './api.js'
 
 /**
  * BarangayService
- * Note: Backend /Barangays API is currently commented out as local PSGC downloaded JSON is used instead.
+ * Provides /api/Barangays lookup for City/Town -> Barangay location filtering.
  */
 export const BarangayService = {
-  getBarangays() {
+  getBarangays(config = {}) {
     // return apiClient.get('/Barangays')
+    return apiClient.get('/Barangays', config)
   },
   getBarangayById(id) {
     // return apiClient.get(`/Barangays/${id}`)

@@ -12,7 +12,7 @@
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <template v-if="sites.length">
           <span class="lnm-stat-chip"><i class="pi pi-server"></i>{{ lcpGroups.length }} LCP{{ lcpGroups.length === 1 ? '' : 's' }}</span>
-          <span class="lnm-stat-chip"><i class="pi pi-box"></i>{{ sites.length }} NAP site{{ sites.length === 1 ? '' : 's' }}</span>
+          <span class="lnm-stat-chip"><i class="pi pi-box"></i>{{ locationFilteredSites.length }} NAP site{{ locationFilteredSites.length === 1 ? '' : 's' }}</span>
           <span class="lnm-stat-chip"><i class="pi pi-share-alt"></i>{{ totalPorts }} ports</span>
         </template>
         <router-link
@@ -29,8 +29,20 @@
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-body p-3 d-flex flex-column gap-3 sfa-tracker-lcpnap-map-card">
       <!-- Toolbar -->
       <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap sfa-tracker-lcpnap-map-controls">
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
           <span class="small fw-semibold text-secondary text-uppercase tracking-wider">Map Controls</span>
+          <!-- Gene - Dec, 13, 2026: filter LCP NAP map markers by City/Town -> Barangay -->
+          <LocationFilterControls
+            :city="selectedCity"
+            :barangay="selectedBarangay"
+            :extra-rows="sites"
+            :navigator-open="navigatorOpen"
+            compact
+            @update:city="setCity"
+            @update:barangay="setBarangay"
+            @toggle-navigator="toggleNavigator"
+            @clear="clearLocation"
+          />
         </div>
 
         <div class="d-flex align-items-center gap-2 ms-auto">
@@ -81,6 +93,16 @@
 
       <!-- Site list + map -->
       <div class="d-flex flex-column flex-md-row gap-3">
+        <!-- Gene - Dec, 13, 2026: Areas drawer for LCP NAP map -->
+        <LocationNavigatorPanel
+          v-model:open="navigatorOpen"
+          :city="selectedCity"
+          :barangay="selectedBarangay"
+          :extra-rows="sites"
+          :drawer-only="true"
+          @select="onSelectLocation"
+          @clear="clearLocation"
+        />
         <!-- Site list: every lcpnap, searchable; clicking one flies the map
              to it and opens the same detail drawer a marker click does -->
         <div class="lnm-site-list border rounded-3">
@@ -537,6 +559,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import L from 'leaflet'
@@ -547,6 +570,11 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
 import { LcpNapLocationService, parseCoordinates } from '../services/lcpNapLocations'
 import { useTheme } from '../composables/useTheme'
 import ExifPanel from '../components/ExifPanel.vue'
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter controls and Areas drawer for map view
+import LocationFilterControls from '../components/LocationFilterControls.vue'
+import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
+import { useLocationFilter } from '../composables/useLocationFilter'
+import { matchesLocationFilter } from '../utils/locationCatalog'
 // Gene - Oct 23, 2026: Import image actions for LcpNapMap photo handling including blobToDataUrl
 import { openImageInNewTab, downloadImage, unwrapApiPayload, fileResultToDataUrl, getDirectImageUrl, blobToDataUrl } from '../utils/imageActions'
 // Gene - Nov, 27, 2026: Import shared Leaflet map helpers and dateTime formatter (Phase 1 modular refactor)
@@ -559,6 +587,25 @@ import {
 import { formatDateTime } from '../utils/formatters'
 
 const { isDark } = useTheme()
+const route = useRoute()
+const router = useRouter()
+
+// Gene - Dec, 13, 2026: City/Town -> Barangay filter and URL query sync for LCP NAP Map
+const {
+  selectedCity,
+  selectedBarangay,
+  navigatorOpen,
+  hasLocationFilter,
+  setCity,
+  setBarangay,
+  selectLocation,
+  clearLocation,
+  toggleNavigator
+} = useLocationFilter({ route, router, syncUrl: true, defaultNavigatorOpen: false })
+
+const onSelectLocation = ({ city, barangay }) => {
+  selectLocation(city, barangay)
+}
 
 const mapContainer = ref(null)
 const listBody = ref(null)
@@ -817,11 +864,20 @@ const loadData = async () => {
 // ---------------------------------------------------------------------------
 // Derived views
 // ---------------------------------------------------------------------------
-const totalPorts = computed(() => sites.value.reduce((sum, s) => sum + (Number(s.portTotal) || 0), 0))
+// Gene - Dec, 13, 2026: filter plotted map sites, stats, and sidebar list by selected City/Town -> Barangay
+const locationFilteredSites = computed(() => {
+  if (!hasLocationFilter.value) return sites.value
+  return sites.value.filter(s =>
+    matchesLocationFilter(s, { city: selectedCity.value, barangay: selectedBarangay.value })
+  )
+})
+
+// const totalPorts = computed(() => sites.value.reduce((sum, s) => sum + (Number(s.portTotal) || 0), 0))
+const totalPorts = computed(() => locationFilteredSites.value.reduce((sum, s) => sum + (Number(s.portTotal) || 0), 0))
 
 const lcpGroups = computed(() => {
   const groups = new Map()
-  sites.value.forEach(site => {
+  locationFilteredSites.value.forEach(site => {
     const name = site.lcp || 'Ungrouped'
     if (!groups.has(name)) groups.set(name, { name, color: site.color, count: 0, sites: [] })
     const g = groups.get(name)
@@ -836,9 +892,10 @@ const listMode = ref('all') // 'all' = every site | 'group' = LCP groups with co
 
 const filteredListSites = computed(() => {
   const q = listQuery.value.trim().toLowerCase()
+  const base = locationFilteredSites.value
   const list = q
-    ? sites.value.filter(s => [s.name, s.lcp, s.nap, s.street, s.barangay, s.city, s.region].some(v => String(v || '').toLowerCase().includes(q)))
-    : sites.value
+    ? base.filter(s => [s.name, s.lcp, s.nap, s.street, s.barangay, s.city, s.region].some(v => String(v || '').toLowerCase().includes(q)))
+    : base
   return [...list].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }))
 })
 
@@ -858,7 +915,8 @@ const renderMarkers = () => {
   siteByKey.clear()
   styledKey = null
 
-  sites.value.forEach(site => {
+  const plotted = locationFilteredSites.value
+  plotted.forEach(site => {
     siteByKey.set(site.key, site)
     const marker = L.marker([site.lat, site.lng], { icon: siteIcon(site) })
     marker.bindTooltip(
@@ -870,11 +928,18 @@ const renderMarkers = () => {
     clusterGroup.addLayer(marker)
   })
 
-  if (sites.value.length) {
-    const bounds = L.latLngBounds(sites.value.map(s => [s.lat, s.lng]))
+  if (plotted.length) {
+    const bounds = L.latLngBounds(plotted.map(s => [s.lat, s.lng]))
     map.fitBounds(bounds.pad(0.25), { maxZoom: 17 })
   }
 }
+
+watch([selectedCity, selectedBarangay], () => {
+  if (selectedSite.value && !locationFilteredSites.value.some(s => s.key === selectedSite.value.key)) {
+    selectedSite.value = null
+  }
+  renderMarkers()
+})
 
 // Which pin currently wears the selected icon, so a selection change only
 // repaints the two pins that changed instead of all 1500-odd of them.
