@@ -25,6 +25,153 @@ export const STATUS_COLOR_PRESETS = Object.freeze([
   { label: 'Gray', value: '#6B7280' }
 ])
 
+// Gene - Dec, 13, 2026: preset font colors and storage constants for status text styles
+export const STATUS_FONT_COLOR_PRESETS = Object.freeze([
+  { label: 'White', value: '#FFFFFF' },
+  { label: 'Dark', value: '#111827' },
+  { label: 'Slate', value: '#475569' },
+  { label: 'Red', value: '#DC2626' },
+  { label: 'Orange', value: '#EA580C' },
+  { label: 'Amber', value: '#B45309' },
+  { label: 'Green', value: '#15803D' },
+  { label: 'Blue', value: '#1D4ED8' },
+  { label: 'Indigo', value: '#4338CA' },
+  { label: 'Purple', value: '#7C3AED' },
+  { label: 'Yellow', value: '#FEF08A' },
+  { label: 'Black', value: '#000000' }
+])
+
+export const STATUS_TEXT_STYLE_CONFIG_PREFIX = 'STATUS_STYLE'
+export const STATUS_TEXT_STYLE_STORAGE_KEY = 'sfa_status_text_styles_v1'
+const STATUS_STYLE_CONFIG_RE = /^STATUS_STYLE(\d+)$/i
+
+export function normalizeIsBold(value) {
+  if (value === true || value === 1) return true
+  if (value === false || value === 0) return false
+  if (typeof value === 'string') {
+    const s = value.trim().toLowerCase()
+    if (s === '1' || s === 'true' || s === 'bold') return true
+    if (s === '0' || s === 'false' || s === 'normal') return false
+  }
+  return null
+}
+
+export function normalizeStatusTextStyle(raw = {}) {
+  if (!raw || typeof raw !== 'object') return { fontColor: null, isBold: null }
+  const fcRaw = raw.fontColor ?? raw.c
+  const fcTrimmed = fcRaw !== null && fcRaw !== undefined ? String(fcRaw).trim() : ''
+  return {
+    fontColor: fcTrimmed || null,
+    isBold: normalizeIsBold(raw.isBold ?? raw.b)
+  }
+}
+
+export function hasCustomStatusTextStyle(style) {
+  return Boolean(style && (style.fontColor || (style.isBold !== null && style.isBold !== undefined)))
+}
+
+export function hasCustomStatusBackground(color) {
+  return Boolean(resolveStatusColor(color))
+}
+
+const mergeParsedStyleObject = (target, obj) => {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return
+  for (const [rawKey, rawVal] of Object.entries(obj)) {
+    const key = String(rawKey || '').trim()
+    if (!key) continue
+    const normalized = normalizeStatusTextStyle(rawVal)
+    if (hasCustomStatusTextStyle(normalized)) {
+      target[key] = normalized
+    }
+  }
+}
+
+export function parseStatusTextStyles(raw) {
+  const out = {}
+  if (!raw) return out
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return out
+    try {
+      mergeParsedStyleObject(out, JSON.parse(trimmed))
+    } catch {
+      return out
+    }
+    return out
+  }
+  if (Array.isArray(raw)) {
+    const chunks = []
+    for (const row of raw) {
+      if (!row || typeof row !== 'object' || row.isEnable === false) continue
+      const name = String(row.name || '').trim().toUpperCase()
+      const match = name.match(STATUS_STYLE_CONFIG_RE)
+      if (!match) continue
+      chunks.push({ index: Number(match[1]), value: row.value })
+    }
+    chunks.sort((a, b) => a.index - b.index)
+    for (const chunk of chunks) {
+      if (typeof chunk.value !== 'string' || !chunk.value.trim()) continue
+      try {
+        mergeParsedStyleObject(out, JSON.parse(chunk.value))
+      } catch {
+        // ignore broken chunk json
+      }
+    }
+    return out
+  }
+  if (typeof raw === 'object') {
+    mergeParsedStyleObject(out, raw)
+  }
+  return out
+}
+
+export function packStatusTextStyleChunks(styleMap = {}, maxChunkLen = 220) {
+  const entries = []
+  if (styleMap && typeof styleMap === 'object') {
+    for (const [rawKey, rawVal] of Object.entries(styleMap)) {
+      const key = String(rawKey || '').trim()
+      if (!key) continue
+      const normalized = normalizeStatusTextStyle(rawVal)
+      if (!hasCustomStatusTextStyle(normalized)) continue
+      const compact = {}
+      if (normalized.fontColor) compact.c = normalized.fontColor
+      if (typeof normalized.isBold === 'boolean') compact.b = normalized.isBold ? 1 : 0
+      entries.push([key, compact])
+    }
+  }
+  if (entries.length === 0) {
+    return [{ name: `${STATUS_TEXT_STYLE_CONFIG_PREFIX}1`, value: '{}' }]
+  }
+
+  const chunks = []
+  let currentObj = {}
+  let currentCount = 0
+
+  for (const [key, compact] of entries) {
+    const candidate = { ...currentObj, [key]: compact }
+    const serialized = JSON.stringify(candidate)
+    if (serialized.length > maxChunkLen && currentCount > 0) {
+      chunks.push({
+        name: `${STATUS_TEXT_STYLE_CONFIG_PREFIX}${chunks.length + 1}`,
+        value: JSON.stringify(currentObj)
+      })
+      currentObj = { [key]: compact }
+      currentCount = 1
+    } else {
+      currentObj = candidate
+      currentCount += 1
+    }
+  }
+
+  if (currentCount > 0) {
+    chunks.push({
+      name: `${STATUS_TEXT_STYLE_CONFIG_PREFIX}${chunks.length + 1}`,
+      value: JSON.stringify(currentObj)
+    })
+  }
+  return chunks
+}
+
 // Tailwind 500 shades. Other shades (red-100, red-700...) are mixed toward white/black.
 const TAILWIND_BASE = {
   slate: '#64748b', gray: '#6b7280', zinc: '#71717a', neutral: '#737373', stone: '#78716c',
@@ -169,15 +316,40 @@ export function getReadableTextColor(rgb) {
  * Solid fill + auto text color so it stays readable in light and dark mode.
  * !important is needed because Bootstrap bg/text utilities use it too.
  */
-export function buildStatusBadgeStyle(color) {
-  const resolved = resolveStatusColor(color)
-  if (!resolved) return null
-  const text = getReadableTextColor(resolved.rgb)
-  return {
-    backgroundColor: `${resolved.css} !important`,
-    borderColor: `${resolved.css} !important`,
-    color: `${text} !important`
+// export function buildStatusBadgeStyle(color) {
+//   const resolved = resolveStatusColor(color)
+//   if (!resolved) return null
+//   const text = getReadableTextColor(resolved.rgb)
+//   return {
+//     backgroundColor: `${resolved.css} !important`,
+//     borderColor: `${resolved.css} !important`,
+//     color: `${text} !important`
+//   }
+// }
+// Gene - Dec, 13, 2026: support custom fontColor and isBold overrides alongside Status.color
+export function buildStatusBadgeStyle(color, options = {}) {
+  const bg = resolveStatusColor(color)
+  const fg = resolveStatusColor(options?.fontColor)
+  const isBold = normalizeIsBold(options?.isBold)
+  const fontWeight = isBold === true ? '700 !important' : (isBold === false ? '400 !important' : '')
+
+  if (bg) {
+    return {
+      backgroundColor: `${bg.css} !important`,
+      borderColor: `${bg.css} !important`,
+      color: `${fg ? fg.css : getReadableTextColor(bg.rgb)} !important`,
+      ...(fontWeight ? { fontWeight } : {})
+    }
   }
+
+  if (fg || fontWeight) {
+    return {
+      ...(fg ? { color: `${fg.css} !important` } : {}),
+      ...(fontWeight ? { fontWeight } : {})
+    }
+  }
+
+  return null
 }
 
 /** CSS color string for a small swatch/dot, or '' when not set. */
@@ -258,8 +430,14 @@ export function isLightStatusColor(color) {
   return Boolean(resolved?.rgb && getReadableTextColor(resolved.rgb) === '#111827')
 }
 
-export function buildStatusTabStyle(color, isActive) {
-  return isActive ? buildStatusBadgeStyle(color) : null
+// export function buildStatusTabStyle(color, isActive) {
+//   return isActive ? buildStatusBadgeStyle(color) : null
+// }
+// Gene - Dec, 13, 2026: apply bold weight on all tabs and keep custom fontColor limited to active filled tabs
+export function buildStatusTabStyle(color, isActive, options = {}) {
+  if (isActive) return buildStatusBadgeStyle(color, options)
+  const isBold = normalizeIsBold(options?.isBold)
+  return isBold !== null ? { fontWeight: isBold ? '700 !important' : '400 !important' } : null
 }
 
 export function getStatusTabCountClass(color, isActive) {

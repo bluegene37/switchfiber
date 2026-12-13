@@ -14,7 +14,10 @@ import {
 import { defineStore } from 'pinia'
 // import { computed, ref } from 'vue'
 // Gene - Dec, 13, 2026: v2 Status helpers (grouped load, lookup index, writes) and badge colors
-import { computed, ref, shallowRef } from 'vue'
+// import { computed, ref, shallowRef } from 'vue'
+// Gene - Dec, 13, 2026: import watch and appConfigStore to persist status font color and bold style overrides
+import { computed, ref, shallowRef, watch } from 'vue'
+import { useAppConfigStore } from './appConfig.js'
 import {
   DEFAULT_STATUSES,
   StatusService,
@@ -35,7 +38,38 @@ import {
 } from '../services/status.js'
 // import { buildStatusBadgeStyle } from '../utils/statusColor.js'
 // Gene - Dec, 13, 2026: also import getStatusSwatchColor for historical option swatches
-import { buildStatusBadgeStyle, getStatusSwatchColor } from '../utils/statusColor.js'
+// import { buildStatusBadgeStyle, getStatusSwatchColor } from '../utils/statusColor.js'
+// Gene - Dec, 13, 2026: import text style packing, normalization, and custom background helpers
+import {
+  STATUS_TEXT_STYLE_CONFIG_PREFIX,
+  STATUS_TEXT_STYLE_STORAGE_KEY,
+  buildStatusBadgeStyle,
+  getStatusSwatchColor,
+  hasCustomStatusBackground,
+  hasCustomStatusTextStyle,
+  normalizeIsBold,
+  normalizeStatusTextStyle,
+  packStatusTextStyleChunks,
+  parseStatusTextStyles
+} from '../utils/statusColor.js'
+
+const readCachedTextStyles = () => {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    return parseStatusTextStyles(localStorage.getItem(STATUS_TEXT_STYLE_STORAGE_KEY))
+  } catch {
+    return {}
+  }
+}
+
+const writeCachedTextStyles = (map) => {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(STATUS_TEXT_STYLE_STORAGE_KEY, JSON.stringify(map || {}))
+  } catch {
+    // ignore storage errors in private mode
+  }
+}
 
 const extractArray = (response) => {
   if (Array.isArray(response)) return response
@@ -64,6 +98,25 @@ export const useStatusStore = defineStore('statuses', () => {
   const allGroupedByType = ref({})
   const statusIndex = shallowRef(new Map())
   const typeGroups = computed(() => summarizeStatusTypes(statuses.value))
+
+  // Gene - Dec, 13, 2026: store per-status fontColor and isBold overrides in ApplicationConfiguration + localStorage
+  const appConfigStore = useAppConfigStore()
+  const cachedTextStyles = ref(readCachedTextStyles())
+  const optimisticTextStyles = ref(null)
+  const serverTextStyles = computed(() => parseStatusTextStyles(appConfigStore.configs))
+
+  watch(serverTextStyles, (val) => {
+    if (appConfigStore.isLoaded) {
+      cachedTextStyles.value = val
+      writeCachedTextStyles(val)
+    }
+  }, { immediate: true })
+
+  const textStylesByKey = computed(() => {
+    if (optimisticTextStyles.value) return optimisticTextStyles.value
+    if (appConfigStore.isLoaded || Object.keys(serverTextStyles.value).length > 0) return serverTextStyles.value
+    return cachedTextStyles.value
+  })
 
   const rebuildDerived = () => {
     const rows = statuses.value
@@ -135,6 +188,54 @@ export const useStatusStore = defineStore('statuses', () => {
     return Boolean(t) && typeGroups.value.some(g => g.key === t)
   }
   const getStatusColor = (typeCode, value) => lookupStatus(typeCode, value)?.color || null
+  // Gene - Dec, 13, 2026: text style lookup, custom bg check, and shared badge style with fontColor/isBold
+  const statusStyleKeyOf = (status) => {
+    if (!status || typeof status !== 'object') return ''
+    const code = String(status.code ?? '').trim()
+    if (code) return code
+    const t = normalizeStatusType(status.type)
+    const tok = normalizeStatusToken(status.name || status.description)
+    if (t && tok) return `${t}|${tok}`
+    if (status.id !== null && status.id !== undefined) return `#${status.id}`
+    return ''
+  }
+
+  const getStatusTextStyle = (typeCode, value) => {
+    const row = lookupStatus(typeCode, value)
+    const styles = textStylesByKey.value || {}
+    const normType = normalizeStatusType(row?.type || typeCode)
+    const candidates = []
+    if (row?.code) candidates.push(String(row.code).trim())
+    if (normType) {
+      const nameTok = normalizeStatusToken(row?.name)
+      const descTok = normalizeStatusToken(row?.description)
+      const valTok = normalizeStatusToken(value)
+      if (nameTok) candidates.push(`${normType}|${nameTok}`)
+      if (descTok) candidates.push(`${normType}|${descTok}`)
+      if (valTok) candidates.push(`${normType}|${valTok}`)
+    }
+    if (row?.id !== null && row?.id !== undefined) candidates.push(`#${row.id}`)
+
+    let found = null
+    for (const k of candidates) {
+      if (k && Object.prototype.hasOwnProperty.call(styles, k)) {
+        found = styles[k]
+        break
+      }
+    }
+
+    const fontColor = found?.fontColor || row?.fontColor || null
+    const rowBold = normalizeIsBold(row?.isBold)
+    const isBold = found && typeof found.isBold === 'boolean'
+      ? found.isBold
+      : (typeof rowBold === 'boolean' ? rowBold : null)
+    return { fontColor, isBold }
+  }
+
+  const getStatusFontColor = (typeCode, value) => getStatusTextStyle(typeCode, value).fontColor
+  const isStatusBold = (typeCode, value) => getStatusTextStyle(typeCode, value).isBold
+  const hasCustomBackgroundColor = (typeCode, value) => hasCustomStatusBackground(getStatusColor(typeCode, value))
+
   // unknown statuses count as enabled so we never hide something we can't match
   const isStatusEnabled = (typeCode, value) => lookupStatus(typeCode, value)?.isEnabled !== false
   // Gene - Dec, 13, 2026: explicit disabled check and token set for filtering out inactive rows
@@ -155,7 +256,10 @@ export const useStatusStore = defineStore('statuses', () => {
     return tokens
   }
   /** Inline badge style from the configured color, or null to keep the default badge class. */
-  const getBadgeStyle = (typeCode, value) => buildStatusBadgeStyle(getStatusColor(typeCode, value))
+  // const getBadgeStyle = (typeCode, value) => buildStatusBadgeStyle(getStatusColor(typeCode, value))
+  // Gene - Dec, 13, 2026: include configured fontColor and isBold overrides
+  const getBadgeStyle = (typeCode, value) =>
+    buildStatusBadgeStyle(getStatusColor(typeCode, value), getStatusTextStyle(typeCode, value))
 
   /**
    * Keep a record's current value selectable even when it's disabled or missing
@@ -180,11 +284,15 @@ export const useStatusStore = defineStore('statuses', () => {
     // Gene - Dec, 13, 2026: carry configured color and disabled marker onto historical option
     const color = String(match?.color || '').trim()
     const hex = getStatusSwatchColor(color)
+    // const textStyle = getStatusTextStyle(typeCode, str)
+    const textStyle = getStatusTextStyle(typeCode, str)
     list.unshift({
       label,
       value: currentVal,
       ...(color ? { color } : {}),
       ...(hex ? { hex } : {}),
+      ...(textStyle.fontColor ? { fontColor: textStyle.fontColor } : {}),
+      ...(typeof textStyle.isBold === 'boolean' ? { isBold: textStyle.isBold } : {}),
       ...(match?.isEnabled === false ? { isDisabled: true } : {})
     })
     return list
@@ -239,17 +347,117 @@ export const useStatusStore = defineStore('statuses', () => {
     }
   }
 
-  /** POST then refetch (server cache is invalidated on writes). */
+  // /** POST then refetch (server cache is invalidated on writes). */
+  // const createStatus = async (input, createdBy) => {
+  //   const res = await StatusV2Service.createStatus(buildStatusCreatePayload(input, createdBy))
+  //   await loadStatuses({ force: true })
+  //   return res
+  // }
+  //
+  // /** PUT then refetch. */
+  // const updateStatus = async (status, input) => {
+  //   const res = await StatusV2Service.updateStatus(idOrCodeOf(status), buildStatusUpdatePayload(input))
+  //   await loadStatuses({ force: true })
+  //   return res
+  // }
+  // Gene - Dec, 13, 2026: persist per-status fontColor and isBold via ApplicationConfiguration chunks
+  const setStatusTextStyle = async (status, { fontColor, isBold } = {}, { previousKey = '' } = {}) => {
+    if (!appConfigStore.isLoaded && !appConfigStore.isLoading) {
+      await appConfigStore.loadConfigs()
+    }
+    const baseMap = (appConfigStore.isLoaded || Object.keys(serverTextStyles.value).length > 0)
+      ? serverTextStyles.value
+      : cachedTextStyles.value
+    const nextMap = { ...baseMap }
+    const key = statusStyleKeyOf(status)
+    if (!key) return null
+    if (previousKey && previousKey !== key) delete nextMap[previousKey]
+
+    const normalized = normalizeStatusTextStyle({ fontColor, isBold })
+    if (hasCustomStatusTextStyle(normalized)) {
+      nextMap[key] = normalized
+    } else {
+      delete nextMap[key]
+    }
+
+    const prevCache = { ...cachedTextStyles.value }
+    optimisticTextStyles.value = nextMap
+    cachedTextStyles.value = nextMap
+    writeCachedTextStyles(nextMap)
+
+    try {
+      const chunks = packStatusTextStyleChunks(nextMap)
+      for (const chunk of chunks) {
+        await appConfigStore.upsertSetting(chunk.name, {
+          value: chunk.value,
+          description: 'Status badge font color and bold style overrides',
+          isEnable: true
+        })
+      }
+      const prefixUpper = STATUS_TEXT_STYLE_CONFIG_PREFIX.toUpperCase()
+      const usedNames = new Set(chunks.map(c => c.name.toUpperCase()))
+      const extraRows = (appConfigStore.configs || []).filter(c => {
+        const n = String(c?.name || '').trim().toUpperCase()
+        return n.startsWith(prefixUpper) && /^STATUS_STYLE\d+$/.test(n) && !usedNames.has(n) && c?.isEnable !== false
+      })
+      for (const row of extraRows) {
+        await appConfigStore.upsertSetting(row.name, {
+          value: '{}',
+          description: row.description || 'Status badge font color and bold style overrides',
+          isEnable: false
+        })
+      }
+      optimisticTextStyles.value = null
+      cachedTextStyles.value = nextMap
+      writeCachedTextStyles(nextMap)
+      return nextMap
+    } catch (err) {
+      optimisticTextStyles.value = null
+      cachedTextStyles.value = prevCache
+      writeCachedTextStyles(prevCache)
+      throw err
+    }
+  }
+
+  /** POST then refetch (server cache is invalidated on writes), plus optional fontColor/isBold save. */
   const createStatus = async (input, createdBy) => {
     const res = await StatusV2Service.createStatus(buildStatusCreatePayload(input, createdBy))
     await loadStatuses({ force: true })
+    const desired = normalizeStatusTextStyle(input)
+    if (hasCustomStatusTextStyle(desired)) {
+      const createdRow = (res && typeof res === 'object' && res.id !== undefined ? normalizeStatusDto(res) : null) ||
+        lookupStatus(input?.type, input?.code || input?.name) ||
+        { ...input, type: normalizeStatusType(input?.type) }
+      await setStatusTextStyle(createdRow, desired)
+    }
     return res
   }
 
-  /** PUT then refetch. */
+  /** PUT then refetch, plus optional fontColor/isBold update. */
   const updateStatus = async (status, input) => {
+    const prevKey = statusStyleKeyOf(status)
+    const existingStyle = getStatusTextStyle(status?.type, status?.code || status?.name)
     const res = await StatusV2Service.updateStatus(idOrCodeOf(status), buildStatusUpdatePayload(input))
     await loadStatuses({ force: true })
+    const hasStyleInput = input && (
+      Object.prototype.hasOwnProperty.call(input, 'fontColor') ||
+      Object.prototype.hasOwnProperty.call(input, 'isBold')
+    )
+    const updatedRow = lookupStatus(input?.type, input?.code || input?.name) ||
+      (res && typeof res === 'object' && res.id !== undefined ? normalizeStatusDto(res) : null) ||
+      { ...status, ...input }
+    const nextKey = statusStyleKeyOf(updatedRow)
+    const nextStyle = hasStyleInput
+      ? normalizeStatusTextStyle({ fontColor: input.fontColor, isBold: input.isBold })
+      : existingStyle
+    const styleChanged = hasStyleInput && (
+      (nextStyle.fontColor || null) !== (existingStyle.fontColor || null) ||
+      nextStyle.isBold !== existingStyle.isBold
+    )
+    const keyMoved = Boolean(prevKey && nextKey && prevKey !== nextKey && hasCustomStatusTextStyle(existingStyle))
+    if (styleChanged || keyMoved) {
+      await setStatusTextStyle(updatedRow, nextStyle, { previousKey: prevKey })
+    }
     return res
   }
 
@@ -335,13 +543,29 @@ export const useStatusStore = defineStore('statuses', () => {
       //   ...(hex ? { hex } : {})
       // }
       // Gene - Dec, 13, 2026: preserve raw v2 Status.color alongside swatch hex
+      // const color = String(item?.color || opt?.color || '').trim()
+      // const hex = item?.hex || opt?.hex || hexByLower.get(lower) || (token ? hexByToken.get(token) : '')
+      // return {
+      //   label: String(item?.label || val).trim(),
+      //   value: val,
+      //   ...(color ? { color } : {}),
+      //   ...(hex ? { hex } : {})
+      // }
+      // Gene - Dec, 13, 2026: also preserve fontColor and isBold overrides on dropdown options
       const color = String(item?.color || opt?.color || '').trim()
       const hex = item?.hex || opt?.hex || hexByLower.get(lower) || (token ? hexByToken.get(token) : '')
+      const textStyle = getStatusTextStyle(normType, val)
+      const fontColor = textStyle.fontColor || item?.fontColor || opt?.fontColor || ''
+      const isBold = typeof textStyle.isBold === 'boolean'
+        ? textStyle.isBold
+        : (typeof item?.isBold === 'boolean' ? item.isBold : null)
       return {
         label: String(item?.label || val).trim(),
         value: val,
         ...(color ? { color } : {}),
-        ...(hex ? { hex } : {})
+        ...(hex ? { hex } : {}),
+        ...(fontColor ? { fontColor } : {}),
+        ...(typeof isBold === 'boolean' ? { isBold } : {})
       }
     }
 
@@ -424,6 +648,10 @@ export const useStatusStore = defineStore('statuses', () => {
     lookupStatus,
     hasLiveType,
     getStatusColor,
+    getStatusTextStyle,
+    getStatusFontColor,
+    isStatusBold,
+    hasCustomBackgroundColor,
     isStatusEnabled,
     isStatusDisabled,
     getDisabledTokens,
@@ -431,6 +659,7 @@ export const useStatusStore = defineStore('statuses', () => {
     withCurrentOption,
     toggleEnabled,
     setStatusColor,
+    setStatusTextStyle,
     createStatus,
     updateStatus
   }

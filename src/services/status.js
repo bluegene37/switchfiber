@@ -633,6 +633,20 @@ export function normalizeStatusDto(raw = {}) {
   if (typeof row.isEnabled === 'boolean') isEnabled = row.isEnabled
   else if (row.isEnable === false || row.isActive === false) isEnabled = false
   const idNum = Number(row.id)
+  // return {
+  //   id: Number.isFinite(idNum) ? idNum : row.id ?? null,
+  //   code: toNullableString(row.code),
+  //   type: toNullableString(row.type),
+  //   name: toNullableString(row.name),
+  //   description: toNullableString(row.description),
+  //   isEnabled,
+  //   color: toNullableString(row.color),
+  //   createdBy: toNullableString(row.createdBy),
+  //   createdDate: toNullableString(row.createdDate)
+  // }
+  // Gene - Dec, 13, 2026: preserve optional fontColor/isBold if the backend returns them
+  const fontColor = toNullableString(row.fontColor ?? row.textColor)
+  const rawBold = row.isBold ?? row.fontBold
   return {
     id: Number.isFinite(idNum) ? idNum : row.id ?? null,
     code: toNullableString(row.code),
@@ -641,6 +655,8 @@ export function normalizeStatusDto(raw = {}) {
     description: toNullableString(row.description),
     isEnabled,
     color: toNullableString(row.color),
+    ...(fontColor ? { fontColor } : {}),
+    ...(typeof rawBold === 'boolean' ? { isBold: rawBold } : {}),
     createdBy: toNullableString(row.createdBy),
     createdDate: toNullableString(row.createdDate)
   }

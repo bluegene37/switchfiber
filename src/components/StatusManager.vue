@@ -97,9 +97,17 @@
 
       <Column header="Status" style="min-width: 11rem;">
         <template #body="{ data }">
-          <span
+          <!-- <span
             class="badge rounded-pill sfa-status-badge border"
             :class="badgeStyle(data) ? 'sfa-status-badge-custom' : getFallbackStatusBadgeClass(data.name || data.description)"
+            :style="badgeStyle(data) || undefined"
+          >
+            {{ data.description || data.name }}
+          </span> -->
+          <!-- Gene - Dec, 13, 2026: keep fallback background classes when only fontColor or isBold is set -->
+          <span
+            class="badge rounded-pill sfa-status-badge border"
+            :class="badgeClass(data)"
             :style="badgeStyle(data) || undefined"
           >
             {{ data.description || data.name }}
@@ -112,7 +120,7 @@
           <span class="font-monospace small">{{ data.code || '-' }}</span>
         </template>
       </Column>
-      <Column header="Color" style="min-width: 9rem;">
+      <!-- <Column header="Color" style="min-width: 9rem;">
         <template #body="{ data }">
           <button
             type="button"
@@ -128,6 +136,47 @@
               :style="swatch(data.color) ? { backgroundColor: swatch(data.color) } : undefined"
             ></span>
             <span class="small font-monospace">{{ data.color || 'Default' }}</span>
+          </button>
+        </template>
+      </Column> -->
+      <!-- Gene - Dec, 13, 2026: display background swatch, font color chip, and bold indicator -->
+      <Column header="Color & Font" style="min-width: 11.5rem;">
+        <template #body="{ data }">
+          <button
+            type="button"
+            class="btn btn-sm btn-link text-decoration-none p-0 d-inline-flex align-items-center gap-2 text-body flex-wrap"
+            :disabled="readOnly || isPending(data)"
+            v-tooltip.top="readOnly ? '' : 'Change color & font'"
+            :aria-label="`Change style for ${data.description || data.name}`"
+            @click="openColorPopover($event, data)"
+          >
+            <span
+              class="sfa-status-dot border"
+              :class="{ 'sfa-status-dot-empty': !swatch(data.color) }"
+              :style="swatch(data.color) ? { backgroundColor: swatch(data.color) } : undefined"
+            ></span>
+            <span class="small font-monospace">{{ data.color || 'Default' }}</span>
+            <span
+              v-if="rowTextStyle(data).fontColor"
+              class="badge bg-secondary bg-opacity-10 text-body border d-inline-flex align-items-center gap-1 px-1.5"
+              style="font-size: 0.68rem;"
+              v-tooltip.top="fontTooltip(data)"
+            >
+              <span class="fw-bold">A</span>
+              <span class="sfa-status-font-dot border" :style="fontSwatchStyle(data)"></span>
+            </span>
+            <span
+              v-if="rowTextStyle(data).isBold === true"
+              class="badge bg-secondary bg-opacity-15 text-body border fw-bold px-1.5"
+              style="font-size: 0.65rem;"
+              v-tooltip.top="'Bold font'"
+            >B</span>
+            <span
+              v-else-if="rowTextStyle(data).isBold === false"
+              class="badge bg-secondary bg-opacity-10 text-secondary border fw-normal px-1.5"
+              style="font-size: 0.65rem;"
+              v-tooltip.top="'Normal font'"
+            >Normal</span>
           </button>
         </template>
       </Column>
@@ -177,9 +226,9 @@
       </Column>
     </DataTable>
 
-    <!-- Inline color editor -->
+    <!-- Inline color and font editor -->
     <Popover ref="colorPopover" @hide="colorTarget = null">
-      <div v-if="colorTarget" class="d-flex flex-column gap-2" style="width: 320px;">
+      <!-- <div v-if="colorTarget" class="d-flex flex-column gap-2" style="width: 320px;">
         <div class="fw-semibold small">Color for {{ colorTarget.description || colorTarget.name }}</div>
         <StatusColorField
           v-model="colorDraft"
@@ -193,6 +242,27 @@
             label="Save"
             size="small"
             :disabled="Boolean(validateStatusColor(colorDraft)) || colorDraft === (colorTarget.color || '')"
+            @click="saveInlineColor"
+          />
+        </div>
+      </div> -->
+      <!-- Gene - Dec, 13, 2026: allow inline fontColor and isBold edits in popover -->
+      <div v-if="colorTarget" class="d-flex flex-column gap-2" style="width: 340px;">
+        <div class="fw-semibold small">Style for {{ colorTarget.description || colorTarget.name }}</div>
+        <StatusColorField
+          v-model="colorDraft"
+          v-model:font-color="fontColorDraft"
+          v-model:is-bold="isBoldDraft"
+          input-id="status-inline-color"
+          :preview-label="colorTarget.description || colorTarget.name || ''"
+        />
+        <div class="d-flex justify-content-end gap-2">
+          <Button type="button" label="Cancel" severity="secondary" text size="small" @click="colorPopover?.hide()" />
+          <Button
+            type="button"
+            label="Save"
+            size="small"
+            :disabled="!canSaveInlineStyle"
             @click="saveInlineColor"
           />
         </div>
@@ -263,13 +333,26 @@
             />
             <small v-if="fieldErrors.description" class="text-danger">{{ fieldErrors.description }}</small>
           </div>
-          <div class="col-12">
+          <!-- <div class="col-12">
             <label for="status-form-color" class="form-label small fw-semibold">Color</label>
             <StatusColorField
               v-model="form.color"
               input-id="status-form-color"
               :preview-label="form.description || form.name"
               :error="fieldErrors.color || ''"
+            />
+          </div> -->
+          <!-- Gene - Dec, 13, 2026: wire fontColor and isBold controls in Create/Edit dialog -->
+          <div class="col-12">
+            <label for="status-form-color" class="form-label small fw-semibold">Color &amp; Font Style</label>
+            <StatusColorField
+              v-model="form.color"
+              v-model:font-color="form.fontColor"
+              v-model:is-bold="form.isBold"
+              input-id="status-form-color"
+              :preview-label="form.description || form.name"
+              :error="fieldErrors.color || ''"
+              :font-error="fieldErrors.fontColor || ''"
             />
           </div>
           <div class="col-12 d-flex align-items-center gap-2">
@@ -325,7 +408,16 @@ import {
 } from '../services/status'
 // import { buildStatusBadgeStyle, getStatusSwatchColor, validateStatusColor } from '../utils/statusColor'
 // Gene - Dec, 13, 2026: use shared semantic fallback class when Status.color is unset
-import { buildStatusBadgeStyle, getFallbackStatusBadgeClass, getStatusSwatchColor, validateStatusColor } from '../utils/statusColor'
+// import { buildStatusBadgeStyle, getFallbackStatusBadgeClass, getStatusSwatchColor, validateStatusColor } from '../utils/statusColor'
+// Gene - Dec, 13, 2026: import custom bg check and bold normalizer
+import {
+  buildStatusBadgeStyle,
+  getFallbackStatusBadgeClass,
+  getStatusSwatchColor,
+  hasCustomStatusBackground,
+  normalizeIsBold,
+  validateStatusColor
+} from '../utils/statusColor'
 
 const props = defineProps({
   // type code picked in the left group list, '' means all
@@ -372,7 +464,19 @@ const countsByType = computed(() => {
 const groupCounts = (type) =>
   countsByType.value.get(normalizeStatusType(type)) || { count: 0, enabledCount: 0, disabledCount: 0 }
 
-const badgeStyle = (row) => buildStatusBadgeStyle(row.color)
+// const badgeStyle = (row) => buildStatusBadgeStyle(row.color)
+// Gene - Dec, 13, 2026: combine Status.color with fontColor and isBold overrides
+const rowTextStyle = (row) => statusStore.getStatusTextStyle(row.type, row.code || row.name)
+const badgeClass = (row) =>
+  hasCustomStatusBackground(row.color)
+    ? 'sfa-status-badge-custom'
+    : getFallbackStatusBadgeClass(row.name || row.description)
+const badgeStyle = (row) => buildStatusBadgeStyle(row.color, rowTextStyle(row))
+const fontTooltip = (row) => `Font color: ${rowTextStyle(row).fontColor || 'Auto'}`
+const fontSwatchStyle = (row) => {
+  const c = getStatusSwatchColor(rowTextStyle(row).fontColor)
+  return c ? { backgroundColor: c } : undefined
+}
 const swatch = (color) => getStatusSwatchColor(color)
 const rowClass = (row) => (row.isEnabled === false ? 'sfa-status-row-disabled' : '')
 
@@ -422,30 +526,95 @@ const onToggle = async (row, nextValue) => {
 }
 
 // --- inline color ---
+// const colorPopover = ref(null)
+// const colorTarget = ref(null)
+// const colorDraft = ref('')
+//
+// const openColorPopover = (event, row) => {
+//   if (props.readOnly) return
+//   colorTarget.value = row
+//   colorDraft.value = row.color || ''
+//   colorPopover.value?.show(event)
+// }
+//
+// const saveInlineColor = async () => {
+//   const row = colorTarget.value
+//   if (!row) return
+//   const draft = String(colorDraft.value || '').trim()
+//   const label = row.description || row.name
+//   colorPopover.value?.hide()
+//   setPending(row, true)
+//   try {
+//     await statusStore.setStatusColor(row, draft)
+//     toast.add({ severity: 'success', summary: draft ? 'Color saved' : 'Color cleared', detail: label, life: 2500 })
+//   } catch (err) {
+//     const { message } = parseStatusApiError(err)
+//     toast.add({ severity: 'error', summary: `Couldn't save color for ${label}`, detail: message, life: 5000 })
+//   } finally {
+//     setPending(row, false)
+//   }
+// }
+// Gene - Dec, 13, 2026: inline editor for background color, fontColor, and isBold
 const colorPopover = ref(null)
 const colorTarget = ref(null)
 const colorDraft = ref('')
+const fontColorDraft = ref('')
+const isBoldDraft = ref(null)
 
 const openColorPopover = (event, row) => {
   if (props.readOnly) return
+  const ts = rowTextStyle(row)
   colorTarget.value = row
   colorDraft.value = row.color || ''
+  fontColorDraft.value = ts.fontColor || ''
+  isBoldDraft.value = ts.isBold
   colorPopover.value?.show(event)
 }
+
+const canSaveInlineStyle = computed(() => {
+  const row = colorTarget.value
+  if (!row) return false
+  if (validateStatusColor(colorDraft.value) || validateStatusColor(fontColorDraft.value)) return false
+  const ts = rowTextStyle(row)
+  return (
+    String(colorDraft.value || '').trim() !== String(row.color || '').trim() ||
+    String(fontColorDraft.value || '').trim() !== String(ts.fontColor || '').trim() ||
+    normalizeIsBold(isBoldDraft.value) !== ts.isBold
+  )
+})
 
 const saveInlineColor = async () => {
   const row = colorTarget.value
   if (!row) return
-  const draft = String(colorDraft.value || '').trim()
+  const nextColor = String(colorDraft.value || '').trim()
+  const prevColor = String(row.color || '').trim()
+  const nextFontColor = String(fontColorDraft.value || '').trim()
+  const nextIsBold = normalizeIsBold(isBoldDraft.value)
+  const prevStyle = rowTextStyle(row)
+  const prevFontColor = String(prevStyle.fontColor || '').trim()
+
+  const colorChanged = nextColor !== prevColor
+  const textChanged = nextFontColor !== prevFontColor || nextIsBold !== prevStyle.isBold
+  if (!colorChanged && !textChanged) {
+    colorPopover.value?.hide()
+    return
+  }
+
   const label = row.description || row.name
   colorPopover.value?.hide()
   setPending(row, true)
   try {
-    await statusStore.setStatusColor(row, draft)
-    toast.add({ severity: 'success', summary: draft ? 'Color saved' : 'Color cleared', detail: label, life: 2500 })
+    if (colorChanged) {
+      await statusStore.setStatusColor(row, nextColor)
+    }
+    if (textChanged) {
+      await statusStore.setStatusTextStyle(row, { fontColor: nextFontColor, isBold: nextIsBold })
+    }
+    const summary = (nextColor || nextFontColor || nextIsBold !== null) ? 'Style saved' : 'Style cleared'
+    toast.add({ severity: 'success', summary, detail: label, life: 2500 })
   } catch (err) {
     const { message } = parseStatusApiError(err)
-    toast.add({ severity: 'error', summary: `Couldn't save color for ${label}`, detail: message, life: 5000 })
+    toast.add({ severity: 'error', summary: `Couldn't save style for ${label}`, detail: message, life: 5000 })
   } finally {
     setPending(row, false)
   }
@@ -457,7 +626,9 @@ const editing = ref(null)
 const saving = ref(false)
 const formError = ref('')
 const fieldErrors = reactive({})
-const emptyForm = () => ({ type: '', code: '', name: '', description: '', isEnabled: true, color: '' })
+// const emptyForm = () => ({ type: '', code: '', name: '', description: '', isEnabled: true, color: '' })
+// Gene - Dec, 13, 2026: include fontColor and isBold in form state
+const emptyForm = () => ({ type: '', code: '', name: '', description: '', isEnabled: true, color: '', fontColor: '', isBold: null })
 const form = reactive(emptyForm())
 
 const typeOptions = computed(() => {
@@ -494,13 +665,25 @@ const openCreate = () => {
 const openEdit = (row) => {
   resetForm()
   editing.value = row
+  // Object.assign(form, {
+  //   type: row.type || '',
+  //   code: row.code || '',
+  //   name: row.name || '',
+  //   description: row.description || '',
+  //   isEnabled: row.isEnabled !== false,
+  //   color: row.color || ''
+  // })
+  // Gene - Dec, 13, 2026: hydrate stored fontColor and isBold into edit form
+  const ts = rowTextStyle(row)
   Object.assign(form, {
     type: row.type || '',
     code: row.code || '',
     name: row.name || '',
     description: row.description || '',
     isEnabled: row.isEnabled !== false,
-    color: row.color || ''
+    color: row.color || '',
+    fontColor: ts.fontColor || '',
+    isBold: ts.isBold
   })
   dialogVisible.value = true
 }
@@ -513,6 +696,9 @@ const validateForm = () => {
   if (codeErr) fieldErrors.code = codeErr
   const colorErr = validateStatusColor(form.color)
   if (colorErr) fieldErrors.color = colorErr
+  // Gene - Dec, 13, 2026: validate optional fontColor with same color format rules
+  const fontErr = validateStatusColor(form.fontColor)
+  if (fontErr) fieldErrors.fontColor = fontErr
   return Object.keys(fieldErrors).length === 0
 }
 
@@ -556,6 +742,14 @@ defineExpose({ openCreateDialog: openCreate, reload })
 
 .sfa-status-dot-empty {
   background: repeating-linear-gradient(45deg, var(--bs-tertiary-bg), var(--bs-tertiary-bg) 3px, var(--bs-border-color) 3px, var(--bs-border-color) 5px);
+}
+
+/* Gene - Dec, 13, 2026: small dot next to the A badge for configured font color */
+.sfa-status-font-dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
 }
 
 :deep(.sfa-status-row-disabled) td {

@@ -20032,8 +20032,15 @@ const getStatusBadgeStyle = (val, col = '') => {
 }
 
 // Gene - Dec, 13, 2026: drop conflicting Bootstrap color classes when a custom Status.color style is active
+// const getStatusBadgeClass = (val, col = '') => {
+//   if (getStatusBadgeStyle(val, col)) return 'sfa-status-badge-custom'
+//   return getStatusBadgeConfig(val).class
+// }
+// Gene - Dec, 13, 2026: keep fallback background classes when only fontColor or isBold is set
 const getStatusBadgeClass = (val, col = '') => {
-  if (getStatusBadgeStyle(val, col)) return 'sfa-status-badge-custom'
+  if (val !== null && val !== undefined && val !== '' && statusStore.hasCustomBackgroundColor(resolveActiveStatusTypeCode(col), val)) {
+    return 'sfa-status-badge-custom'
+  }
   return getStatusBadgeConfig(val).class
 }
 

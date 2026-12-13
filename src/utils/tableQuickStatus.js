@@ -336,11 +336,16 @@ export function mergeStatusOptionsWithData(apiOptions = [], rawValues = [], fall
     const label = isObj ? String(item.label ?? item.description ?? val).trim() : val
     const color = isObj && typeof item.color === 'string' ? item.color.trim() : ''
     const hex = isObj && typeof item.hex === 'string' ? item.hex.trim() : ''
+    // Gene - Dec, 13, 2026: preserve optional fontColor and isBold overrides
+    const fontColor = isObj && typeof item.fontColor === 'string' ? item.fontColor.trim() : ''
+    const hasBold = isObj && typeof item.isBold === 'boolean'
     out.push({
       label: label || val,
       value: val,
       ...(color ? { color } : {}),
-      ...(hex ? { hex } : {})
+      ...(hex ? { hex } : {}),
+      ...(fontColor ? { fontColor } : {}),
+      ...(hasBold ? { isBold: item.isBold } : {})
     })
   }
 
@@ -369,7 +374,28 @@ export function buildStatusFilterTabs({
   const seenTokens = new Set()
   const seenLower = new Set()
 
-  const appendTab = (rawVal, rawLabel, swatch = '', color = '', checkExcluded = false) => {
+  // const appendTab = (rawVal, rawLabel, swatch = '', color = '', checkExcluded = false) => {
+  //   const val = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
+  //   if (!val) return
+  //   const lower = val.toLowerCase()
+  //   const token = normalizeStatusToken(val)
+  //   if (checkExcluded && excludedTokens instanceof Set && token && excludedTokens.has(token)) return
+  //   if (seenLower.has(lower) || (token && seenTokens.has(token))) return
+  //   seenLower.add(lower)
+  //   if (token) seenTokens.add(token)
+  //   const label = rawLabel !== null && rawLabel !== undefined ? String(rawLabel).trim() : val
+  //   const meta = token && tabMetaByToken && typeof tabMetaByToken === 'object' ? tabMetaByToken[token] : null
+  //   tabs.push({
+  //     id: token || lower,
+  //     label: label || val,
+  //     value: val,
+  //     icon: meta?.icon || '',
+  //     ...(typeof swatch === 'string' && swatch.trim() ? { swatch: swatch.trim() } : {}),
+  //     ...(typeof color === 'string' && color.trim() ? { color: color.trim() } : {})
+  //   })
+  // }
+  // Gene - Dec, 13, 2026: also pass configured fontColor and isBold onto status filter tabs
+  const appendTab = (rawVal, rawLabel, swatch = '', color = '', checkExcluded = false, fontColor = '', isBold = null) => {
     const val = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
     if (!val) return
     const lower = val.toLowerCase()
@@ -386,7 +412,9 @@ export function buildStatusFilterTabs({
       value: val,
       icon: meta?.icon || '',
       ...(typeof swatch === 'string' && swatch.trim() ? { swatch: swatch.trim() } : {}),
-      ...(typeof color === 'string' && color.trim() ? { color: color.trim() } : {})
+      ...(typeof color === 'string' && color.trim() ? { color: color.trim() } : {}),
+      ...(typeof fontColor === 'string' && fontColor.trim() ? { fontColor: fontColor.trim() } : {}),
+      ...(typeof isBold === 'boolean' ? { isBold } : {})
     })
   }
 
@@ -394,7 +422,7 @@ export function buildStatusFilterTabs({
     if (typeof opt === 'string') {
       appendTab(opt, opt, '', '', true)
     } else if (opt && typeof opt === 'object') {
-      appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value, opt.hex, opt.color, true)
+      appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value, opt.hex, opt.color, true, opt.fontColor, opt.isBold)
     }
   }
 
@@ -402,7 +430,7 @@ export function buildStatusFilterTabs({
     if (typeof item === 'string') {
       appendTab(item, item, '', '', true)
     } else if (item && typeof item === 'object') {
-      appendTab(item.value ?? item.name ?? item.label, item.label ?? item.description ?? item.value, item.hex, item.color, true)
+      appendTab(item.value ?? item.name ?? item.label, item.label ?? item.description ?? item.value, item.hex, item.color, true, item.fontColor, item.isBold)
     }
   }
 

@@ -118,6 +118,7 @@
               {{ st.label }}
             </button> -->
             <!-- Gene - Dec, 13, 2026: dynamic active invoice status filters with configured status colors -->
+            <!--
             <button
               v-for="st in statusFilters"
               :key="st.value"
@@ -125,6 +126,25 @@
               class="btn btn-xs border-0 rounded-2 fw-semibold px-2.5 py-1 transition-all d-inline-flex align-items-center gap-1.5"
               :class="selectedStatusFilter === st.value ? 'btn-primary text-white shadow-xs' : 'btn-link text-secondary text-decoration-none'"
               :style="buildStatusTabStyle(st.color, selectedStatusFilter === st.value)"
+              style="font-size: 0.78rem;"
+            >
+              <span
+                v-if="st.hex && selectedStatusFilter !== st.value"
+                class="rounded-circle border flex-shrink-0"
+                :style="{ width: '7px', height: '7px', backgroundColor: st.hex }"
+                aria-hidden="true"
+              ></span>
+              <span>{{ st.label }}</span>
+            </button>
+            -->
+            <!-- Gene - Dec, 13, 2026: include fontColor and isBold overrides on invoice filter pills -->
+            <button
+              v-for="st in statusFilters"
+              :key="st.value"
+              @click="selectedStatusFilter = st.value"
+              class="btn btn-xs border-0 rounded-2 fw-semibold px-2.5 py-1 transition-all d-inline-flex align-items-center gap-1.5"
+              :class="selectedStatusFilter === st.value ? 'btn-primary text-white shadow-xs' : 'btn-link text-secondary text-decoration-none'"
+              :style="buildStatusTabStyle(st.color, selectedStatusFilter === st.value, { fontColor: st.fontColor, isBold: st.isBold })"
               style="font-size: 0.78rem;"
             >
               <span
@@ -626,7 +646,9 @@ const statusFilters = computed(() => {
       label: String(opt?.label || val).trim(),
       value: val,
       ...(opt?.color ? { color: opt.color } : {}),
-      ...(opt?.hex ? { hex: opt.hex } : {})
+      ...(opt?.hex ? { hex: opt.hex } : {}),
+      ...(opt?.fontColor ? { fontColor: opt.fontColor } : {}),
+      ...(typeof opt?.isBold === 'boolean' ? { isBold: opt.isBold } : {})
     })
   }
   return out

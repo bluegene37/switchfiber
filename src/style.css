@@ -1897,3 +1897,8 @@ html[data-bs-theme="dark"] .p-paginator .p-paginator-page.p-highlight,
   padding: 0.14rem 0.5rem;
   line-height: 1.15;
 }
+
+/* Gene - Dec, 13, 2026: Bootstrap 5 skips bg-opacity-15, define it so translucent pills stay readable */
+.bg-opacity-15 {
+  --bs-bg-opacity: 0.15;
+}

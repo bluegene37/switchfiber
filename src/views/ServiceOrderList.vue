@@ -14,6 +14,7 @@
       <div class="d-flex align-items-center justify-content-start flex-wrap gap-3 pb-2 border-bottom sfa-tracker-service-order-list-filters">
         <!-- Left Side: Status Filter Tabs (Shown only on All Service Orders page) -->
         <div v-if="!isDedicatedStatusRoute" class="d-flex align-items-center gap-2 overflow-x-auto filter-tabs-scrollable flex-shrink-0 sfa-tracker-service-order-list-status-tabs">
+          <!--
           <button
             v-for="tab in statusTabs"
             :key="tab.id"
@@ -25,6 +26,23 @@
                 : 'btn-light border text-secondary bg-body-tertiary hover-tab'
             ]"
             :style="buildStatusTabStyle(tab.color, isActiveTab(tab.value))"
+            @click="setStatusFilter(tab.value)"
+          >
+            ...
+          </button>
+          -->
+          <!-- Gene - Dec, 13, 2026: apply per-status fontColor and isBold on tabs -->
+          <button
+            v-for="tab in statusTabs"
+            :key="tab.id"
+            type="button"
+            class="btn btn-sm d-inline-flex align-items-center gap-2 rounded-pill px-3 py-1.5 fw-medium text-nowrap status-tab-btn"
+            :class="[
+              isActiveTab(tab.value)
+                ? 'btn-primary shadow-sm text-white'
+                : 'btn-light border text-secondary bg-body-tertiary hover-tab'
+            ]"
+            :style="buildStatusTabStyle(tab.color, isActiveTab(tab.value), { fontColor: tab.fontColor, isBold: tab.isBold })"
             @click="setStatusFilter(tab.value)"
           >
             <i v-if="tab.icon" :class="['pi', tab.icon]" style="font-size: 0.85rem;"></i>
