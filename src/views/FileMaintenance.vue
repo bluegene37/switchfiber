@@ -38,6 +38,69 @@
       </div>
     </div>
 
+    <!-- Gene - Dec, 13, 2026: /v2/BillingDetails/summary and /v2/RadiusUser/summary KPI cards -->
+    <div v-if="isBillingPage" class="row g-3 sfa-tracker-billing-summary">
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Total Subscribers</div>
+          <div class="fs-4 fw-bold text-body mt-1">{{ billingSummaryMetrics.total }}</div>
+          <div class="text-xs text-secondary mt-1">All billing accounts</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Total Balance</div>
+          <div class="fs-4 fw-bold text-danger mt-1">{{ billingSummaryMetrics.totalBalance }}</div>
+          <div class="text-xs text-secondary mt-1">Outstanding receivables</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Active Billing</div>
+          <div class="fs-4 fw-bold text-success mt-1">{{ billingSummaryMetrics.activeBilling }}</div>
+          <div class="text-xs text-secondary mt-1">{{ billingSummaryMetrics.activeSubtitle }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Online Accounts</div>
+          <div class="fs-4 fw-bold text-primary mt-1">{{ billingSummaryMetrics.online }}</div>
+          <div class="text-xs text-secondary mt-1">{{ billingSummaryMetrics.onlineSubtitle }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="isDisconnectionPage" class="row g-3 sfa-tracker-disconnection-summary">
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Total Accounts</div>
+          <div class="fs-4 fw-bold text-body mt-1">{{ disconnectionSummaryMetrics.total }}</div>
+          <div class="text-xs text-secondary mt-1">All RADIUS accounts</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Connected</div>
+          <div class="fs-4 fw-bold text-success mt-1">{{ disconnectionSummaryMetrics.enabled }}</div>
+          <div class="text-xs text-secondary mt-1">Enabled accounts</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Disconnected</div>
+          <div class="fs-4 fw-bold text-danger mt-1">{{ disconnectionSummaryMetrics.disabled }}</div>
+          <div class="text-xs text-secondary mt-1">Disabled accounts</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="small text-secondary fw-semibold">Active Billing</div>
+          <div class="fs-4 fw-bold text-info mt-1">{{ disconnectionSummaryMetrics.activeBilling }}</div>
+          <div class="text-xs text-secondary mt-1">Active subscriber billing</div>
+        </div>
+      </div>
+    </div>
+
     <div v-if="isStatusPage" class="row g-4 align-items-start sfa-tracker-status-split">
       <!-- Left Column (33%): Status Type Codes Group List -->
       <div class="col-12 col-xl-4 sfa-tracker-status-groups-col">
@@ -182,6 +245,7 @@
         :hide-create-button="readOnly || hideCreate"
         :access-level-names="accessLevelNames"
         :create-button-label="`Create ${title}`"
+        @mutated="handleTableMutated"
       />
       <div v-else class="p-4 text-center text-muted">Invalid Configuration</div>
     </div>
@@ -204,6 +268,9 @@ import { useStatusStore } from '../stores/statuses'
 import { STATUS_TYPES, buildStatusTypeGroups } from '../services/status'
 // Gene - Dec, 13, 2026: dedicated v2 Status admin panel
 import StatusManager from '../components/StatusManager.vue'
+// Gene - Dec, 13, 2026: load /v2/BillingDetails/summary and /v2/RadiusUser/summary for /billing and /disconnection
+import { BillingDetailService } from '../services/billingDetails'
+import { RadiusUserService } from '../services/radiusUsers'
 
 const route = useRoute()
 const apiTableRef = ref(null)
@@ -560,6 +627,76 @@ const openCreateModal = () => {
 // Gene - Nov, 27, 2026: Status Type Code group state, client filter binding, and live store preload for /status
 const statusStore = useStatusStore()
 const isStatusPage = computed(() => endpoint.value === 'Status')
+const isBillingPage = computed(() => endpoint.value === 'BillingDetails')
+const isDisconnectionPage = computed(() => endpoint.value === 'RadiusUser')
+
+// Gene - Dec, 13, 2026: summary KPI state for Billing and Disconnection screens
+const billingSummary = ref(null)
+const radiusSummary = ref(null)
+
+const formatSummaryCount = (val) => {
+  const num = Number(val)
+  return Number.isFinite(num) ? num.toLocaleString() : '—'
+}
+
+const formatSummaryPeso = (val) => {
+  const num = Number(val)
+  if (!Number.isFinite(num)) return '—'
+  return `₱${num.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+const getSummaryBucket = (buckets, keyName) => {
+  const list = Array.isArray(buckets) ? buckets : []
+  const hit = list.find(b => String(b?.key || '').trim().toLowerCase() === String(keyName).toLowerCase())
+  return hit ? Number(hit.count) : null
+}
+
+const billingSummaryMetrics = computed(() => {
+  const s = billingSummary.value
+  const pullout = getSummaryBucket(s?.byBillingStatus, 'Pullout') || 0
+  const inactive = getSummaryBucket(s?.byBillingStatus, 'Inactive') || 0
+  const offline = getSummaryBucket(s?.byStatus, 'Offline') || 0
+  const blocked = getSummaryBucket(s?.byStatus, 'Blocked') || 0
+  return {
+    total: formatSummaryCount(s?.totalSubscribers),
+    totalBalance: formatSummaryPeso(s?.totalAccountBalance),
+    activeBilling: formatSummaryCount(getSummaryBucket(s?.byBillingStatus, 'Active')),
+    activeSubtitle: s ? `${pullout.toLocaleString()} Pullout, ${inactive.toLocaleString()} Inactive` : 'Billing accounts',
+    online: formatSummaryCount(getSummaryBucket(s?.byStatus, 'Online')),
+    onlineSubtitle: s ? `${offline.toLocaleString()} Offline, ${blocked.toLocaleString()} Blocked` : 'Connection state'
+  }
+})
+
+const disconnectionSummaryMetrics = computed(() => {
+  const s = radiusSummary.value
+  return {
+    total: formatSummaryCount(s?.totalUsers),
+    enabled: formatSummaryCount(s?.enabledCount),
+    disabled: formatSummaryCount(s?.disabledCount),
+    activeBilling: formatSummaryCount(getSummaryBucket(s?.byBillingStatus, 'Active'))
+  }
+})
+
+const loadPageSummary = async ({ fresh = false } = {}) => {
+  const params = fresh ? { fresh: true } : {}
+  if (isBillingPage.value) {
+    try {
+      billingSummary.value = await BillingDetailService.getBillingDetailsSummary(params)
+    } catch {
+      // Keep prior summary values on transient error
+    }
+  } else if (isDisconnectionPage.value) {
+    try {
+      radiusSummary.value = await RadiusUserService.getRadiusUserSummary(params)
+    } catch {
+      // Keep prior summary values on transient error
+    }
+  }
+}
+
+const handleTableMutated = () => {
+  loadPageSummary({ fresh: true })
+}
 const selectedStatusType = ref('')
 const statusTypeSearch = ref('')
 
@@ -614,10 +751,17 @@ watch(isStatusPage, (active) => {
   }
 }, { immediate: true })
 
+watch([isBillingPage, isDisconnectionPage], ([billingActive, disconnectionActive]) => {
+  if (billingActive || disconnectionActive) {
+    loadPageSummary()
+  }
+}, { immediate: true })
+
 onMounted(() => {
   if (isStatusPage.value && !statusStore.isLoaded) {
     statusStore.loadStatuses()
   }
+  loadPageSummary()
 })
 </script>
 

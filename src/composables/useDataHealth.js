@@ -2,6 +2,8 @@
 import { ref, computed } from 'vue'
 import apiClient from '../services/api.js'
 import { ApplicationService } from '../services/applications.js'
+// Gene - Dec, 13, 2026: query /v2/RadiusUser/summary instead of fetching 12k rows on Home mount
+import { RadiusUserService } from '../services/radiusUsers.js'
 import { LcpNapLocationService, parseCoordinates } from '../services/lcpNapLocations.js'
 import { useStatusStore } from '../stores/statuses.js'
 import { usePermissions } from './usePermissions.js'
@@ -32,6 +34,7 @@ export function useDataHealth() {
   const statusStore = useStatusStore()
 
   const isLoadingDataHealth = ref(false)
+  const radiusSummary = ref(null)
   const rawHealthData = ref({
     users: [],
     accessLevels: [],
@@ -51,18 +54,38 @@ export function useDataHealth() {
     try {
       const { from, to } = getThirtyDayWindow()
 
+      // const [
+      //   usersRes,
+      //   accessLevelsRes,
+      //   jobOrdersRes,
+      //   radiusUsersRes,
+      //   applicationsRes,
+      //   locationsRes
+      // ] = await Promise.allSettled([
+      //   apiClient.get('/Users'),
+      //   apiClient.get('/AccessLevel'),
+      //   apiClient.get('/JobOrders'),
+      //   apiClient.get('/RadiusUser'),
+      //   ApplicationService.filterApplications({
+      //     fromDate: from.toISOString(),
+      //     toDate: to.toISOString()
+      //   }),
+      //   LcpNapLocationService.getLocations(),
+      //   !statusStore.isLoaded ? statusStore.loadStatuses() : Promise.resolve()
+      // ])
+      // Gene - Dec, 13, 2026: probe /v2/RadiusUser/summary instead of downloading all 12k RadiusUser rows
       const [
         usersRes,
         accessLevelsRes,
         jobOrdersRes,
-        radiusUsersRes,
+        radiusSummaryRes,
         applicationsRes,
         locationsRes
       ] = await Promise.allSettled([
         apiClient.get('/Users'),
         apiClient.get('/AccessLevel'),
         apiClient.get('/JobOrders'),
-        apiClient.get('/RadiusUser'),
+        RadiusUserService.getRadiusUserSummary(),
         ApplicationService.filterApplications({
           fromDate: from.toISOString(),
           toDate: to.toISOString()
@@ -84,8 +107,9 @@ export function useDataHealth() {
       if (jobOrdersRes.status === 'fulfilled') {
         next.jobOrders = extractRows(jobOrdersRes.value)
       }
-      if (radiusUsersRes.status === 'fulfilled') {
-        next.radiusUsers = extractRows(radiusUsersRes.value)
+      if (radiusSummaryRes.status === 'fulfilled') {
+        radiusSummary.value = radiusSummaryRes.value || null
+        next.radiusUsers = []
       }
       if (applicationsRes.status === 'fulfilled') {
         next.applications = extractRows(applicationsRes.value)
@@ -124,6 +148,7 @@ export function useDataHealth() {
   return {
     visibleDataHealthItems,
     isLoadingDataHealth,
+    radiusSummary,
     loadDataHealth
   }
 }

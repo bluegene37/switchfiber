@@ -65,6 +65,70 @@
       />
     </div>
     -->
+    <!-- Gene - Dec, 13, 2026: /v2/RadiusUser/summary KPI strip -->
+    <div class="row g-3 sfa-tracker-subscribers-summary">
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">Total Subscribers</span>
+            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-2 py-1">
+              <i class="pi pi-users"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-body mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.total }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">All RADIUS accounts</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">Connected</span>
+            <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-2 py-1">
+              <i class="pi pi-check-circle"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-success mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.enabled }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">Enabled accounts</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">Disconnected</span>
+            <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-2 py-1">
+              <i class="pi pi-ban"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-danger mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.disabled }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">Disabled accounts</div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card border-0 shadow-sm rounded-4 bg-body p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="small text-secondary fw-semibold">Active Billing</span>
+            <span class="badge bg-info bg-opacity-10 text-info rounded-pill px-2 py-1">
+              <i class="pi pi-credit-card"></i>
+            </span>
+          </div>
+          <div class="fs-4 fw-bold text-body mt-2">
+            <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
+            <span v-else>{{ summaryMetrics.activeBilling }}</span>
+          </div>
+          <div class="text-xs text-secondary mt-1">Active subscriber billing</div>
+        </div>
+      </div>
+    </div>
+
     <!-- Gene - Nov, 25, 2026: Enforce strict view-only mode (no create/edit/delete) and disable connect/disconnect toggle for Subscribers -->
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-body p-3 sfa-tracker-subscribers-table-card">
       <DynamicApiTable
@@ -74,6 +138,7 @@
         :hide-create-button="true"
         :disable-connection-toggle="true"
         create-button-label="Create Subscriber"
+        @mutated="handleTableMutated"
       />
     </div>
   </div>
@@ -82,10 +147,58 @@
 <script setup>
 // Gene - Nov, 23, 2026: Subscribers placeholder screen — kept minimal until subscriber endpoints and sub-menus are added
 // Gene - Nov, 24, 2026: Wire Subscribers view to DynamicApiTable backed by GET /api/RadiusUser
-import { ref } from 'vue'
+// import { ref } from 'vue'
+// import DynamicApiTable from '../components/DynamicApiTable.vue'
+//
+// const apiTableRef = ref(null)
+// Gene - Dec, 13, 2026: load /v2/RadiusUser/summary KPI counts for Subscribers view
+import { ref, computed, onMounted } from 'vue'
 import DynamicApiTable from '../components/DynamicApiTable.vue'
+import { RadiusUserService } from '../services/radiusUsers'
 
 const apiTableRef = ref(null)
+const radiusSummary = ref(null)
+const isLoadingSummary = ref(false)
+
+const fmtCount = (n) => {
+  const num = Number(n)
+  return Number.isFinite(num) ? num.toLocaleString() : '—'
+}
+
+const bucketCount = (buckets, keyName) => {
+  const list = Array.isArray(buckets) ? buckets : []
+  const found = list.find(b => String(b?.key || '').trim().toLowerCase() === String(keyName).toLowerCase())
+  return found ? Number(found.count) : null
+}
+
+const summaryMetrics = computed(() => {
+  const s = radiusSummary.value
+  return {
+    total: fmtCount(s?.totalUsers),
+    enabled: fmtCount(s?.enabledCount),
+    disabled: fmtCount(s?.disabledCount),
+    activeBilling: fmtCount(bucketCount(s?.byBillingStatus, 'Active'))
+  }
+})
+
+const loadRadiusSummary = async ({ fresh = false } = {}) => {
+  isLoadingSummary.value = !radiusSummary.value
+  try {
+    radiusSummary.value = await RadiusUserService.getRadiusUserSummary(fresh ? { fresh: true } : {})
+  } catch {
+    // Keep existing summary or placeholders on transient failure
+  } finally {
+    isLoadingSummary.value = false
+  }
+}
+
+const handleTableMutated = () => {
+  loadRadiusSummary({ fresh: true })
+}
+
+onMounted(() => {
+  loadRadiusSummary()
+})
 </script>
 
 <style scoped>

@@ -28,12 +28,47 @@ const read = (rel) => fs.readFileSync(path.join(rootDir, rel), 'utf8')
 const stripBlockComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '')
 
 describe('v2ReadApi endpoint registry & helpers', () => {
-  it('registers all 7 target modules and aliases while leaving non-migrated endpoints on v1', () => {
+  // it('registers all 7 target modules and aliases while leaving non-migrated endpoints on v1', () => {
+  //   const expectedKeys = [
+  //     'ServiceOrders',
+  //     'Payments',
+  //     'Invoice',
+  //     'BillingDetails',
+  //     'JobOrders',
+  //     'Discounts',
+  //     'Applications'
+  //   ]
+  //   assert.deepEqual(
+  //     Object.values(V2_READ_ENDPOINTS).map(c => c.key),
+  //     expectedKeys
+  //   )
+  //
+  //   for (const name of [
+  //     'ServiceOrders', 'ServiceOrder', 'service-orders',
+  //     'Payments', 'Payment',
+  //     'Invoice', 'Invoices',
+  //     'BillingDetails', 'BillingDetail', 'Billing',
+  //     'JobOrders', 'JobOrder',
+  //     'Discounts', 'Discount',
+  //     'Applications', 'Application'
+  //   ]) {
+  //     assert.equal(isV2ReadEndpoint(name), true, `${name} should use v2 read API`)
+  //     assert.ok(getV2ReadEndpointConfig(name)?.path.startsWith('/v2/'))
+  //   }
+  //
+  //   for (const v1Only of ['Users', 'Plans', 'RadiusUser', 'LCPNapLocations', 'Menus', 'Status', 'AccessLevel']) {
+  //     assert.equal(isV2ReadEndpoint(v1Only), false, `${v1Only} must remain on v1`)
+  //     assert.equal(getV2ReadEndpointConfig(v1Only), null)
+  //   }
+  // })
+  // Gene - Dec, 13, 2026: include RadiusUser among the 8 migrated v2 read modules
+  it('registers all 8 target modules and aliases while leaving non-migrated endpoints on v1', () => {
     const expectedKeys = [
       'ServiceOrders',
       'Payments',
       'Invoice',
       'BillingDetails',
+      'RadiusUser',
       'JobOrders',
       'Discounts',
       'Applications'
@@ -48,6 +83,7 @@ describe('v2ReadApi endpoint registry & helpers', () => {
       'Payments', 'Payment',
       'Invoice', 'Invoices',
       'BillingDetails', 'BillingDetail', 'Billing',
+      'RadiusUser', 'RadiusUsers',
       'JobOrders', 'JobOrder',
       'Discounts', 'Discount',
       'Applications', 'Application'
@@ -56,7 +92,7 @@ describe('v2ReadApi endpoint registry & helpers', () => {
       assert.ok(getV2ReadEndpointConfig(name)?.path.startsWith('/v2/'))
     }
 
-    for (const v1Only of ['Users', 'Plans', 'RadiusUser', 'LCPNapLocations', 'Menus', 'Status', 'AccessLevel']) {
+    for (const v1Only of ['Users', 'Plans', 'LCPNapLocations', 'Menus', 'Status', 'AccessLevel']) {
       assert.equal(isV2ReadEndpoint(v1Only), false, `${v1Only} must remain on v1`)
       assert.equal(getV2ReadEndpointConfig(v1Only), null)
     }
@@ -140,7 +176,9 @@ describe('v2ReadApi endpoint registry & helpers', () => {
   })
 })
 
-describe('buildV2ListParams across all 7 modules', () => {
+// describe('buildV2ListParams across all 7 modules', () => {
+// Gene - Dec, 13, 2026: cover all 8 migrated modules including RadiusUser and expanded BillingDetails params
+describe('buildV2ListParams across all 8 modules', () => {
   it('builds ServiceOrders params with visitStatus, inprogress normalization, assignedEmail, dates, and fresh', () => {
     const req = buildV2ListParams('ServiceOrders', {
       pageNumber: 2,
@@ -228,28 +266,92 @@ describe('buildV2ListParams across all 7 modules', () => {
     assert.equal(discReq.params.toDate, '2026-11-30')
   })
 
-  it('omits fromDate/toDate on BillingDetails and routes Online/Offline to status vs Active/Suspended to billingStatus', () => {
+  // it('omits fromDate/toDate on BillingDetails and routes Online/Offline to status vs Active/Suspended to billingStatus', () => {
+  //   const activeReq = buildV2ListParams('BillingDetails', {
+  //     selectedStatusFilter: 'Active',
+  //     statusField: 'status',
+  //     internalFromDate: '2026-12-01',
+  //     internalToDate: '2026-12-12',
+  //     sortField: 'accountBalance',
+  //     sortOrder: -1
+  //   })
+  //   assert.equal(activeReq.path, '/v2/BillingDetails')
+  //   assert.equal(activeReq.params.billingStatus, 'Active')
+  //   assert.equal(activeReq.params.status, undefined)
+  //   assert.equal(activeReq.params.fromDate, undefined)
+  //   assert.equal(activeReq.params.toDate, undefined)
+  //   assert.equal(activeReq.params.sortBy, 'accountBalance')
+  //
+  //   const onlineReq = buildV2ListParams('BillingDetails', {
+  //     selectedStatusFilter: 'Online',
+  //     statusField: 'status'
+  //   })
+  //   assert.equal(onlineReq.params.status, 'Online')
+  //   assert.equal(onlineReq.params.billingStatus, undefined)
+  // })
+  // Gene - Dec, 13, 2026: verify BillingDetails fromDate/toDate, extra filters/sortFields, and status vs billingStatus routing
+  it('supports date bounds, extra filters, and status routing on BillingDetails', () => {
     const activeReq = buildV2ListParams('BillingDetails', {
       selectedStatusFilter: 'Active',
       statusField: 'status',
       internalFromDate: '2026-12-01',
       internalToDate: '2026-12-12',
-      sortField: 'accountBalance',
-      sortOrder: -1
+      clientFilters: { city: 'Binangonan', lcpNap: 'LCP 036 NAP 001', connectionType: 'Fiber', billingDay: '19' },
+      sortField: 'plan',
+      sortOrder: 1
     })
     assert.equal(activeReq.path, '/v2/BillingDetails')
     assert.equal(activeReq.params.billingStatus, 'Active')
     assert.equal(activeReq.params.status, undefined)
-    assert.equal(activeReq.params.fromDate, undefined)
-    assert.equal(activeReq.params.toDate, undefined)
-    assert.equal(activeReq.params.sortBy, 'accountBalance')
+    assert.equal(activeReq.params.fromDate, '2026-12-01')
+    assert.equal(activeReq.params.toDate, '2026-12-12')
+    assert.equal(activeReq.params.city, 'Binangonan')
+    assert.equal(activeReq.params.lcpNap, 'LCP 036 NAP 001')
+    assert.equal(activeReq.params.connectionType, 'Fiber')
+    assert.equal(activeReq.params.billingDay, '19')
+    assert.equal(activeReq.params.sortBy, 'plan')
+    assert.equal(activeReq.params.sortDir, 'asc')
 
     const onlineReq = buildV2ListParams('BillingDetails', {
-      selectedStatusFilter: 'Online',
+      selectedStatusFilter: 'Blocked',
       statusField: 'status'
     })
-    assert.equal(onlineReq.params.status, 'Online')
+    assert.equal(onlineReq.params.status, 'Blocked')
     assert.equal(onlineReq.params.billingStatus, undefined)
+  })
+
+  it('builds RadiusUser params with includeSecrets=false, boolean disabled, group, status, and fresh', () => {
+    const req = buildV2ListParams('RadiusUser', {
+      pageNumber: 3,
+      pageSize: 50,
+      search: 'supan',
+      clientFilters: { disabled: false, group: 'SwitchLite' },
+      selectedStatusFilter: 'Online',
+      sortField: 'accountBalance',
+      sortOrder: -1,
+      fresh: true
+    })
+    assert.equal(req.path, '/v2/RadiusUser')
+    assert.deepEqual(req.params, {
+      includeSecrets: false,
+      pageNumber: 3,
+      pageSize: 50,
+      sortBy: 'accountBalance',
+      sortDir: 'desc',
+      search: 'supan',
+      disabled: false,
+      group: 'SwitchLite',
+      status: 'Online',
+      fresh: true
+    })
+
+    const disconnectedReq = buildV2ListParams('RadiusUser', {
+      clientFilters: { disabled: true },
+      selectedStatusFilter: 'Pullout'
+    })
+    assert.equal(disconnectedReq.params.disabled, true)
+    assert.equal(disconnectedReq.params.billingStatus, 'Pullout')
+    assert.equal(disconnectedReq.params.includeSecrets, false)
   })
 
   it('builds JobOrders and Applications params with Inprogress normalization and assignedEmail', () => {
@@ -389,7 +491,9 @@ describe('Source wiring checks for v2 migration', () => {
     assert.ok(scriptStart !== -1 && scriptEnd !== -1, 'DynamicApiTable must contain a <script setup> block')
     const activeTableScript = stripAllComments(rawDtSrc.slice(scriptStart, scriptEnd))
     const freshCalls = activeTableScript.match(/fetchData\([^)]*fresh:\s*true/g) || []
-    assert.equal(freshCalls.length, 5, 'Exactly 5 active mutation/refresh handlers should pass fresh: true')
+    // assert.equal(freshCalls.length, 5, 'Exactly 5 active mutation/refresh handlers should pass fresh: true')
+    // Gene - Dec, 13, 2026: toggleConnection now also passes fresh: true after connect/disconnect
+    assert.equal(freshCalls.length, 6, 'Exactly 6 active mutation/refresh handlers should pass fresh: true')
     assert.doesNotMatch(
       activeTableScript,
       // /^\s*fetchData\(/m,

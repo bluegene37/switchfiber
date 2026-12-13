@@ -246,6 +246,8 @@ import { useToast } from 'primevue/usetoast'
 import { useAppStore } from '../stores/app'
 import apiClient from '../services/api'
 import { ApplicationService } from '../services/applications'
+// Gene - Dec, 13, 2026: query /v2/RadiusUser/summary for Dashboard KPI instead of downloading all RADIUS rows
+import { RadiusUserService } from '../services/radiusUsers'
 import { usePermissions } from '../composables/usePermissions'
 /*
 import { buildCategoricalRamp, buildPaletteFromHex, MASTER_THEME_COLOR } from '../composables/useTheme'
@@ -401,15 +403,25 @@ const pendingCounts = ref({})
 // real size is 15,449+ and the unbounded GET silently caps at 5,000 rows (and
 // nearly took the backend down doing it) — its count comes from the paged
 // endpoint's totalCount for a one-row payload instead.
+// const COUNT_SOURCES = [
+//   { key: 'jobOrders', label: 'Job Orders', path: '/JobOrders', tallyField: 'status' },
+//   { key: 'plans', label: 'Active Plans', path: '/Plans' },
+//   { key: 'radiusUsers', label: 'RADIUS Users', path: '/RadiusUser' },
+//   { key: 'routers', label: 'Routers', path: '/Routers' },
+//   { key: 'naps', label: 'NAPs', path: '/Naps' },
+//   { key: 'ports', label: 'Ports', path: '/Ports' },
+//   { key: 'users', label: 'Users', path: '/Users' }
+// ]
+// Gene - Dec, 13, 2026: fetch RADIUS count via /v2/RadiusUser/summary instead of full /RadiusUser GET
 const COUNT_SOURCES = [
   { key: 'jobOrders', label: 'Job Orders', path: '/JobOrders', tallyField: 'status' },
   { key: 'plans', label: 'Active Plans', path: '/Plans' },
-  { key: 'radiusUsers', label: 'RADIUS Users', path: '/RadiusUser' },
   { key: 'routers', label: 'Routers', path: '/Routers' },
   { key: 'naps', label: 'NAPs', path: '/Naps' },
   { key: 'ports', label: 'Ports', path: '/Ports' },
   { key: 'users', label: 'Users', path: '/Users' }
 ]
+const radiusSummary = ref(null)
 
 // `applications` is tallied from the timeframe window (see loadWindowData);
 // `jobOrders` from the full table. `null` = not resolved, distinct from zero.
@@ -431,8 +443,11 @@ const countOf = (payload) => {
 
 const loadCounts = async () => {
   const failures = []
-  totalCountSources.value = COUNT_SOURCES.length + 1 // + the paged Applications count
+  // totalCountSources.value = COUNT_SOURCES.length + 1 // + the paged Applications count
+  // Gene - Dec, 13, 2026: include paged Applications and v2 RadiusUser summary in source total
+  totalCountSources.value = COUNT_SOURCES.length + 2
   pendingCounts.value.applications = true
+  pendingCounts.value.radiusUsers = true
   COUNT_SOURCES.forEach(({ key }) => { pendingCounts.value[key] = true })
 
   const tasks = COUNT_SOURCES.map(async ({ key, label, path, tallyField }) => {
@@ -476,6 +491,23 @@ const loadCounts = async () => {
       failures.push('Applications')
     } finally {
       pendingCounts.value.applications = false
+    }
+  })())
+
+  // Gene - Dec, 13, 2026: query /v2/RadiusUser/summary for Dashboard RADIUS Users KPI totalUsers
+  tasks.push((async () => {
+    try {
+      const summary = await RadiusUserService.getRadiusUserSummary()
+      radiusSummary.value = summary || null
+      const total = Number(summary?.totalUsers)
+      liveCounts.value.radiusUsers = Number.isFinite(total) ? total : null
+      if (!Number.isFinite(total)) failures.push('RADIUS Users')
+    } catch {
+      radiusSummary.value = null
+      liveCounts.value.radiusUsers = null
+      failures.push('RADIUS Users')
+    } finally {
+      pendingCounts.value.radiusUsers = false
     }
   })())
 

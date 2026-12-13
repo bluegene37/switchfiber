@@ -89,7 +89,9 @@ export const MONITORED_ENDPOINTS = [
   { key: 'applications', path: '/Applications', probePath: '/v2/Applications?pageNumber=1&pageSize=1', label: 'Applications' },
   { key: 'plans', path: '/Plans', label: 'Active Plans' },
   { key: 'activeSessions', path: '/RadiusSession', label: 'RADIUS Sessions', optional: true },
-  { key: 'radiusUsers', path: '/RadiusUser', label: 'RADIUS Users', slow: true },
+// { key: 'radiusUsers', path: '/RadiusUser', label: 'RADIUS Users', slow: true },
+// Gene - Dec, 13, 2026: probe lightweight /v2/RadiusUser/summary instead of downloading all 12k rows
+  { key: 'radiusUsers', path: '/RadiusUser', probePath: '/v2/RadiusUser/summary', label: 'RADIUS Users' },
   { key: 'routers', path: '/Routers', label: 'Routers' },
   { key: 'vlans', path: '/Vlans', label: 'VLANs' },
   { key: 'jobOrders', path: '/JobOrders', probePath: '/v2/JobOrders?pageNumber=1&pageSize=1', label: 'Job Orders' },

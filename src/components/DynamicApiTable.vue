@@ -118,6 +118,21 @@
             </button>
           </div>
 
+          <!-- Gene - Dec, 13, 2026: server-side Group filter populated from /v2/RadiusUser/summary -->
+          <div v-if="isRadiusUserEndpoint && radiusGroupFilterOptions.length > 0" class="d-flex align-items-center gap-2">
+            <span class="small text-secondary fw-semibold text-nowrap">Group:</span>
+            <select
+              v-model="selectedRadiusGroupFilter"
+              class="form-select form-select-sm rounded-3 fw-medium text-body bg-body shadow-xs border status-filter-select"
+              aria-label="Filter by group"
+            >
+              <option value="">All Groups</option>
+              <option v-for="opt in radiusGroupFilterOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+
           <!-- Quick Status Filter Dropdown -->
           <div v-if="hasStatusFilter" class="d-flex align-items-center gap-2">
             <span class="small text-secondary fw-semibold text-nowrap">Status:</span>
@@ -2050,6 +2065,7 @@
               />
 
               <!-- Gene - Nov 6, 2026: Subscriber Account Dropdown for Payments with BillingDetails auto-fill -->
+              <!-- Gene - Dec, 13, 2026: also search /v2/BillingDetails server-side as the user types -->
               <Select 
                 v-else-if="getFieldType(col) === 'account_dropdown'" 
                 :id="col" 
@@ -2061,6 +2077,7 @@
                 :editable="true"
                 placeholder="Select or enter subscriber Account #" 
                 class="w-100 p-inputtext-sm" 
+                @filter="onPaymentAccountFilter"
                 @change="onPaymentAccountChange($event.value)"
               />
 
@@ -5088,6 +5105,40 @@
               />
 
               <!-- Password for Password Fields in View Modal -->
+              <!--
+              <InputText 
+                v-else-if="col.toLowerCase() === 'password' || col.toLowerCase() === 'pass' || col.toLowerCase() === 'pwd'" 
+                :id="`view-${col}`" 
+                type="password"
+                modelValue="••••••••" 
+                readonly
+                disabled
+                class="w-100 p-inputtext-sm bg-light font-monospace" 
+              />
+              -->
+              <!-- Gene - Dec, 13, 2026: on-demand password reveal on RadiusUser view details loaded from /v2/RadiusUser/{key} -->
+              <div
+                v-else-if="(col.toLowerCase() === 'password' || col.toLowerCase() === 'pass' || col.toLowerCase() === 'pwd') && isRadiusUserEndpoint"
+                class="input-group input-group-sm"
+              >
+                <InputText
+                  :id="`view-${col}`"
+                  :type="viewPasswordRevealed && viewFormData[col] ? 'text' : 'password'"
+                  :modelValue="viewPasswordRevealed ? (viewFormData[col] || 'Not set') : '••••••••'"
+                  readonly
+                  class="form-control p-inputtext-sm bg-light font-monospace"
+                />
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary d-inline-flex align-items-center"
+                  :disabled="isLoadingDetailRecord"
+                  :aria-label="viewPasswordRevealed ? 'Hide password' : 'Show password'"
+                  :title="viewPasswordRevealed ? 'Hide password' : 'Show password'"
+                  @click="viewPasswordRevealed = !viewPasswordRevealed"
+                >
+                  <i :class="viewPasswordRevealed ? 'pi pi-eye-slash' : 'pi pi-eye'"></i>
+                </button>
+              </div>
               <InputText 
                 v-else-if="col.toLowerCase() === 'password' || col.toLowerCase() === 'pass' || col.toLowerCase() === 'pwd'" 
                 :id="`view-${col}`" 
@@ -5918,6 +5969,7 @@
               />
 
               <!-- Gene - Nov 6, 2026: Subscriber Account Dropdown for Payments in Edit Modal (disabled) -->
+              <!-- Gene - Dec, 13, 2026: support server-side search when account field is editable -->
               <Select 
                 v-else-if="getFieldType(col) === 'account_dropdown'" 
                 :id="`edit-${col}`" 
@@ -5929,6 +5981,7 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Subscriber Account #" 
                 class="w-100 p-inputtext-sm" 
+                @filter="onPaymentAccountFilter"
               />
 
               <!-- Plan Dropdown -->
@@ -12957,6 +13010,12 @@ const statusFilterOptions = computed(() => {
     const typeCode = resolveStatusTypeCodeForColumn(props.endpoint, col)
     const apiOptions = typeCode ? statusStore.getOptions(typeCode) : []
     const rawStatuses = new Set()
+    // Gene - Dec, 13, 2026: include server billing status buckets from /v2/RadiusUser/summary
+    if (isRadiusUserEndpoint.value && Array.isArray(radiusSummary.value?.byBillingStatus)) {
+      radiusSummary.value.byBillingStatus.forEach(entry => {
+        if (entry?.key) rawStatuses.add(String(entry.key))
+      })
+    }
     ;(data.value || []).forEach(row => {
       if (col && row[col] !== null && row[col] !== undefined && row[col] !== '') {
         rawStatuses.add(String(row[col]))
@@ -13559,6 +13618,8 @@ const activeFilterCount = computed(() => {
   if (selectedStatusFilter.value && String(selectedStatusFilter.value).trim().length > 0) count++
   if (isDateFilterActive.value) count++
   if (isRadiusUserEndpoint.value && connectionFilter.value) count++
+  // Gene - Dec, 13, 2026: count active Group filter chip on RadiusUser
+  if (isRadiusUserEndpoint.value && selectedRadiusGroupFilter.value) count++
   if (hasAccessLevelFilter.value && selectedAccessLevelFilter.value !== '') count++
   // Gene - Dec, 2, 2026: Include parent-supplied KYC filter in activeFilterCount
   if (isApplicationEndpoint.value && props.kycFilter && String(props.kycFilter).trim() !== '') count++
@@ -13676,6 +13737,8 @@ const clearAllFilters = () => {
   selectedStatusFilter.value = ''
   selectedAccessLevelFilter.value = ''
   connectionFilter.value = ''
+  // Gene - Dec, 13, 2026: clear Group filter alongside connection filter
+  selectedRadiusGroupFilter.value = ''
   selectedDatePreset.value = ''
   internalFromDate.value = null
   internalToDate.value = null
@@ -13799,13 +13862,83 @@ const CONNECTION_FILTER_OPTIONS = [
 // Defaults to All (no filter)
 const connectionFilter = ref('')
 
+// Gene - Dec, 13, 2026: server-side summary counts, Group filter, and v2 filter params for RadiusUser
+const radiusSummary = ref(null)
+const selectedRadiusGroupFilter = ref('')
+let radiusSummaryRequestToken = 0
+
+const fetchRadiusSummary = async ({ fresh = false } = {}) => {
+  if (!isRadiusUserEndpoint.value) {
+    radiusSummary.value = null
+    return null
+  }
+  const token = ++radiusSummaryRequestToken
+  try {
+    const res = await RadiusUserService.getRadiusUserSummary(fresh ? { fresh: true } : {})
+    if (token !== radiusSummaryRequestToken) return null
+    radiusSummary.value = res || null
+    return radiusSummary.value
+  } catch {
+    return null
+  }
+}
+
+watch(
+  isRadiusUserEndpoint,
+  (active) => {
+    if (active) {
+      fetchRadiusSummary()
+    } else {
+      radiusSummary.value = null
+      selectedRadiusGroupFilter.value = ''
+    }
+  },
+  { immediate: true }
+)
+
+const radiusGroupFilterOptions = computed(() => {
+  const buckets = Array.isArray(radiusSummary.value?.byGroup) ? radiusSummary.value.byGroup : []
+  return buckets
+    .filter(item => item && item.key)
+    .map(item => ({
+      value: String(item.key),
+      label: `${item.key} (${(Number(item.count) || 0).toLocaleString()})`,
+      count: Number(item.count) || 0
+    }))
+})
+
+const effectiveV2ClientFilters = computed(() => {
+  const merged = { ...(props.clientFilters || {}) }
+  if (isRadiusUserEndpoint.value) {
+    if (connectionFilter.value) {
+      merged.disabled = connectionFilter.value === 'disconnected'
+    }
+    if (selectedRadiusGroupFilter.value) {
+      merged.group = selectedRadiusGroupFilter.value
+    }
+  }
+  return merged
+})
+
 const setConnectionFilter = (value) => {
   connectionFilter.value = value
 }
 
 // Counts over the whole fetched set, so the chips answer "how many are cut off?"
 // without having to switch filters to find out.
+// const connectionCounts = computed(() => {
+//   const rows = Array.isArray(data.value) ? data.value : []
+//   const connected = rows.reduce((acc, row) => acc + (isRowConnected(row) ? 1 : 0), 0)
+//   return { all: rows.length, connected, disconnected: rows.length - connected }
+// })
+// Gene - Dec, 13, 2026: prefer /v2/RadiusUser/summary counts when running in v2 server-paged mode
 const connectionCounts = computed(() => {
+  if (isV2ReadMode.value && isRadiusUserEndpoint.value && radiusSummary.value) {
+    const all = Number(radiusSummary.value.totalUsers) || 0
+    const connected = Number(radiusSummary.value.enabledCount) || 0
+    const disconnected = Number(radiusSummary.value.disabledCount) || 0
+    return { all, connected, disconnected }
+  }
   const rows = Array.isArray(data.value) ? data.value : []
   const connected = rows.reduce((acc, row) => acc + (isRowConnected(row) ? 1 : 0), 0)
   return { all: rows.length, connected, disconnected: rows.length - connected }
@@ -13826,11 +13959,20 @@ const isConnectionPending = (row) => {
   return key !== undefined && key in pendingConnection.value
 }
 
+// const isRowConnected = (row) => {
+//   const key = connectionPendingKey(row)
+//   if (key !== undefined && key in pendingConnection.value) {
+//     return pendingConnection.value[key]
+//   }
+//   return !isGroupDisconnected(radiusGroupOf(row))
+// }
+// Gene - Dec, 13, 2026: treat disabled=true rows as disconnected to match server disabled filter
 const isRowConnected = (row) => {
   const key = connectionPendingKey(row)
   if (key !== undefined && key in pendingConnection.value) {
     return pendingConnection.value[key]
   }
+  if (row?.disabled === true) return false
   return !isGroupDisconnected(radiusGroupOf(row))
 }
 
@@ -13870,7 +14012,11 @@ const toggleConnection = async (row, desiredConnected) => {
 
     // The group is the source of truth for the new state, so re-read the list
     // rather than trusting the optimistic value.
-    await fetchData({ silent: true })
+    // await fetchData({ silent: true })
+    // Gene - Dec, 13, 2026: bypass 30s v2 cache and refresh summary counts after connect/disconnect
+    await fetchData({ silent: true, fresh: true })
+    fetchRadiusSummary({ fresh: true }).catch(() => {})
+    emit('mutated', { action: desiredConnected ? 'connect' : 'disconnect', endpoint: props.endpoint })
   } catch (err) {
     console.error(`Error toggling RADIUS connection for ${name}:`, err)
     toast.add({
@@ -16222,7 +16368,9 @@ const fetchExportRows = async ({ allowV1FullExport = false } = {}) => {
       sortField: sortField.value,
       sortOrder: sortOrder.value,
       filterParams: props.filterParams,
-      clientFilters: props.clientFilters,
+      // clientFilters: props.clientFilters,
+      // Gene - Dec, 13, 2026: include server-side RadiusUser filters on export
+      clientFilters: effectiveV2ClientFilters.value,
       selectedStatusFilter: selectedStatusFilter.value,
       statusField: props.statusField || primaryStatusFilterColumn.value,
       internalFromDate: internalFromDate.value,
@@ -16233,6 +16381,10 @@ const fetchExportRows = async ({ allowV1FullExport = false } = {}) => {
     let rows = parseV2PagedResponse(res).items
     if (isServiceOrderEndpoint.value && Array.isArray(rows)) {
       rows = rows.map(normalizeServiceOrder)
+    }
+    // Gene - Dec, 13, 2026: flatten composite RadiusUser export rows
+    if (isRadiusUserEndpoint.value && Array.isArray(rows)) {
+      rows = deduplicateRadiusUserRows(rows.map(normalizeRadiusUserRow))
     }
     if (v2TotalCount.value > rows.length) {
       toast.add({
@@ -16762,9 +16914,20 @@ const billingDetailsLookupList = ref([])
 let billingDetailsLookupPromise = null
 const ensureBillingDetailsLookupLoaded = () => {
   if (billingDetailsLookupPromise) return billingDetailsLookupPromise
-  billingDetailsLookupPromise = CrudService.list('BillingDetails')
+  // billingDetailsLookupPromise = CrudService.list('BillingDetails')
+  //   .then(res => {
+  //     billingDetailsLookupList.value = unwrapList(res)
+  //     return billingDetailsLookupList.value
+  //   })
+  // Gene - Dec, 13, 2026: query /v2/BillingDetails paged lookup instead of downloading all 12k rows from v1
+  billingDetailsLookupPromise = BillingDetailService.getBillingDetailsPaged({
+    pageNumber: 1,
+    pageSize: 500,
+    sortBy: 'id',
+    sortDir: 'desc'
+  })
     .then(res => {
-      billingDetailsLookupList.value = unwrapList(res)
+      billingDetailsLookupList.value = parseV2PagedResponse(res).items
       return billingDetailsLookupList.value
     })
     .catch(() => {
@@ -17746,6 +17909,62 @@ const getAccountOptions = (currentVal) => {
   return getStableOptionsWithCurrent(billingAccountsList.value, currentVal)
 }
 
+// Gene - Dec, 13, 2026: map and merge server-paged BillingDetails rows into Payments account dropdown options
+const formatBillingAccountOption = (b) => ({
+  label: `${String(b.accountNo).trim()} - ${b.fullName || 'Unknown'} (${b.plan || 'No Plan'})`,
+  name: b.fullName || '',
+  value: String(b.accountNo).trim(),
+  accountNo: String(b.accountNo).trim(),
+  fullName: b.fullName || '',
+  contactNo: b.contactNumber || b.secondContactNumber || '',
+  plan: b.plan || '',
+  barangay: b.barangay || '',
+  city: b.city || '',
+  accountBalance: b.accountBalance !== null && b.accountBalance !== undefined ? Number(b.accountBalance) : 0
+})
+
+let paymentAccountSearchTimer = null
+let paymentAccountAbortController = null
+
+const onPaymentAccountFilter = (event) => {
+  if (!isPaymentEndpoint.value) return
+  const query = String(event?.value ?? '').trim()
+  if (paymentAccountSearchTimer) {
+    clearTimeout(paymentAccountSearchTimer)
+    paymentAccountSearchTimer = null
+  }
+  if (!query || query.length < 2) return
+  paymentAccountSearchTimer = setTimeout(async () => {
+    if (paymentAccountAbortController) {
+      paymentAccountAbortController.abort()
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    paymentAccountAbortController = controller
+    try {
+      const res = await BillingDetailService.getBillingDetailsPaged(
+        { search: query, pageNumber: 1, pageSize: 50, sortBy: 'id', sortDir: 'desc' },
+        controller ? { signal: controller.signal } : {}
+      )
+      if (controller?.signal?.aborted) return
+      const rows = parseV2PagedResponse(res).items.filter(b => b && b.accountNo && String(b.accountNo).trim())
+      if (!rows.length) return
+      const mergedMap = new Map(
+        billingAccountsList.value.map(item => [String(item.value).trim().toLowerCase(), item])
+      )
+      rows.forEach(b => {
+        const option = formatBillingAccountOption(b)
+        const key = option.value.toLowerCase()
+        if (!mergedMap.has(key)) {
+          mergedMap.set(key, option)
+        }
+      })
+      billingAccountsList.value = Array.from(mergedMap.values())
+    } catch (err) {
+      if (err?.isCanceled || err?.name === 'CanceledError' || err?.name === 'AbortError') return
+    }
+  }, 300)
+}
+
 // Gene - Nov 6, 2026: Auto-fill customer details from BillingDetails when subscriber Account # is selected
 const onPaymentAccountChange = (acctNo) => {
   if (!isPaymentEndpoint.value || !acctNo) return
@@ -17911,22 +18130,19 @@ const fetchFormLookups = () => {
     // Gene - Nov 6, 2026: Fetch subscriber accounts from BillingDetails for Payments endpoint lookup
     if (isPaymentEndpoint.value) {
       try {
-        const billingRes = await CrudService.list('BillingDetails')
-        const rawAccounts = unwrapList(billingRes)
+        // const billingRes = await CrudService.list('BillingDetails')
+        // const rawAccounts = unwrapList(billingRes)
+        // Gene - Dec, 13, 2026: load initial Payments account options from /v2/BillingDetails paged API instead of full v1 table
+        const billingRes = await BillingDetailService.getBillingDetailsPaged({
+          pageNumber: 1,
+          pageSize: 500,
+          sortBy: 'id',
+          sortDir: 'desc'
+        })
+        const rawAccounts = parseV2PagedResponse(billingRes).items
         billingAccountsList.value = rawAccounts
           .filter(b => b && b.accountNo && String(b.accountNo).trim())
-          .map(b => ({
-            label: `${String(b.accountNo).trim()} - ${b.fullName || 'Unknown'} (${b.plan || 'No Plan'})`,
-            name: b.fullName || '',
-            value: String(b.accountNo).trim(),
-            accountNo: String(b.accountNo).trim(),
-            fullName: b.fullName || '',
-            contactNo: b.contactNumber || b.secondContactNumber || '',
-            plan: b.plan || '',
-            barangay: b.barangay || '',
-            city: b.city || '',
-            accountBalance: b.accountBalance !== null && b.accountBalance !== undefined ? Number(b.accountBalance) : 0
-          }))
+          .map(formatBillingAccountOption)
       } catch (err) {
         console.warn('[DynamicApiTable] Failed to load BillingDetails for payment account lookup:', err)
       }
@@ -22613,6 +22829,9 @@ const saveData = async () => {
     // await fetchData()
     // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-create refresh
     await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+    if (isRadiusUserEndpoint.value) {
+      fetchRadiusSummary({ fresh: true }).catch(() => {})
+    }
     emit('mutated', { action: 'create', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when creating records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
@@ -23197,8 +23416,23 @@ const fetchAndAttachImagesForDialog = async (scope, record) => {
   return fetchPromise
 }
 
+// Gene - Dec, 13, 2026: track on-demand single-record fetches and View password reveal state
+const viewPasswordRevealed = ref(false)
+const isLoadingDetailRecord = ref(false)
+let viewDetailFetchToken = 0
+let editDetailFetchToken = 0
+
+const resolveRadiusLookupKey = (record) => (
+  nonEmptyString(record?.name) ||
+  nonEmptyString(record?.username) ||
+  nonEmptyString(record?.accountNo) ||
+  nonEmptyString(record?.id)
+)
+
 const openViewDialog = (record) => {
   clearFieldSearch('view')
+  viewPasswordRevealed.value = false
+  isLoadingDetailRecord.value = false
   // Gene - Nov, 28, 2026: Collapse bottom Archive section by default when View Details dialog opens
   resetArchivedSectionState('view')
   fetchFormLookups()
@@ -23287,6 +23521,39 @@ const openViewDialog = (record) => {
   // Gene - Dec, 12, 2026: use the store's record key helper so loading/failed checks match the request key
   if (isRadiusUserEndpoint.value) {
     serviceOrderStore.ensureSubscriberServiceOrdersForRecord(normRecord).catch(() => {})
+    const radiusLookupKey = resolveRadiusLookupKey(normRecord)
+    if (radiusLookupKey) {
+      const detailToken = ++viewDetailFetchToken
+      isLoadingDetailRecord.value = true
+      RadiusUserService.getRadiusUserByKeyV2(radiusLookupKey)
+        .then((detail) => {
+          if (detailToken !== viewDetailFetchToken || !displayViewDialog.value) return
+          const payload = unwrapApiPayload(detail) || detail
+          const flat = normalizeRadiusUserRow(payload)
+          if (flat && typeof flat === 'object') {
+            viewFormData.value = { ...viewFormData.value, ...flat }
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (detailToken === viewDetailFetchToken) isLoadingDetailRecord.value = false
+        })
+    }
+  } else if (isBillingEndpoint.value && viewingRecordId.value) {
+    const detailToken = ++viewDetailFetchToken
+    isLoadingDetailRecord.value = true
+    BillingDetailService.getBillingDetailByIdV2(viewingRecordId.value)
+      .then((detail) => {
+        if (detailToken !== viewDetailFetchToken || !displayViewDialog.value) return
+        const payload = unwrapApiPayload(detail) || detail
+        if (payload && typeof payload === 'object') {
+          viewFormData.value = { ...viewFormData.value, ...payload }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (detailToken === viewDetailFetchToken) isLoadingDetailRecord.value = false
+      })
   }
   if ((!usersList.value || usersList.value.length === 0) && (!userStore.users || userStore.users.length === 0)) {
     userStore.fetchUsers().catch(() => {})
@@ -23311,7 +23578,11 @@ const openEditDialog = async (record) => {
   */
   // Gene - Oct 31, 2026: Unwrap Ref or reactive object if passed to openEditDialog so loaded images and properties are preserved
   const rawRecord = (record && typeof record === 'object' && ('value' in record) && record.value) ? record.value : record
-  const normRecord = isServiceOrderEndpoint.value ? normalizeServiceOrder(rawRecord) : rawRecord
+  // const normRecord = isServiceOrderEndpoint.value ? normalizeServiceOrder(rawRecord) : rawRecord
+  // Gene - Dec, 13, 2026: flatten RadiusUser records passed into Edit dialog
+  const normRecord = isServiceOrderEndpoint.value
+    ? normalizeServiceOrder(rawRecord)
+    : (isRadiusUserEndpoint.value ? normalizeRadiusUserRow(rawRecord) : rawRecord)
   record = normRecord
   editingRecordId.value = getRecordId(normRecord)
   editFormData.value = { ...normRecord }
@@ -23589,7 +23860,35 @@ const openEditDialog = async (record) => {
   // matches the record's stored value against these lists and skips silently
   // while they are empty, which would leave the dropdowns showing a raw value.
   // The dialog is already on screen, so this resolves the dropdowns in place.
-  await fetchFormLookups()
+  // await fetchFormLookups()
+  // Gene - Dec, 13, 2026: hydrate fresh single-record v2 details alongside form lookups for RadiusUser and BillingDetails edits
+  const editToken = ++editDetailFetchToken
+  let detailPromise = Promise.resolve(null)
+  if (isRadiusUserEndpoint.value) {
+    const radiusLookupKey = resolveRadiusLookupKey(normRecord)
+    if (radiusLookupKey) {
+      detailPromise = RadiusUserService.getRadiusUserByKeyV2(radiusLookupKey).catch(() => null)
+    }
+  } else if (isBillingEndpoint.value && editingRecordId.value) {
+    detailPromise = BillingDetailService.getBillingDetailByIdV2(editingRecordId.value).catch(() => null)
+  }
+  const [, fetchedDetail] = await Promise.all([fetchFormLookups(), detailPromise])
+  if (editToken === editDetailFetchToken && fetchedDetail && typeof fetchedDetail === 'object') {
+    const rawDetail = unwrapApiPayload(fetchedDetail) || fetchedDetail
+    const hydratedDetail = isRadiusUserEndpoint.value ? normalizeRadiusUserRow(rawDetail) : rawDetail
+    if (hydratedDetail && typeof hydratedDetail === 'object') {
+      record = { ...record, ...hydratedDetail }
+      editFormData.value = { ...editFormData.value, ...hydratedDetail }
+      if (isBillingEndpoint.value && editFormData.value.dateInstalled) {
+        const parsedDate = parseDateForPicker(editFormData.value.dateInstalled)
+        if (parsedDate) editFormData.value.dateInstalled = parsedDate
+      }
+      if (isBillingEndpoint.value && editFormData.value.balanceUpdateDate) {
+        const parsedBalDate = parseDateForPicker(editFormData.value.balanceUpdateDate)
+        if (parsedBalDate) editFormData.value.balanceUpdateDate = parsedBalDate
+      }
+    }
+  }
   // const currentUser = authStore.user?.fname ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim() : (authStore.user?.name || authStore.user?.username || authStore.user?.email || '')
   // Gene - Nov, 11, 2026: Resolve currentUser via getLoggedInProcessedBy() after fetchFormLookups populates usersMap
   const currentUser = getLoggedInProcessedBy() || (authStore.user?.fname ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim() : (authStore.user?.name || authStore.user?.username || authStore.user?.email || String(authStore.user?.id || '')))
@@ -24022,9 +24321,15 @@ const detectEditConflict = async () => {
       : {}
     // current = await CrudService.getById(props.endpoint, lookupId, getByIdConfig)
     // Gene - Dec, 12, 2026: use /api/v2 single-record endpoint for ServiceOrders conflict check
+    // current = isServiceOrderEndpoint.value
+    //   ? await CrudService.getByIdV2(props.endpoint, lookupId, getByIdConfig)
+    //   : await CrudService.getById(props.endpoint, lookupId, getByIdConfig)
+    // Gene - Dec, 13, 2026: also read fresh /v2/BillingDetails/{id} for BillingDetails conflict check
     current = isServiceOrderEndpoint.value
       ? await CrudService.getByIdV2(props.endpoint, lookupId, getByIdConfig)
-      : await CrudService.getById(props.endpoint, lookupId, getByIdConfig)
+      : (isBillingEndpoint.value
+          ? await BillingDetailService.getBillingDetailByIdV2(lookupId, { fresh: true }, getByIdConfig)
+          : await CrudService.getById(props.endpoint, lookupId, getByIdConfig))
   } catch {
     // A failed pre-check must not block a legitimate save.
     return null
@@ -25158,6 +25463,9 @@ const saveEdit = async () => {
       // await fetchData()
       // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-edit refresh
       await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+      if (isRadiusUserEndpoint.value) {
+        fetchRadiusSummary({ fresh: true }).catch(() => {})
+      }
       emit('mutated', { action: 'update', endpoint: props.endpoint })
       if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
       if (isPaymentTypeEndpoint.value) await fetchPaymentTypesLookup(true)
@@ -25292,6 +25600,9 @@ const deleteRecord = async () => {
     // await fetchData()
     // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-delete refresh
     await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+    if (isRadiusUserEndpoint.value) {
+      fetchRadiusSummary({ fresh: true }).catch(() => {})
+    }
     emit('mutated', { action: 'delete', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when deleting records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
@@ -25408,7 +25719,9 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
         sortField: sortField.value,
         sortOrder: sortOrder.value,
         filterParams: props.filterParams,
-        clientFilters: props.clientFilters,
+        // clientFilters: props.clientFilters,
+        // Gene - Dec, 13, 2026: pass server-side RadiusUser disabled/group filters to /v2/RadiusUser
+        clientFilters: effectiveV2ClientFilters.value,
         selectedStatusFilter: selectedStatusFilter.value,
         statusField: props.statusField || primaryStatusFilterColumn.value,
         internalFromDate: internalFromDate.value,
@@ -25690,6 +26003,9 @@ const refreshData = async () => {
     // await fetchData({ silent: true })
     // Gene - Dec, 12, 2026: bypass 15s v2 cache on manual refresh
     await fetchData({ silent: true, fresh: true })
+    if (isRadiusUserEndpoint.value) {
+      fetchRadiusSummary({ fresh: true }).catch(() => {})
+    }
     emit('mutated', { action: 'refresh', endpoint: props.endpoint })
     // The dialog lookups are re-requested on the next open rather than here, so
     // Refresh stays a single request for the rows the user is actually looking at.
@@ -26323,6 +26639,9 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
   // Gene - Dec, 12, 2026: bypass 15s v2 cache after quick-status update
   fetchData({ silent: true, fresh: true })
     .then(() => {
+      if (isRadiusUserEndpoint.value) {
+        fetchRadiusSummary({ fresh: true }).catch(() => {})
+      }
       emit('mutated', { action: 'quick-status', endpoint: props.endpoint })
     })
     .catch(() => {})
@@ -27279,7 +27598,9 @@ const v2FilterSignature = computed(() => {
     sortField: resolveV2SortField(v2ReadConfig.value, sortField.value),
     sortOrder: sortOrder.value,
     filterParams: props.filterParams,
-    clientFilters: props.clientFilters,
+    // clientFilters: props.clientFilters,
+    // Gene - Dec, 13, 2026: react to server-side RadiusUser filter changes in v2 watcher
+    clientFilters: effectiveV2ClientFilters.value,
     selectedStatusFilter: selectedStatusFilter.value,
     statusField: props.statusField || primaryStatusFilterColumn.value,
     internalFromDate: internalFromDate.value,
@@ -27564,6 +27885,13 @@ onUnmounted(() => {
   if (soConflictDebounceTimer) {
     clearTimeout(soConflictDebounceTimer)
   }
+  if (paymentAccountSearchTimer) {
+    clearTimeout(paymentAccountSearchTimer)
+  }
+  if (paymentAccountAbortController) {
+    paymentAccountAbortController.abort()
+    paymentAccountAbortController = null
+  }
   if (activeListAbortController) {
     activeListAbortController.abort()
     activeListAbortController = null
@@ -27691,8 +28019,14 @@ const provisionBillingFromJobOrder = async (record) => {
     }
     let existingBillingRecords = []
     try {
-      const res = await BillingDetailService.getBillingDetails()
-      existingBillingRecords = unwrapList(res)
+      // const res = await BillingDetailService.getBillingDetails()
+      // existingBillingRecords = unwrapList(res)
+      // Gene - Dec, 13, 2026: query matching BillingDetails record from /v2 instead of fetching all 12k rows
+      const lookupTerm = String(rec.accountNo || rec.username || rec.fullName || '').trim()
+      const res = lookupTerm
+        ? await BillingDetailService.getBillingDetailsPaged({ search: lookupTerm, pageNumber: 1, pageSize: 25 })
+        : { items: [] }
+      existingBillingRecords = parseV2PagedResponse(res).items
     } catch {
       existingBillingRecords = []
     }
@@ -28489,7 +28823,35 @@ const confirmCreateJobOrderFromApp = async () => {
     }
 
     if (!plansList.value.length) {
-      await fetchFormLookups()
+      // await fetchFormLookups()
+  // Gene - Dec, 13, 2026: hydrate fresh single-record v2 details alongside form lookups for RadiusUser and BillingDetails edits
+  const editToken = ++editDetailFetchToken
+  let detailPromise = Promise.resolve(null)
+  if (isRadiusUserEndpoint.value) {
+    const radiusLookupKey = resolveRadiusLookupKey(normRecord)
+    if (radiusLookupKey) {
+      detailPromise = RadiusUserService.getRadiusUserByKeyV2(radiusLookupKey).catch(() => null)
+    }
+  } else if (isBillingEndpoint.value && editingRecordId.value) {
+    detailPromise = BillingDetailService.getBillingDetailByIdV2(editingRecordId.value).catch(() => null)
+  }
+  const [, fetchedDetail] = await Promise.all([fetchFormLookups(), detailPromise])
+  if (editToken === editDetailFetchToken && fetchedDetail && typeof fetchedDetail === 'object') {
+    const rawDetail = unwrapApiPayload(fetchedDetail) || fetchedDetail
+    const hydratedDetail = isRadiusUserEndpoint.value ? normalizeRadiusUserRow(rawDetail) : rawDetail
+    if (hydratedDetail && typeof hydratedDetail === 'object') {
+      record = { ...record, ...hydratedDetail }
+      editFormData.value = { ...editFormData.value, ...hydratedDetail }
+      if (isBillingEndpoint.value && editFormData.value.dateInstalled) {
+        const parsedDate = parseDateForPicker(editFormData.value.dateInstalled)
+        if (parsedDate) editFormData.value.dateInstalled = parsedDate
+      }
+      if (isBillingEndpoint.value && editFormData.value.balanceUpdateDate) {
+        const parsedBalDate = parseDateForPicker(editFormData.value.balanceUpdateDate)
+        if (parsedBalDate) editFormData.value.balanceUpdateDate = parsedBalDate
+      }
+    }
+  }
     }
 
     const numericUserId = Number(authStore.user?.id) || 1

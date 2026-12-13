@@ -386,9 +386,10 @@
         class="p-datatable-sm small"
       >
       -->
+      <!-- Gene - Dec, 13, 2026: reflect debounced server search loading on Receivables DataTable -->
       <DataTable
         :value="filteredOutstandingAccounts"
-        :loading="isLoading"
+        :loading="isLoading || receivablesLoading"
         scrollable
         resizableColumns
         columnResizeMode="expand"
@@ -500,10 +501,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+// import { ref, computed, onMounted, watch } from 'vue'
+// Gene - Dec, 13, 2026: import onUnmounted, BillingDetailService, and parseV2PagedResponse for server-side /v2/BillingDetails summary & receivables search
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import apiClient from '../services/api'
+import { BillingDetailService } from '../services/billingDetails'
+import { parseV2PagedResponse } from '../utils/v2ReadApi'
 /*
 import { buildCategoricalRamp, buildPaletteFromHex, MASTER_THEME_COLOR } from '../composables/useTheme'
 */
@@ -670,6 +675,11 @@ const activeTimeframeLabel = computed(() =>
 // Invoices and billing state
 const invoices = ref([])
 const billingDetails = ref([])
+// Gene - Dec, 13, 2026: store /v2/BillingDetails/summary aggregates and server search state for receivables
+const billingSummary = ref(null)
+const receivablesLoading = ref(false)
+let receivablesDebounceTimer = null
+let receivablesAbortController = null
 const plans = ref([])
 
 // Helper to unwrap standard response wrappers
@@ -791,8 +801,34 @@ const loadFinancialData = async () => {
       .then(res => (unwrap(res).length > 0 ? res : apiClient.get('/Invoices').catch(() => res)))
       .catch(() => apiClient.get('/Invoices'))
 
-    const billingTask = apiClient.get('/BillingDetails').then(res => {
-      billingDetails.value = unwrap(res)
+    // const billingTask = apiClient.get('/BillingDetails').then(res => {
+    //   billingDetails.value = unwrap(res)
+    //   return res
+    // })
+    //
+    // const planTask = apiClient.get('/Plans').then(res => {
+    //   plans.value = unwrap(res)
+    //   return res
+    // })
+    //
+    // const [invRes] = await Promise.allSettled([
+    //   invoiceTask,
+    //   billingTask,
+    //   planTask
+    // ])
+    // Gene - Dec, 13, 2026: load /v2/BillingDetails/summary + top 200 overdue receivables instead of downloading all 12,942 rows
+    const billingSummaryTask = BillingDetailService.getBillingDetailsSummary().then(res => {
+      billingSummary.value = res || null
+      return res
+    })
+
+    const billingReceivablesTask = BillingDetailService.getBillingDetailsPaged({
+      pageNumber: 1,
+      pageSize: 200,
+      sortBy: 'accountBalance',
+      sortDir: 'desc'
+    }).then(res => {
+      billingDetails.value = parseV2PagedResponse(res).items
       return res
     })
 
@@ -803,7 +839,8 @@ const loadFinancialData = async () => {
 
     const [invRes] = await Promise.allSettled([
       invoiceTask,
-      billingTask,
+      billingSummaryTask,
+      billingReceivablesTask,
       planTask
     ])
 
@@ -912,6 +949,55 @@ onMounted(() => {
   }
 })
 
+// Gene - Dec, 13, 2026: search /v2/BillingDetails server-side with debounce when receivablesSearchQuery changes
+watch(receivablesSearchQuery, (newQuery) => {
+  if (receivablesDebounceTimer) {
+    clearTimeout(receivablesDebounceTimer)
+    receivablesDebounceTimer = null
+  }
+  const clean = String(newQuery || '').trim()
+  receivablesDebounceTimer = setTimeout(async () => {
+    if (receivablesAbortController) {
+      receivablesAbortController.abort()
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    receivablesAbortController = controller
+    receivablesLoading.value = true
+    try {
+      const res = await BillingDetailService.getBillingDetailsPaged(
+        {
+          ...(clean ? { search: clean } : {}),
+          pageNumber: 1,
+          pageSize: clean ? 100 : 200,
+          sortBy: 'accountBalance',
+          sortDir: 'desc'
+        },
+        controller ? { signal: controller.signal } : {}
+      )
+      if (controller?.signal?.aborted) return
+      billingDetails.value = parseV2PagedResponse(res).items
+    } catch (err) {
+      if (err?.isCanceled || err?.name === 'CanceledError' || err?.name === 'AbortError') return
+    } finally {
+      if (receivablesAbortController === controller) {
+        receivablesAbortController = null
+      }
+      receivablesLoading.value = false
+    }
+  }, 350)
+})
+
+onUnmounted(() => {
+  if (receivablesDebounceTimer) {
+    clearTimeout(receivablesDebounceTimer)
+    receivablesDebounceTimer = null
+  }
+  if (receivablesAbortController) {
+    receivablesAbortController.abort()
+    receivablesAbortController = null
+  }
+})
+
 // Timeframe filtering helper
 const filterByTimeframe = (items) => {
   if (!Array.isArray(items)) return []
@@ -943,7 +1029,17 @@ const totalCollectedRevenue = computed(() => {
   return activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.receivedPayment) || 0), 0)
 })
 
+// const totalOutstandingReceivables = computed(() => {
+//   if (billingDetails.value.length > 0) {
+//     const sum = billingDetails.value.reduce((s, b) => s + (Number(b.accountBalance) || 0), 0)
+//     if (sum > 0) return sum
+//   }
+//   return activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.invoiceBalance) || 0), 0)
+// })
+// Gene - Dec, 13, 2026: prefer /v2/BillingDetails/summary totalAccountBalance across all subscribers
 const totalOutstandingReceivables = computed(() => {
+  const summaryTotal = Number(billingSummary.value?.totalAccountBalance)
+  if (Number.isFinite(summaryTotal) && summaryTotal > 0) return summaryTotal
   if (billingDetails.value.length > 0) {
     const sum = billingDetails.value.reduce((s, b) => s + (Number(b.accountBalance) || 0), 0)
     if (sum > 0) return sum
@@ -965,12 +1061,47 @@ const collectionRate = computed(() => {
   return Math.min(100, Math.round(rate * 10) / 10)
 })
 
+// const activeSubscribersCount = computed(() => {
+//   if (billingDetails.value.length > 0) return billingDetails.value.length
+//   return activeTimeframeInvoices.value.length
+// })
+//
+// const estimatedMRR = computed(() => {
+//   if (billingDetails.value.length > 0) {
+//     let mrr = 0
+//     billingDetails.value.forEach(b => {
+//       const match = (b.plan || '').match(/P?(\d{3,4})/i)
+//       if (match) mrr += Number(match[1])
+//       else mrr += 799
+//     })
+//     if (mrr > 0) return mrr
+//   }
+//   if (totalCollectedRevenue.value > 0) {
+//     return Math.round(totalCollectedRevenue.value / Math.max(1, 12))
+//   }
+//   return (activeSubscribersCount.value || 1) * 799
+// })
+// Gene - Dec, 13, 2026: derive subscriber count and exact plan MRR from /v2/BillingDetails/summary
 const activeSubscribersCount = computed(() => {
+  const summaryTotal = Number(billingSummary.value?.totalSubscribers)
+  if (Number.isFinite(summaryTotal) && summaryTotal > 0) return summaryTotal
   if (billingDetails.value.length > 0) return billingDetails.value.length
   return activeTimeframeInvoices.value.length
 })
 
 const estimatedMRR = computed(() => {
+  const planBuckets = billingSummary.value?.byPlan
+  if (Array.isArray(planBuckets) && planBuckets.length > 0) {
+    let mrr = 0
+    for (const bucket of planBuckets) {
+      const cnt = Number(bucket?.count) || 0
+      if (cnt <= 0) continue
+      const match = String(bucket?.key || '').match(/P?(\d{3,4})/i)
+      const fee = match ? Number(match[1]) : 799
+      mrr += fee * cnt
+    }
+    if (mrr > 0) return mrr
+  }
   if (billingDetails.value.length > 0) {
     let mrr = 0
     billingDetails.value.forEach(b => {
@@ -1437,26 +1568,63 @@ const planRevenueChartOption = computed(() => {
 })
 
 // 4. Geographical Subscriber & MRR Coverage Chart
+// const geoRevenueChartOption = computed(() => {
+//   const geoMap = {}
+//
+//   const source = billingDetails.value.length > 0 ? billingDetails.value : activeTimeframeInvoices.value
+//
+//   source.forEach(item => {
+//     const city = item.city || 'Binangonan'
+//     if (!geoMap[city]) {
+//       geoMap[city] = { count: 0, mrr: 0, receivables: 0 }
+//     }
+//     geoMap[city].count++
+//
+//     const match = (item.plan || '').match(/P?(\d{3,4})/i)
+//     const planFee = match ? Number(match[1]) : (Number(item.totalAmount) || 799)
+//     geoMap[city].mrr += planFee
+//     geoMap[city].receivables += (Number(item.accountBalance ?? item.invoiceBalance) || 0)
+//   })
+//
+//   // Sort by subscriber count descending
+//   const sorted = Object.entries(geoMap).sort((a, b) => b[1].count - a[1].count).slice(0, 7)
+//   const cities = sorted.map(([name]) => name)
+//   const subscribersData = sorted.map(([, data]) => data.count)
+//   const mrrData = sorted.map(([, data]) => Math.round(data.mrr))
+// Gene - Dec, 13, 2026: prefer exact /v2/BillingDetails/summary byBarangay counts across all subscribers
 const geoRevenueChartOption = computed(() => {
-  const geoMap = {}
+  let sorted = []
+  const brgyBuckets = billingSummary.value?.byBarangay
+  if (Array.isArray(brgyBuckets) && brgyBuckets.length > 0) {
+    const totalSubs = Number(billingSummary.value?.totalSubscribers) || 0
+    const avgFee = totalSubs > 0 && estimatedMRR.value > 0 ? (estimatedMRR.value / totalSubs) : 799
+    sorted = brgyBuckets
+      .filter(b => b && (Number(b.count) || 0) > 0)
+      .slice(0, 7)
+      .map(b => {
+        const count = Number(b.count) || 0
+        return [b.key || 'Unknown', { count, mrr: Math.round(count * avgFee) }]
+      })
+  } else {
+    const geoMap = {}
+    const source = billingDetails.value.length > 0 ? billingDetails.value : activeTimeframeInvoices.value
 
-  const source = billingDetails.value.length > 0 ? billingDetails.value : activeTimeframeInvoices.value
+    source.forEach(item => {
+      const city = item.city || 'Binangonan'
+      if (!geoMap[city]) {
+        geoMap[city] = { count: 0, mrr: 0, receivables: 0 }
+      }
+      geoMap[city].count++
 
-  source.forEach(item => {
-    const city = item.city || 'Binangonan'
-    if (!geoMap[city]) {
-      geoMap[city] = { count: 0, mrr: 0, receivables: 0 }
-    }
-    geoMap[city].count++
+      const match = (item.plan || '').match(/P?(\d{3,4})/i)
+      const planFee = match ? Number(match[1]) : (Number(item.totalAmount) || 799)
+      geoMap[city].mrr += planFee
+      geoMap[city].receivables += (Number(item.accountBalance ?? item.invoiceBalance) || 0)
+    })
 
-    const match = (item.plan || '').match(/P?(\d{3,4})/i)
-    const planFee = match ? Number(match[1]) : (Number(item.totalAmount) || 799)
-    geoMap[city].mrr += planFee
-    geoMap[city].receivables += (Number(item.accountBalance ?? item.invoiceBalance) || 0)
-  })
+    sorted = Object.entries(geoMap).sort((a, b) => b[1].count - a[1].count).slice(0, 7)
+  }
 
-  // Sort by subscriber count descending
-  const sorted = Object.entries(geoMap).sort((a, b) => b[1].count - a[1].count).slice(0, 7)
   const cities = sorted.map(([name]) => name)
   const subscribersData = sorted.map(([, data]) => data.count)
   const mrrData = sorted.map(([, data]) => Math.round(data.mrr))

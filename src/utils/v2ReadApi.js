@@ -73,31 +73,84 @@ export const V2_READ_ENDPOINTS = Object.freeze({
     defaultSortBy: 'id',
     defaultSortDir: 'desc'
   }),
+  // billingdetails: Object.freeze({
+  //   key: 'BillingDetails',
+  //   path: '/v2/BillingDetails',
+  //   supportsDateRange: false,
+  //   statusParam: 'billingStatus',
+  //   alternateStatusParams: Object.freeze({
+  //     billingstatus: 'billingStatus',
+  //     status: 'status'
+  //   }),
+  //   // resolveStatusParam: (statusValue, explicitField) => {
+  //   //   const compactField = normalizeStatusKey(explicitField)
+  //   //   if (compactField === 'status') return 'status'
+  //   //   if (compactField === 'billingstatus') return 'billingStatus'
+  //   //   const compactVal = normalizeStatusKey(statusValue)
+  //   //   if (compactVal === 'online' || compactVal === 'offline') return 'status'
+  //   //   return 'billingStatus'
+  //   // },
+  //   // Gene - Dec, 12, 2026: route Online/Offline to status and billing lifecycle values to billingStatus
+  //   resolveStatusParam: (statusValue) => {
+  //     const compactVal = normalizeStatusKey(statusValue)
+  //     if (compactVal === 'online' || compactVal === 'offline') return 'status'
+  //     return 'billingStatus'
+  //   },
+  //   supportedFilters: Object.freeze(['accountNo', 'status', 'billingStatus', 'username', 'barangay', 'plan']),
+  //   sortFields: Object.freeze(['id', 'accountNo', 'fullName', 'username', 'status', 'billingStatus', 'billingDay', 'accountBalance', 'dateInstalled']),
+  //   defaultSortBy: 'id',
+  //   defaultSortDir: 'desc'
+  // }),
+  // Gene - Dec, 13, 2026: enable date range, extra filters, and sort fields on /v2/BillingDetails plus online status tokens
   billingdetails: Object.freeze({
     key: 'BillingDetails',
     path: '/v2/BillingDetails',
-    supportsDateRange: false,
+    supportsDateRange: true,
     statusParam: 'billingStatus',
     alternateStatusParams: Object.freeze({
       billingstatus: 'billingStatus',
       status: 'status'
     }),
-    // resolveStatusParam: (statusValue, explicitField) => {
-    //   const compactField = normalizeStatusKey(explicitField)
-    //   if (compactField === 'status') return 'status'
-    //   if (compactField === 'billingstatus') return 'billingStatus'
-    //   const compactVal = normalizeStatusKey(statusValue)
-    //   if (compactVal === 'online' || compactVal === 'offline') return 'status'
-    //   return 'billingStatus'
-    // },
-    // Gene - Dec, 12, 2026: route Online/Offline to status and billing lifecycle values to billingStatus
     resolveStatusParam: (statusValue) => {
       const compactVal = normalizeStatusKey(statusValue)
-      if (compactVal === 'online' || compactVal === 'offline') return 'status'
+      if (compactVal === 'online' || compactVal === 'offline' || compactVal === 'blocked' || compactVal === 'notfound') {
+        return 'status'
+      }
       return 'billingStatus'
     },
-    supportedFilters: Object.freeze(['accountNo', 'status', 'billingStatus', 'username', 'barangay', 'plan']),
-    sortFields: Object.freeze(['id', 'accountNo', 'fullName', 'username', 'status', 'billingStatus', 'billingDay', 'accountBalance', 'dateInstalled']),
+    supportedFilters: Object.freeze(['accountNo', 'status', 'billingStatus', 'username', 'barangay', 'plan', 'city', 'lcpNap', 'connectionType', 'billingDay']),
+    sortFields: Object.freeze(['id', 'accountNo', 'fullName', 'username', 'status', 'billingStatus', 'billingDay', 'accountBalance', 'dateInstalled', 'plan', 'barangay', 'city', 'lcpNap', 'modifiedDate']),
+    defaultSortBy: 'id',
+    defaultSortDir: 'desc'
+  }),
+  // Gene - Dec, 13, 2026: register /v2/RadiusUser for server-side paging, filters, sorting, and default includeSecrets=false
+  radiususer: Object.freeze({
+    key: 'RadiusUser',
+    path: '/v2/RadiusUser',
+    supportsDateRange: false,
+    defaultParams: Object.freeze({ includeSecrets: false }),
+    statusParam: 'billingStatus',
+    alternateStatusParams: Object.freeze({
+      billingstatus: 'billingStatus',
+      status: 'status'
+    }),
+    resolveStatusParam: (statusValue) => {
+      const compactVal = normalizeStatusKey(statusValue)
+      if (compactVal === 'online' || compactVal === 'offline' || compactVal === 'blocked' || compactVal === 'notfound') {
+        return 'status'
+      }
+      return 'billingStatus'
+    },
+    supportedFilters: Object.freeze([
+      'name', 'username', 'accountNo', 'group', 'disabled', 'status',
+      'billingStatus', 'barangay', 'city', 'plan', 'lcpNap'
+    ]),
+    sortFields: Object.freeze([
+      'id', 'radiusId', 'name', 'username', 'group', 'disabled',
+      'dateCreated', 'dateModified', 'accountNo', 'fullName', 'status',
+      'billingStatus', 'plan', 'barangay', 'city', 'lcpNap',
+      'accountBalance', 'billingDay', 'dateInstalled'
+    ]),
     defaultSortBy: 'id',
     defaultSortDir: 'desc'
   }),
@@ -159,7 +212,11 @@ const ENDPOINT_ALIASES = Object.freeze({
   discounts: 'discounts',
   discount: 'discounts',
   applications: 'applications',
-  application: 'applications'
+  // application: 'applications'
+  // Gene - Dec, 13, 2026: add RadiusUser endpoint aliases
+  application: 'applications',
+  radiususer: 'radiususer',
+  radiususers: 'radiususer'
 })
 
 /**
@@ -247,18 +304,32 @@ export const buildV2ListParams = (endpoint, options = {}) => {
     statusField = '',
     internalFromDate = null,
     internalToDate = null,
-    fresh = false
+    // fresh = false
+    // Gene - Dec, 13, 2026: allow optional includeSecrets override for endpoints with defaultParams
+    fresh = false,
+    includeSecrets
   } = options || {}
 
   const parsedPage = Number(pageNumber)
   const safePage = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1
   const safeSize = clampV2PageSize(pageSize, DEFAULT_V2_PAGE_SIZE)
 
+  // const params = {
+  //   pageNumber: safePage,
+  //   pageSize: safeSize,
+  //   sortBy: resolveV2SortField(config, sortField),
+  //   sortDir: Number(sortOrder) < 0 ? 'desc' : 'asc'
+  // }
+  // Gene - Dec, 13, 2026: seed defaultParams (such as includeSecrets=false on RadiusUser) onto list queries
   const params = {
+    ...(config.defaultParams || {}),
     pageNumber: safePage,
     pageSize: safeSize,
     sortBy: resolveV2SortField(config, sortField),
     sortDir: Number(sortOrder) < 0 ? 'desc' : 'asc'
+  }
+  if (includeSecrets !== undefined && config.defaultParams && 'includeSecrets' in config.defaultParams) {
+    params.includeSecrets = Boolean(includeSecrets)
   }
 
   const cleanSearch = String(search || '').trim()
@@ -277,16 +348,32 @@ export const buildV2ListParams = (endpoint, options = {}) => {
   const supportedByLower = new Map(
     (config.supportedFilters || []).map(name => [name.toLowerCase(), name])
   )
+  // const mergeSupportedSource = (source) => {
+  //   if (!source || typeof source !== 'object') return
+  //   Object.entries(source).forEach(([k, v]) => {
+  //     if (v === undefined || v === null) return
+  //     const trimmed = String(v).trim()
+  //     if (!trimmed) return
+  //     const canonicalKey = supportedByLower.get(String(k).toLowerCase())
+  //     if (canonicalKey && canonicalKey !== 'status') {
+  //       params[canonicalKey] = trimmed
+  //     }
+  //   })
+  // }
+  // Gene - Dec, 13, 2026: preserve boolean filter values like disabled=true/false without stringifying away types
   const mergeSupportedSource = (source) => {
     if (!source || typeof source !== 'object') return
     Object.entries(source).forEach(([k, v]) => {
       if (v === undefined || v === null) return
+      const canonicalKey = supportedByLower.get(String(k).toLowerCase())
+      if (!canonicalKey || canonicalKey === 'status') return
+      if (typeof v === 'boolean') {
+        params[canonicalKey] = v
+        return
+      }
       const trimmed = String(v).trim()
       if (!trimmed) return
-      const canonicalKey = supportedByLower.get(String(k).toLowerCase())
-      if (canonicalKey && canonicalKey !== 'status') {
-        params[canonicalKey] = trimmed
-      }
+      params[canonicalKey] = trimmed
     })
   }
   mergeSupportedSource(filterParams)
@@ -391,7 +478,13 @@ export const buildV2StatusCountRequests = (endpoint, tabValues = [], options = {
     })
     if (!built) continue
 
+    // const countParams = {
+    //   pageNumber: 1,
+    //   pageSize: 1
+    // }
+    // Gene - Dec, 13, 2026: carry endpoint defaultParams (like includeSecrets=false) into status count probes
     const countParams = {
+      ...(config.defaultParams || {}),
       pageNumber: 1,
       pageSize: 1
     }
