@@ -450,20 +450,59 @@ function serializeSoScalarValue(key, val, {
     return strVal
   }
 
-  if (lowerKey === 'assignedteamid' || lowerKey === 'servicecharge' || lowerKey === 'duration') {
-    if (typeof val === 'number') return Number.isFinite(val) ? val : undefined
+  // if (lowerKey === 'assignedteamid' || lowerKey === 'servicecharge' || lowerKey === 'duration') {
+  //   if (typeof val === 'number') return Number.isFinite(val) ? val : undefined
+  //   const strVal = String(val).trim()
+  //   if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
+  //   if (numericAsNumber && lowerKey === 'assignedteamid') {
+  //     const num = Number(strVal)
+  //     return Number.isFinite(num) && num > 0 ? num : undefined
+  //   }
+  //   return strVal
+  // }
+  //
+  // if (SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)) {
+  //   const strVal = String(val).trim()
+  //   if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
+  //   return val
+  // }
+  // Gene - Dec, 13, 2026: parse assignedTeamId, serviceCharge (keeping 0), and itemQuantity* as numbers while keeping duration as string
+  if (lowerKey === 'assignedteamid') {
+    if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? val : undefined
     const strVal = String(val).trim()
     if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
-    if (numericAsNumber && lowerKey === 'assignedteamid') {
+    if (numericAsNumber) {
       const num = Number(strVal)
       return Number.isFinite(num) && num > 0 ? num : undefined
     }
     return strVal
   }
 
-  if (SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)) {
+  if (lowerKey === 'servicecharge') {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : undefined
     const strVal = String(val).trim()
     if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
+    if (numericAsNumber) {
+      const num = Number(strVal)
+      return Number.isFinite(num) ? num : undefined
+    }
+    return strVal
+  }
+
+  if (lowerKey === 'duration') {
+    const strVal = String(val).trim()
+    if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
+    return strVal
+  }
+
+  if (SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : undefined
+    const strVal = String(val).trim()
+    if (strVal === '' || strVal.toLowerCase() === 'null') return undefined
+    if (numericAsNumber && lowerKey.startsWith('itemquantity')) {
+      const num = Number(strVal)
+      return Number.isFinite(num) ? num : val
+    }
     return val
   }
 
@@ -558,12 +597,84 @@ export function buildServiceOrderCreateRequest({
   return form
 }
 
+// /**
+//  * Build partial PATCH /api/v2/ServiceOrders/{id} body: sends changed scalar fields and explicit
+//  * delete flags, omitting unchanged photo slots and only using FormData when new files are attached.
+//  */
+// export function buildServiceOrderPatchRequest({
+//   payload = {},
+//   files = {},
+//   removed = {},
+//   serializeTime = null,
+//   getFieldType = null,
+//   isAuditField = null
+// } = {}) {
+//   const scalar = {}
+//
+//   Object.entries(payload || {}).forEach(([key, val]) => {
+//     const lowerKey = normalizeSoKey(key)
+//     if (lowerKey === 'id' || lowerKey === 'createdby' || lowerKey === 'createddate') return
+//     if (SERVICE_ORDER_PHOTO_KEYS.has(lowerKey)) return
+//     if (
+//       typeof isAuditField === 'function' &&
+//       isAuditField(key) &&
+//       lowerKey !== 'modifiedby' &&
+//       lowerKey !== 'modifieddate'
+//     ) {
+//       return
+//     }
+//     const nextVal = serializeSoScalarValue(key, val, {
+//       payload,
+//       serializeTime,
+//       getFieldType,
+//       numericAsNumber: true
+//     })
+//     if (nextVal !== undefined) {
+//       scalar[key] = nextVal
+//     }
+//   })
+//
+//   const newFiles = []
+//   for (const slot of SERVICE_ORDER_IMAGE_SLOTS) {
+//     const isRemoved = Boolean(lookupSoMapValue(removed, slot.key, slot.formKey))
+//     const selected = lookupSoMapValue(files, slot.key, slot.formKey)
+//     if (isFileOrBlob(selected) && !isRemoved) {
+//       newFiles.push({ slot, blob: selected, filename: selected.name || slot.fallbackFileName })
+//       continue
+//     }
+//     if (isRemoved) {
+//       scalar[slot.deleteKey] = true
+//     }
+//   }
+//
+//   if (newFiles.length === 0) {
+//     return scalar
+//   }
+//
+//   const form = new FormData()
+//   Object.entries(scalar).forEach(([key, val]) => appendFormScalar(form, key, val))
+//   newFiles.forEach(({ slot, blob, filename }) => {
+//     form.append(slot.key, blob, filename)
+//   })
+//   return form
+// }
+// Gene - Dec, 13, 2026: diff against baseSnapshot so PATCH sends only changed fields and explicit null/empty clears
+const isBlankScalar = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '')
+
+const isSameScalar = (a, b) => {
+  if (isBlankScalar(a) && isBlankScalar(b)) return true
+  if (isBlankScalar(a) || isBlankScalar(b)) return false
+  return String(a).trim() === String(b).trim()
+}
+
 /**
- * Build partial PATCH /api/v2/ServiceOrders/{id} body: sends changed scalar fields and explicit
- * delete flags, omitting unchanged photo slots and only using FormData when new files are attached.
+ * Build partial PATCH /api/v2/ServiceOrders/{id} body: sends changed scalar fields (against
+ * optional baseSnapshot), explicit clear values, and delete flags, omitting unchanged photo slots
+ * and only using FormData when new files are attached.
  */
 export function buildServiceOrderPatchRequest({
   payload = {},
+  baseSnapshot = null,
   files = {},
   removed = {},
   serializeTime = null,
@@ -571,6 +682,7 @@ export function buildServiceOrderPatchRequest({
   isAuditField = null
 } = {}) {
   const scalar = {}
+  const hasSnapshot = Boolean(baseSnapshot && typeof baseSnapshot === 'object')
 
   Object.entries(payload || {}).forEach(([key, val]) => {
     const lowerKey = normalizeSoKey(key)
@@ -590,6 +702,41 @@ export function buildServiceOrderPatchRequest({
       getFieldType,
       numericAsNumber: true
     })
+
+    if (!hasSnapshot) {
+      if (nextVal !== undefined) {
+        scalar[key] = nextVal
+      }
+      return
+    }
+
+    if (lowerKey === 'modifiedby' || lowerKey === 'useremail') {
+      if (nextVal !== undefined) {
+        scalar[key] = nextVal
+      }
+      return
+    }
+
+    const prevVal = serializeSoScalarValue(key, baseSnapshot[key], {
+      payload: baseSnapshot,
+      serializeTime,
+      getFieldType,
+      numericAsNumber: true
+    })
+    if (isSameScalar(prevVal, nextVal)) {
+      return
+    }
+
+    if (!isBlankScalar(prevVal) && isBlankScalar(nextVal)) {
+      const fieldType = typeof getFieldType === 'function' ? getFieldType(key) : ''
+      const isNullableDateOrNum =
+        fieldType === 'date' ||
+        fieldType === 'time' ||
+        SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey)
+      scalar[key] = isNullableDateOrNum ? null : ''
+      return
+    }
+
     if (nextVal !== undefined) {
       scalar[key] = nextVal
     }
@@ -688,18 +835,34 @@ export function resolveServiceOrderCreateAssignees(payload = {}, {
   }
 
   const emailRaw = String(payload.assignedEmail ?? payload.AssignedEmail ?? '').trim().toLowerCase()
+  // if (emailRaw) {
+  //   const matchedUser = usersByEmail instanceof Map ? usersByEmail.get(emailRaw) : null
+  //   if (matchedUser && Number(matchedUser.id) > 0) {
+  //     out.push({
+  //       assigneeType: 'USER',
+  //       userId: Number(matchedUser.id),
+  //       isPrimary: out.length === 0
+  //     })
+  //   } else if (!rawTeamId && teamsByEmail instanceof Map && teamsByEmail.has(emailRaw)) {
+  //     const matchedTeam = teamsByEmail.get(emailRaw)
+  //     if (matchedTeam && Number(matchedTeam.id) > 0) {
+  //       out.push({ assigneeType: 'TEAM', teamId: Number(matchedTeam.id), isPrimary: true })
+  //     }
+  //   }
+  // }
+  // Gene - Dec, 13, 2026: prefer team match over legacy user account when resolving assignedEmail
   if (emailRaw) {
+    const matchedTeam = teamsByEmail instanceof Map ? teamsByEmail.get(emailRaw) : null
     const matchedUser = usersByEmail instanceof Map ? usersByEmail.get(emailRaw) : null
-    if (matchedUser && Number(matchedUser.id) > 0) {
-      out.push({
-        assigneeType: 'USER',
-        userId: Number(matchedUser.id),
-        isPrimary: out.length === 0
-      })
-    } else if (!rawTeamId && teamsByEmail instanceof Map && teamsByEmail.has(emailRaw)) {
-      const matchedTeam = teamsByEmail.get(emailRaw)
+    if (!rawTeamId) {
       if (matchedTeam && Number(matchedTeam.id) > 0) {
         out.push({ assigneeType: 'TEAM', teamId: Number(matchedTeam.id), isPrimary: true })
+      } else if (matchedUser && Number(matchedUser.id) > 0) {
+        out.push({ assigneeType: 'USER', userId: Number(matchedUser.id), isPrimary: true })
+      }
+    } else if (!(matchedTeam && Number(matchedTeam.id) === rawTeamId)) {
+      if (matchedUser && Number(matchedUser.id) > 0) {
+        out.push({ assigneeType: 'USER', userId: Number(matchedUser.id), isPrimary: false })
       }
     }
   }
@@ -720,6 +883,66 @@ const withServiceOrderV2Headers = (data, config = {}) => {
     ...config,
     headers: mergedHeaders
   }
+}
+
+// Gene - Dec, 13, 2026: v2->v1 fallback helpers when production lacks v2 ServiceOrders write/images/summary routes (404/405)
+const isV2EndpointUnavailable = (err) => {
+  const s = Number(err?.status ?? err?.response?.status)
+  return s === 404 || s === 405
+}
+
+const stripHelperConfig = (config = {}) => {
+  if (!config || typeof config !== 'object') return {}
+  const { v1Fallback: _v1Fallback, ...rest } = config
+  return rest
+}
+
+const stripFormContentType = (config = {}) => {
+  const cleanHeaders = { ...(config && config.headers) }
+  delete cleanHeaders['Content-Type']
+  delete cleanHeaders['content-type']
+  return { ...config, headers: cleanHeaders }
+}
+
+const extractServiceOrderPayloadParts = (data) => {
+  const scalars = {}
+  const files = {}
+  const removed = {}
+
+  const handleEntry = (rawKey, rawVal) => {
+    const norm = normalizeSoKey(rawKey)
+    const deleteSlot = SERVICE_ORDER_IMAGE_SLOTS.find(s => normalizeSoKey(s.deleteKey) === norm)
+    if (deleteSlot) {
+      if (rawVal === true || String(rawVal).trim().toLowerCase() === 'true') {
+        removed[deleteSlot.key] = true
+      }
+      return
+    }
+    const imgSlot = SERVICE_ORDER_IMAGE_SLOTS.find(s =>
+      normalizeSoKey(s.key) === norm ||
+      normalizeSoKey(s.formKey) === norm ||
+      normalizeSoKey(s.legacyFileKey) === norm
+    )
+    if (imgSlot && isFileOrBlob(rawVal)) {
+      files[imgSlot.key] = rawVal
+      return
+    }
+    scalars[rawKey] = rawVal
+  }
+
+  if (typeof FormData !== 'undefined' && data instanceof FormData) {
+    for (const [rawKey, rawVal] of data.entries()) {
+      handleEntry(rawKey, rawVal)
+    }
+    return { scalars, files, removed }
+  }
+
+  if (data && typeof data === 'object') {
+    for (const [rawKey, rawVal] of Object.entries(data)) {
+      handleEntry(rawKey, rawVal)
+    }
+  }
+  return { scalars, files, removed }
 }
 
 /**
@@ -770,65 +993,231 @@ export const ServiceOrderService = {
   // getServiceOrderImage(id) {
   //   return apiClient.get(`/ServiceOrders/${id}/GetServiceOrderImage`)
   // },
-  // Gene - Dec, 13, 2026: read Service Order images from v2 /api/v2/ServiceOrders/{id}/images
+  // // Gene - Dec, 13, 2026: read Service Order images from v2 /api/v2/ServiceOrders/{id}/images
+  // getServiceOrderImages(id, config = {}) {
+  //   return apiClient.get(`/v2/ServiceOrders/${id}/images`, config)
+  // },
+  // getServiceOrderImage(id, config = {}) {
+  //   return this.getServiceOrderImages(id, config)
+  // },
+  // // Gene - Dec, 13, 2026: read aggregate Service Order KPIs from /api/v2/ServiceOrders/summary
+  // async getServiceOrderSummary(params = {}, config = {}) {
+  //   const res = await apiClient.get('/v2/ServiceOrders/summary', { ...config, params })
+  //   return normalizeServiceOrderSummary(res)
+  // },
+  // // Gene - Dec, 13, 2026: create Service Order via /api/v2/ServiceOrders (JSON or multipart FormData) with v2 audit headers
+  // createServiceOrder(data, config = {}) {
+  //   return apiClient.post('/v2/ServiceOrders', data, withServiceOrderV2Headers(data, config))
+  // },
+  // // Gene - Dec, 13, 2026: partial update via PATCH /api/v2/ServiceOrders/{id} preserving omitted fields & images
+  // patchServiceOrder(id, data, config = {}) {
+  //   return apiClient.patch(`/v2/ServiceOrders/${id}`, data, withServiceOrderV2Headers(data, config))
+  // },
+  // Gene - Dec, 13, 2026: try v2 images/summary/create/patch first and fall back to v1 on 404/405 for older backends
   /**
-   * Fetch Service Order image slots from v2 (fileContents, url, or null per slot).
+   * Fetch Service Order image slots from v2 (fileContents, url, or null per slot),
+   * falling back to v1 GetServiceOrderImage on 404/405.
    * @param {string|number} id
    * @param {Object} [config]
    */
-  getServiceOrderImages(id, config = {}) {
-    return apiClient.get(`/v2/ServiceOrders/${id}/images`, config)
+  async getServiceOrderImages(id, config = {}) {
+    try {
+      return await apiClient.get(`/v2/ServiceOrders/${id}/images`, config)
+    } catch (err) {
+      if (!isV2EndpointUnavailable(err)) throw err
+      return await apiClient.get(`/ServiceOrders/${id}/GetServiceOrderImage`, config)
+    }
   },
   getServiceOrderImage(id, config = {}) {
     return this.getServiceOrderImages(id, config)
   },
-  // Gene - Dec, 13, 2026: read aggregate Service Order KPIs from /api/v2/ServiceOrders/summary
   async getServiceOrderSummary(params = {}, config = {}) {
-    const res = await apiClient.get('/v2/ServiceOrders/summary', { ...config, params })
-    return normalizeServiceOrderSummary(res)
+    try {
+      const res = await apiClient.get('/v2/ServiceOrders/summary', { ...config, params })
+      return normalizeServiceOrderSummary(res)
+    } catch (err) {
+      if (!isV2EndpointUnavailable(err)) throw err
+      const baseParams = params && typeof params === 'object' ? { ...params } : {}
+      const queries = [
+        ['total', baseParams],
+        ['forVisit', { ...baseParams, supportStatus: 'For Visit' }],
+        ['resolved', { ...baseParams, supportStatus: 'Resolved' }],
+        ['done', { ...baseParams, visitStatus: 'Done' }],
+        ['reschedule', { ...baseParams, visitStatus: 'Reschedule' }],
+        ['failed', { ...baseParams, visitStatus: 'Failed' }],
+        ['inprogress', { ...baseParams, visitStatus: 'inprogress' }],
+        ['scheduled', { ...baseParams, visitStatus: 'Scheduled' }],
+        ['dispatched', { ...baseParams, visitStatus: 'Dispatched' }]
+      ]
+      const settled = await Promise.allSettled(
+        queries.map(([, qParams]) => this.getServiceOrderCount(qParams, config))
+      )
+      const totalRes = settled[0]
+      if (!totalRes || totalRes.status !== 'fulfilled') {
+        throw err
+      }
+      const counts = {}
+      queries.forEach(([key], idx) => {
+        const resItem = settled[idx]
+        counts[key] = resItem?.status === 'fulfilled' ? (Number(resItem.value) || 0) : 0
+      })
+      const knownVisitTotal =
+        counts.done +
+        counts.reschedule +
+        counts.failed +
+        counts.inprogress +
+        counts.scheduled +
+        counts.dispatched
+      const unassigned = Math.max(0, counts.total - knownVisitTotal)
+
+      return normalizeServiceOrderSummary({
+        totalServiceOrders: counts.total,
+        bySupportStatus: [
+          { key: 'For Visit', count: counts.forVisit },
+          { key: 'Resolved', count: counts.resolved }
+        ],
+        byVisitStatus: [
+          { key: 'Unassigned', count: unassigned },
+          { key: 'Done', count: counts.done },
+          { key: 'Failed', count: counts.failed },
+          { key: 'Reschedule', count: counts.reschedule },
+          { key: 'inprogress', count: counts.inprogress },
+          { key: 'Scheduled', count: counts.scheduled },
+          { key: 'Dispatched', count: counts.dispatched }
+        ],
+        byConcern: [],
+        byPriorityLevel: []
+      })
+    }
   },
-  // // Gene - Nov, 27, 2026: Strip manual Content-Type header on FormData createServiceOrder payload so browser XHR/Axios sets multipart/form-data with dynamic boundary
-  // createServiceOrder(data, config = {}) {
-  //   if (typeof FormData !== 'undefined' && data instanceof FormData) {
-  //     const cleanHeaders = { ...(config && config.headers) }
-  //     delete cleanHeaders['Content-Type']
-  //     delete cleanHeaders['content-type']
-  //     return apiClient.post('/ServiceOrders', data, {
-  //       ...config,
-  //       headers: cleanHeaders
-  //     })
-  //   }
-  //   return apiClient.post('/ServiceOrders', data, config)
-  // },
-  // Gene - Dec, 13, 2026: create Service Order via /api/v2/ServiceOrders (JSON or multipart FormData) with v2 audit headers
   /**
    * @param {import('../models/types').CreateServiceOrderRequest|FormData} data
    * @param {Object} [config]
    */
-  createServiceOrder(data, config = {}) {
-    return apiClient.post('/v2/ServiceOrders', data, withServiceOrderV2Headers(data, config))
+  async createServiceOrder(data, config = {}) {
+    const reqConfig = stripHelperConfig(config)
+    try {
+      return await apiClient.post('/v2/ServiceOrders', data, withServiceOrderV2Headers(data, reqConfig))
+    } catch (err) {
+      if (!isV2EndpointUnavailable(err)) throw err
+      const { scalars, files } = extractServiceOrderPayloadParts(data)
+      const v1Json = sanitizeServiceOrderCreatePayload(scalars)
+      delete v1Json.assignedTeamId
+      delete v1Json.AssignedTeamId
+      if (!v1Json.createdDate) v1Json.createdDate = new Date().toISOString()
+      if (!v1Json.modifiedDate) v1Json.modifiedDate = v1Json.createdDate
+
+      const created = await apiClient.post('/ServiceOrders', v1Json, reqConfig)
+      if (Object.keys(files).length > 0) {
+        const createdObj = unwrapApiPayload(created)
+        const createdId = createdObj?.id ?? createdObj?.Id ?? createdObj?.ID
+        if (createdId) {
+          try {
+            const v1Form = buildServiceOrderMultipartFormData({
+              payload: {
+                ...v1Json,
+                id: createdId,
+                createdDate: createdObj?.createdDate || v1Json.createdDate,
+                modifiedDate: new Date().toISOString()
+              },
+              files,
+              removed: {},
+              existingImages: {}
+            })
+            await apiClient.put(`/ServiceOrders/${createdId}`, v1Form, stripFormContentType(reqConfig))
+          } catch (imgErr) {
+            console.warn('[ServiceOrderService] Follow-up v1 image upload after create failed:', imgErr)
+            if (created && typeof created === 'object') {
+              Object.defineProperty(created, '_v1ImageUploadError', {
+                value: imgErr,
+                enumerable: false,
+                configurable: true
+              })
+            }
+            config?.v1Fallback?.onImageUploadWarning?.(imgErr)
+          }
+        }
+      }
+      return created
+    }
   },
   /**
    * @param {string|number} id
    * @param {import('../models/types').UpdateServiceOrderRequest|FormData} data
    * @param {Object} [config]
    */
-  // // Gene - Nov, 24, 2026: Strip manual Content-Type header on FormData updateServiceOrder payload so browser XHR/Axios sets the dynamic boundary delimiter
-  // updateServiceOrder(id, data, config = {}) {
-  //   if (typeof FormData !== 'undefined' && data instanceof FormData) {
-  //     const cleanHeaders = { ...(config && config.headers) }
-  //     delete cleanHeaders['Content-Type']
-  //     delete cleanHeaders['content-type']
-  //     return apiClient.put(`/ServiceOrders/${id}`, data, {
-  //       ...config,
-  //       headers: cleanHeaders
-  //     })
-  //   }
-  //   return apiClient.put(`/ServiceOrders/${id}`, data, config)
-  // },
-  // Gene - Dec, 13, 2026: partial update via PATCH /api/v2/ServiceOrders/{id} preserving omitted fields & images
-  patchServiceOrder(id, data, config = {}) {
-    return apiClient.patch(`/v2/ServiceOrders/${id}`, data, withServiceOrderV2Headers(data, config))
+  async patchServiceOrder(id, data, config = {}) {
+    const reqConfig = stripHelperConfig(config)
+    try {
+      return await apiClient.patch(`/v2/ServiceOrders/${id}`, data, withServiceOrderV2Headers(data, reqConfig))
+    } catch (err) {
+      if (!isV2EndpointUnavailable(err)) throw err
+      const { scalars, files, removed } = extractServiceOrderPayloadParts(data)
+      let currentRecord = null
+      try {
+        currentRecord = await this.getServiceOrderById(id, {
+          ...reqConfig,
+          params: { ...(reqConfig.params || {}), fresh: true }
+        })
+      } catch {
+        currentRecord = config?.v1Fallback?.baseRecord || null
+      }
+      if (!currentRecord || typeof currentRecord !== 'object') {
+        throw err
+      }
+
+      let normalizedExisting = {}
+      try {
+        const imgRes = await this.getServiceOrderImages(id, reqConfig)
+        normalizedExisting = normalizeServiceOrderImagesResponse(imgRes)
+      } catch {
+        normalizedExisting = {}
+      }
+      for (const slot of SERVICE_ORDER_IMAGE_SLOTS) {
+        if (!normalizedExisting[slot.key]) {
+          const recVal = lookupSoMapValue(currentRecord, slot.key, slot.formKey)
+          if (typeof recVal === 'string' && recVal.startsWith('data:image/')) {
+            normalizedExisting[slot.key] = recVal
+          }
+        }
+      }
+
+      const mergedPayload = {
+        ...currentRecord,
+        ...scalars,
+        id,
+        modifiedDate: scalars.modifiedDate || new Date().toISOString()
+      }
+      if (
+        currentRecord.createdDate !== undefined &&
+        currentRecord.createdDate !== null &&
+        String(currentRecord.createdDate).trim() !== '' &&
+        !String(currentRecord.createdDate).trim().startsWith('0001-01-01')
+      ) {
+        mergedPayload.createdDate = currentRecord.createdDate
+      }
+      delete mergedPayload.assignedTeamId
+      delete mergedPayload.AssignedTeamId
+      delete mergedPayload.assignees
+      delete mergedPayload.createdBy
+      delete mergedPayload.CreatedBy
+
+      Object.keys(scalars).forEach((key) => {
+        if (scalars[key] === null) {
+          const lowerKey = normalizeSoKey(key)
+          mergedPayload[key] = SERVICE_ORDER_NUMERIC_OR_DATE_KEYS.has(lowerKey) ? null : ''
+        }
+      })
+
+      const v1Form = buildServiceOrderMultipartFormData({
+        payload: mergedPayload,
+        files,
+        removed,
+        existingImages: normalizedExisting,
+        isAuditField: (k) => ['createdby', 'rowversion', 'timestamp'].includes(normalizeSoKey(k))
+      })
+      return await apiClient.put(`/ServiceOrders/${id}`, v1Form, stripFormContentType(reqConfig))
+    }
   },
   updateServiceOrder(id, data, config = {}) {
     return this.patchServiceOrder(id, data, config)

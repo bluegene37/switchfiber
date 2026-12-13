@@ -327,6 +327,7 @@
 
         <!-- <div class="min-w-0 flex-grow-1 w-100"> -->
         <div class="sfa-location-split-content min-w-0">
+          <!--
           <DynamicApiTable
             ref="apiTableRef"
             endpoint="ServiceOrders"
@@ -344,6 +345,27 @@
             @reset-filters="clearAllFilters"
             @select-status="onSelectStatus"
             @mutated="onTableMutated"
+          />
+          -->
+          <!-- Gene - Dec, 13, 2026: handle @created so new Service Orders are not hidden behind active filters -->
+          <DynamicApiTable
+            ref="apiTableRef"
+            endpoint="ServiceOrders"
+            :filter-params="activeFilterParams"
+            :client-filters="clientFilters"
+            client-status-filter
+            status-field="visitStatus"
+            :status-label="selectedStatus"
+            :show-top-bar="false"
+            :hide-create-button="false"
+            :create-button-in-toolbar="false"
+            hide-status-filter
+            sync-url-query
+            create-button-label="Create Service Order"
+            @reset-filters="clearAllFilters"
+            @select-status="onSelectStatus"
+            @mutated="onTableMutated"
+            @created="onCreated"
           />
         </div>
       </div>
@@ -390,6 +412,9 @@ import LocationFilterControls from '../components/LocationFilterControls.vue'
 import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
 import { useLocationFilter } from '../composables/useLocationFilter'
 import { isV2SupportedClientFilterField } from '../utils/v2ReadApi'
+// Gene - Dec, 13, 2026: helpers to drop filters hiding a newly created Service Order
+import { createdRecordHiddenBy } from '../utils/createdRecordVisibility'
+import { matchesLocationFilter } from '../utils/locationCatalog'
 // Gene - Dec, 13, 2026: ServiceOrders v2 summary store/helper for live KPI cards
 import { useServiceOrderStore } from '../stores/serviceOrders'
 import { getServiceOrderSummaryBucketCount } from '../services/serviceOrders'
@@ -915,6 +940,38 @@ const clearAllFilters = () => {
   selectedAssignedUserId.value = null
   clearLocation()
   resetDateFilters()
+}
+
+// Gene - Dec, 13, 2026: clear filters that would hide a newly created Service Order right after save
+const onCreated = ({ payload } = {}) => {
+  const { hidden } = createdRecordHiddenBy({
+    createdStatus: payload?.visitStatus,
+    activeStatus: selectedStatus.value,
+    fromDate: fromDate.value,
+    toDate: toDate.value
+  })
+  if (
+    hasLocationFilter.value &&
+    payload &&
+    !matchesLocationFilter(payload, { city: selectedCity.value, barangay: selectedBarangay.value })
+  ) {
+    clearLocation()
+  }
+  const createdEmail = String(payload?.assignedEmail || '').trim().toLowerCase()
+  if (selectedAssignedEmail.value && String(selectedAssignedEmail.value).trim().toLowerCase() !== createdEmail) {
+    selectedAssignedEmail.value = null
+  }
+  if (selectedAssignedTeamId.value && Number(payload?.assignedTeamId) !== Number(selectedAssignedTeamId.value)) {
+    selectedAssignedTeamId.value = null
+  }
+  if (selectedAssignedUserId.value) {
+    selectedAssignedUserId.value = null
+  }
+  if (!hidden) return
+  clearAllFilters()
+  if (isDedicatedStatusRoute.value) {
+    router.push({ path: '/service-orders' })
+  }
 }
 
 // Gene - Nov, 28, 2026: Preload centralized /api/Status options on ServiceOrderList mount

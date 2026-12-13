@@ -14614,13 +14614,24 @@ const isHiddenJobOrderFormField = (col) => {
   return norm === 'remarks' || norm === 'statusremarks'
 }
 
+// Gene - Dec, 13, 2026: hide raw assignedTeamId from JO/SO forms since teams use the Assign dialog
+const isHiddenWorkFormField = (col) => {
+  if (!col || !isWorkAssignableEndpoint.value) return false
+  return normalizeColKey(col) === 'assignedteamid'
+}
+
 // Filter out system-generated fields (id, created/modified dates & times, createdBy/modifiedBy, rowVersion) from forms
 const formColumns = computed(() => {
   /*
   const list = allRawColumns.value.filter(col => !isAuditField(col))
   */
-  // Gene - Nov, 14, 2026: Exclude hidden Job Order form fields (Remarks, Status Remarks) from Create, Edit, and Quick Fields forms
-  const list = allRawColumns.value.filter(col => !isAuditField(col)).filter(col => !isHiddenJobOrderFormField(col))
+  // // Gene - Nov, 14, 2026: Exclude hidden Job Order form fields (Remarks, Status Remarks) from Create, Edit, and Quick Fields forms
+  // const list = allRawColumns.value.filter(col => !isAuditField(col)).filter(col => !isHiddenJobOrderFormField(col))
+  // Gene - Dec, 13, 2026: also hide raw assignedTeamId from JO/SO forms
+  const list = allRawColumns.value
+    .filter(col => !isAuditField(col))
+    .filter(col => !isHiddenJobOrderFormField(col))
+    .filter(col => !isHiddenWorkFormField(col))
 
   // If username field exists, inject email immediately after username for 2-column alignment
   const usernameIndex = list.findIndex(c => c.toLowerCase() === 'username')
@@ -23228,12 +23239,43 @@ const saveData = async () => {
     //     }
     //   }
     // }
-    // Gene - Dec, 13, 2026: sync team/user assignees after v2 ServiceOrder create returns created.id (images already sent in POST)
+    // // Gene - Dec, 13, 2026: sync team/user assignees after v2 ServiceOrder create returns created.id (images already sent in POST)
+    // else if (isServiceOrderEndpoint.value) {
+    //   const createdObj = unwrapApiPayload(createRes)
+    //   const createdId = getRecordId(createdObj)
+    //   if (createdId) {
+    //     recordImagesCache.delete(`so:${createdId}`)
+    //     const createAssignees = resolveServiceOrderCreateAssignees(payload, {
+    //       teamsById: teamsStore.teamsById,
+    //       teamsByEmail: teamsStore.teamsByEmail,
+    //       usersByEmail: teamsStore.usersByEmail
+    //     })
+    //     if (createAssignees.length > 0) {
+    //       try {
+    //         await AssignmentsV2Service.updateEntityAssignments('ServiceOrders', createdId, createAssignees)
+    //       } catch (soAssignErr) {
+    //         console.warn('[DynamicApiTable] Post-create ServiceOrder assignment warning:', soAssignErr)
+    //       }
+    //     }
+    //   }
+    // }
+    // Gene - Dec, 13, 2026: warn if v1 image fallback failed and ensure team options are loaded before syncing SO assignees
     else if (isServiceOrderEndpoint.value) {
+      if (createRes?._v1ImageUploadError) {
+        toast.add({
+          severity: 'warn',
+          summary: 'Images not uploaded',
+          detail: 'Service Order was created, but uploading attached images failed. You can retry by editing the record.',
+          life: 6000
+        })
+      }
       const createdObj = unwrapApiPayload(createRes)
       const createdId = getRecordId(createdObj)
       if (createdId) {
         recordImagesCache.delete(`so:${createdId}`)
+        if ((payload.assignedEmail || payload.assignedTeamId) && !teamsStore.isLoadedOptions) {
+          await teamsStore.loadAssignmentOptions().catch(() => {})
+        }
         const createAssignees = resolveServiceOrderCreateAssignees(payload, {
           teamsById: teamsStore.teamsById,
           teamsByEmail: teamsStore.teamsByEmail,
@@ -24743,9 +24785,19 @@ const detectEditConflict = async () => {
     // current = isServiceOrderEndpoint.value
     //   ? await CrudService.getByIdV2(props.endpoint, lookupId, getByIdConfig)
     //   : await CrudService.getById(props.endpoint, lookupId, getByIdConfig)
-    // Gene - Dec, 13, 2026: also read fresh /v2/BillingDetails/{id} for BillingDetails conflict check
+    // // Gene - Dec, 13, 2026: also read fresh /v2/BillingDetails/{id} for BillingDetails conflict check
+    // current = isServiceOrderEndpoint.value
+    //   ? await CrudService.getByIdV2(props.endpoint, lookupId, getByIdConfig)
+    //   : (isBillingEndpoint.value
+    //       ? await BillingDetailService.getBillingDetailByIdV2(lookupId, { fresh: true }, getByIdConfig)
+    //       : await CrudService.getById(props.endpoint, lookupId, getByIdConfig))
+    // Gene - Dec, 13, 2026: bypass 15s v2 cache on ServiceOrders conflict check
+    const soConflictConfig = {
+      ...getByIdConfig,
+      params: { ...(getByIdConfig.params || {}), fresh: true }
+    }
     current = isServiceOrderEndpoint.value
-      ? await CrudService.getByIdV2(props.endpoint, lookupId, getByIdConfig)
+      ? await CrudService.getByIdV2(props.endpoint, lookupId, soConflictConfig)
       : (isBillingEndpoint.value
           ? await BillingDetailService.getBillingDetailByIdV2(lookupId, { fresh: true }, getByIdConfig)
           : await CrudService.getById(props.endpoint, lookupId, getByIdConfig))
@@ -24768,8 +24820,11 @@ const detectEditConflict = async () => {
     return before !== now
   })
   */
-  // Gene - Nov 6, 2026: Ignore read-only/disabled fields and server-computed audit/balance fields in detectEditConflict to prevent false edit conflict alerts
-  const unwrappedCurrent = unwrapApiPayload(current)
+  // // Gene - Nov 6, 2026: Ignore read-only/disabled fields and server-computed audit/balance fields in detectEditConflict to prevent false edit conflict alerts
+  // const unwrappedCurrent = unwrapApiPayload(current)
+  // Gene - Dec, 13, 2026: normalize ServiceOrder before conflict comparison so shifted rows match editBaseSnapshot
+  const rawCurrent = unwrapApiPayload(current)
+  const unwrappedCurrent = isServiceOrderEndpoint.value ? normalizeServiceOrder(rawCurrent) : rawCurrent
   const changed = formColumns.value.filter(col => {
     if (getFieldType(col) === 'password' || isAuditField(col)) return false
     if (getFieldType(col) === 'image_upload' || getFieldType(col) === 'inventory_item_image') return false
@@ -25314,7 +25369,22 @@ const saveEdit = async () => {
     // Legacy inline FormData time serialization (kept commented for git history parity):
     // const serializedTime = serializeTimeForPayload(val, payload.assignedDate || payload.dateInstalled || null)
     */
-    // Gene - Dec, 13, 2026: build partial PATCH /api/v2/ServiceOrders/{id} body without re-uploading unchanged images
+    // // Gene - Dec, 13, 2026: build partial PATCH /api/v2/ServiceOrders/{id} body without re-uploading unchanged images
+    // } else if (isServiceOrderEndpoint.value) {
+    //   const soPatchInput = {
+    //     ...payload,
+    //     modifiedBy: loggedInUserId,
+    //     userEmail: authStore.user?.email || payload.userEmail || currentUserEmail
+    //   }
+    //   finalPayload = buildServiceOrderPatchRequest({
+    //     payload: soPatchInput,
+    //     files: selectedFilesByCol.value.edit || {},
+    //     removed: removedImagesByCol.value.edit || {},
+    //     serializeTime: serializeTimeForPayload,
+    //     getFieldType,
+    //     isAuditField
+    //   })
+    // Gene - Dec, 13, 2026: diff ServiceOrder edit against editBaseSnapshot so unchanged fields stay omitted and cleared fields send null/empty
     } else if (isServiceOrderEndpoint.value) {
       const soPatchInput = {
         ...payload,
@@ -25323,6 +25393,7 @@ const saveEdit = async () => {
       }
       finalPayload = buildServiceOrderPatchRequest({
         payload: soPatchInput,
+        baseSnapshot: editBaseSnapshot.value || null,
         files: selectedFilesByCol.value.edit || {},
         removed: removedImagesByCol.value.edit || {},
         serializeTime: serializeTimeForPayload,
@@ -25742,13 +25813,44 @@ const saveEdit = async () => {
     const paymentTxnId = isPaymentEndpoint.value
       ? String(finalPayload?.transactionID || editBaseSnapshot.value?.transactionID || payload?.transactionID || '').trim()
       : ''
+    // const updateReqConfig = {
+    //   ...(paymentTxnId ? { params: { transactionid: finalPayload.transactionID || editBaseSnapshot.value?.transactionID || paymentTxnId } } : {})
+    // }
+    // // await CrudService.update(props.endpoint, updatedId, finalPayload, updateReqConfig)
+    // // Gene - Dec, 13, 2026: patch ServiceOrders via /api/v2/ServiceOrders/{id}
+    // if (isServiceOrderEndpoint.value) {
+    //   await ServiceOrderService.patchServiceOrder(updatedId, finalPayload, updateReqConfig)
+    // } else {
+    //   await CrudService.update(props.endpoint, updatedId, finalPayload, updateReqConfig)
+    // }
+    // Gene - Dec, 13, 2026: pass baseRecord for v1 fallback and sync v2 assignments when assignedEmail changes on edit
     const updateReqConfig = {
-      ...(paymentTxnId ? { params: { transactionid: finalPayload.transactionID || editBaseSnapshot.value?.transactionID || paymentTxnId } } : {})
+      ...(paymentTxnId ? { params: { transactionid: finalPayload.transactionID || editBaseSnapshot.value?.transactionID || paymentTxnId } } : {}),
+      ...(isServiceOrderEndpoint.value ? { v1Fallback: { baseRecord: editBaseSnapshot.value || null } } : {})
     }
-    // await CrudService.update(props.endpoint, updatedId, finalPayload, updateReqConfig)
-    // Gene - Dec, 13, 2026: patch ServiceOrders via /api/v2/ServiceOrders/{id}
     if (isServiceOrderEndpoint.value) {
       await ServiceOrderService.patchServiceOrder(updatedId, finalPayload, updateReqConfig)
+      const prevEmail = String(editBaseSnapshot.value?.assignedEmail ?? editBaseSnapshot.value?.assigned_email ?? '').trim().toLowerCase()
+      const nextEmail = String(payload?.assignedEmail ?? payload?.assigned_email ?? '').trim().toLowerCase()
+      if (prevEmail !== nextEmail) {
+        try {
+          if (!teamsStore.isLoadedOptions) {
+            await teamsStore.loadAssignmentOptions().catch(() => {})
+          }
+          const editAssignees = nextEmail
+            ? resolveServiceOrderCreateAssignees({
+                assignedEmail: nextEmail
+              }, {
+                teamsById: teamsStore.teamsById,
+                teamsByEmail: teamsStore.teamsByEmail,
+                usersByEmail: teamsStore.usersByEmail
+              })
+            : []
+          await teamsStore.saveEntityAssignments('ServiceOrders', updatedId, editAssignees)
+        } catch (soAssignErr) {
+          console.warn('[DynamicApiTable] Post-edit ServiceOrder assignment warning:', soAssignErr)
+        }
+      }
     } else {
       await CrudService.update(props.endpoint, updatedId, finalPayload, updateReqConfig)
     }
@@ -26957,7 +27059,35 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
     ? await resolveExistingImagesForQuickStatus(record, recordId)
     : {}
 
-  const { payload, config, effectiveStatus, method } = buildQuickStatusUpdateRequest({
+  // const { payload, config, effectiveStatus, method } = buildQuickStatusUpdateRequest({
+  //   endpoint: props.endpoint,
+  //   record,
+  //   recordId,
+  //   col,
+  //   nextStatus,
+  //   context: {
+  //     loggedInUserId,
+  //     numericUserId,
+  //     currentUserEmail,
+  //     authUserEmail: authStore.user?.email || '',
+  //     processedBy: getLoggedInProcessedBy() || loggedInUserId,
+  //     userDisplayName,
+  //     nowIso,
+  //     localTimestamp,
+  //     normalizePhone: normalizePhoneNumber,
+  //     normalizeAgreement: normalizeAgreementValue,
+  //     capStr,
+  //     buildJobOrderPayload,
+  //     applyJobOrderCreationAudit,
+  //     buildBillingPayload,
+  //     existingImages,
+  //     serializeTime: serializeTimeForPayload,
+  //     getFieldType,
+  //     isAuditField
+  //   }
+  // })
+  // Gene - Dec, 13, 2026: pass record as v1Fallback.baseRecord on ServiceOrders quick status
+  const { payload, config: quickStatusReqConfig, effectiveStatus, method } = buildQuickStatusUpdateRequest({
     endpoint: props.endpoint,
     record,
     recordId,
@@ -26984,6 +27114,9 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
       isAuditField
     }
   })
+  const config = isServiceOrderEndpoint.value
+    ? { ...(quickStatusReqConfig || {}), v1Fallback: { baseRecord: record } }
+    : quickStatusReqConfig
 
   // await CrudService.update(props.endpoint, recordId, payload, config)
   // Gene - Dec, 13, 2026: route ServiceOrders quick status through PATCH /api/v2/ServiceOrders/{id}

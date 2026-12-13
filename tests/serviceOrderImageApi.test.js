@@ -822,4 +822,241 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
       apiClient.defaults.adapter = origAdapter
     }
   })
+
+  // Gene - Dec, 13, 2026: test v2->v1 fallbacks, diff PATCH with clears, team-first assignee matching, and UI wiring
+  test('ServiceOrderService falls back from v2 to v1 on 404/405 for images, summary, create, and patch without swallowing real errors', async () => {
+    const origGet = apiClient.get
+    const origPost = apiClient.post
+    const origPatch = apiClient.patch
+    const origPut = apiClient.put
+    const calls = []
+
+    const httpErr = (status, message = `HTTP ${status}`) => {
+      const e = new Error(message)
+      e.status = status
+      return e
+    }
+
+    try {
+      // 1. getServiceOrderImages: 404 -> GET /ServiceOrders/{id}/GetServiceOrderImage
+      apiClient.get = async (url, cfg) => {
+        calls.push({ method: 'GET', url, params: cfg?.params || null })
+        if (url === '/v2/ServiceOrders/55/images') throw httpErr(404)
+        if (url === '/ServiceOrders/55/GetServiceOrderImage') {
+          return {
+            clientSignatureFile: null,
+            image1File: { fileContents: 'QQ==', contentType: 'image/png' },
+            image2File: null,
+            image3File: null,
+            houseFrontPictureFile: null
+          }
+        }
+        if (url === '/v2/ServiceOrders/summary') throw httpErr(404)
+        if (url === '/v2/ServiceOrders') {
+          const p = cfg?.params || {}
+          if (p.supportStatus === 'For Visit') return { items: [], totalCount: 8 }
+          if (p.supportStatus === 'Resolved') return { items: [], totalCount: 4 }
+          if (p.visitStatus === 'Done') return { items: [], totalCount: 4 }
+          if (p.visitStatus === 'Reschedule') return { items: [], totalCount: 2 }
+          if (p.visitStatus === 'Failed') return { items: [], totalCount: 1 }
+          if (p.visitStatus === 'inprogress') return { items: [], totalCount: 1 }
+          if (p.visitStatus === 'Scheduled') return { items: [], totalCount: 1 }
+          if (p.visitStatus === 'Dispatched') return { items: [], totalCount: 0 }
+          return { items: [], totalCount: 12 }
+        }
+        if (url === '/v2/ServiceOrders/55') {
+          return {
+            id: 55,
+            createdDate: '2026-12-01T00:00:00',
+            accountNumber: '202300055',
+            fullName: 'Maria Cruz',
+            visitStatus: 'Scheduled',
+            supportStatus: 'For Visit',
+            assignedDate: '2026-12-10T00:00:00',
+            assignedTeamId: 9
+          }
+        }
+        throw httpErr(500, 'Unexpected URL')
+      }
+
+      const imgs = await ServiceOrderService.getServiceOrderImages(55)
+      assert.equal(imgs.image1File.contentType, 'image/png')
+      assert.ok(calls.some(c => c.url === '/ServiceOrders/55/GetServiceOrderImage'))
+
+      // 2. getServiceOrderSummary: 404 -> parallel count probes
+      const summary = await ServiceOrderService.getServiceOrderSummary()
+      assert.equal(summary.totalServiceOrders, 12)
+      assert.deepEqual(summary.bySupportStatus, [
+        { key: 'For Visit', count: 8 },
+        { key: 'Resolved', count: 4 }
+      ])
+      const unassignedBucket = summary.byVisitStatus.find(b => b.key === 'Unassigned')
+      assert.equal(unassignedBucket?.count, 3)
+
+      // 3. createServiceOrder: 405 -> POST /ServiceOrders + follow-up PUT /ServiceOrders/{id} when files attached
+      const createImg = new Blob(['img-bytes'], { type: 'image/png' })
+      createImg.name = 'evidence.png'
+      const createForm = new FormData()
+      createForm.append('accountNumber', '202300055')
+      createForm.append('fullName', 'Maria Cruz')
+      createForm.append('assignedTeamId', '9')
+      createForm.append('image1', createImg, 'evidence.png')
+
+      apiClient.post = async (url, data, cfg) => {
+        calls.push({ method: 'POST', url, data, cfg })
+        if (url === '/v2/ServiceOrders') throw httpErr(405)
+        if (url === '/ServiceOrders') return { id: 88, createdDate: '2026-12-13T10:00:00Z' }
+        throw httpErr(500)
+      }
+      apiClient.put = async (url, data, cfg) => {
+        calls.push({ method: 'PUT', url, data, cfg })
+        return { id: 88 }
+      }
+
+      const created = await ServiceOrderService.createServiceOrder(createForm)
+      assert.equal(created.id, 88)
+      const v1Post = calls.find(c => c.method === 'POST' && c.url === '/ServiceOrders')
+      assert.ok(v1Post, 'must fall back to POST /ServiceOrders')
+      assert.equal('assignedTeamId' in v1Post.data, false, 'v1 POST must strip assignedTeamId')
+      const v1FollowPut = calls.find(c => c.method === 'PUT' && c.url === '/ServiceOrders/88')
+      assert.ok(v1FollowPut, 'must follow up with multipart PUT /ServiceOrders/88 for files')
+      assert.ok(v1FollowPut.data instanceof FormData)
+      assert.ok(v1FollowPut.data.get('Image1') instanceof Blob, 'v1 multipart PUT uses PascalCase Image1')
+
+      // 4. patchServiceOrder: 405 -> fresh GET + existing images + merged v1 multipart PUT
+      apiClient.patch = async (url, data, cfg) => {
+        calls.push({ method: 'PATCH', url, data, cfg })
+        throw httpErr(405)
+      }
+      await ServiceOrderService.patchServiceOrder(55, {
+        visitStatus: 'Done',
+        assignedDate: null,
+        visitRemarks: '',
+        modifiedBy: '2',
+        userEmail: 'admin@switchfiber.ph'
+      })
+      const v1PatchPut = calls.find(c => c.method === 'PUT' && c.url === '/ServiceOrders/55')
+      assert.ok(v1PatchPut, 'must fall back to PUT /ServiceOrders/55')
+      assert.ok(v1PatchPut.data instanceof FormData)
+      assert.equal(v1PatchPut.data.get('visitStatus'), 'Done')
+      assert.equal(v1PatchPut.data.get('fullName'), 'Maria Cruz')
+      assert.equal(v1PatchPut.data.has('assignedDate'), false, 'cleared date is omitted in v1 FormData')
+      assert.equal(v1PatchPut.data.get('visitRemarks'), '', 'cleared text field sends empty string')
+      assert.equal(v1PatchPut.data.has('assignedTeamId'), false, 'v1 PUT must strip assignedTeamId')
+      assert.ok(v1PatchPut.data.get('Image1') instanceof Blob, 'existing v1 Image1 must be preserved')
+
+      // 5. Real 409 / 400 errors must NOT trigger v1 fallback
+      const callCountBefore = calls.length
+      apiClient.patch = async (url, data, cfg) => {
+        calls.push({ method: 'PATCH', url, data, cfg })
+        throw httpErr(409, 'Conflict')
+      }
+      await assert.rejects(
+        () => ServiceOrderService.patchServiceOrder(55, { visitStatus: 'Done' }),
+        (e) => e.status === 409
+      )
+      assert.equal(calls.length, callCountBefore + 1, '409 must not fall back to v1 PUT')
+    } finally {
+      apiClient.get = origGet
+      apiClient.post = origPost
+      apiClient.patch = origPatch
+      apiClient.put = origPut
+    }
+  })
+
+  test('buildServiceOrderPatchRequest diffs against baseSnapshot, parses numbers, and emits null/empty clears', () => {
+    const baseSnapshot = {
+      id: 17309,
+      fullName: 'Mary Joy C Vergara',
+      visitRemarks: 'Initial note',
+      assignedDate: new Date(2026, 11, 9),
+      startTimestamp: new Date(2026, 11, 9, 9, 30, 0),
+      serviceCharge: '1500',
+      itemQuantity1: '2',
+      duration: '45 mins',
+      visitStatus: 'Scheduled',
+      modifiedBy: '1',
+      userEmail: 'old@switchfiber.ph'
+    }
+
+    const patch = buildServiceOrderPatchRequest({
+      payload: {
+        ...baseSnapshot,
+        visitRemarks: '',
+        assignedDate: null,
+        startTimestamp: null,
+        serviceCharge: '0',
+        itemQuantity1: null,
+        duration: '60 mins',
+        modifiedBy: '2',
+        userEmail: 'admin@switchfiber.ph'
+      },
+      baseSnapshot,
+      serializeTime: (val, d) => {
+        if (!val) return null
+        const h = String(val.getHours()).padStart(2, '0')
+        const m = String(val.getMinutes()).padStart(2, '0')
+        return `2026-12-09T${h}:${m}:00`
+      },
+      getFieldType: (k) => {
+        if (k === 'assignedDate') return 'date'
+        if (k === 'startTimestamp') return 'time'
+        return 'text'
+      },
+      isAuditField: (k) => ['id', 'createdby', 'createddate', 'modifiedby', 'modifieddate'].includes(k.toLowerCase())
+    })
+
+    assert.equal(patch instanceof FormData, false)
+    assert.equal('fullName' in patch, false, 'unchanged scalar must be omitted')
+    assert.equal('visitStatus' in patch, false, 'unchanged status must be omitted')
+    assert.equal(patch.visitRemarks, '', 'cleared text field must emit empty string')
+    assert.equal(patch.assignedDate, null, 'cleared date field must emit null')
+    assert.equal(patch.startTimestamp, null, 'cleared time field must emit null')
+    assert.equal(patch.serviceCharge, 0, 'serviceCharge "0" must serialize as numeric 0')
+    assert.equal(patch.itemQuantity1, null, 'cleared itemQuantity1 must emit null')
+    assert.equal(patch.duration, '60 mins', 'duration must remain a string')
+    assert.equal(patch.modifiedBy, '2')
+    assert.equal(patch.userEmail, 'admin@switchfiber.ph')
+  })
+
+  test('resolveServiceOrderCreateAssignees prefers TEAM over legacy USER sharing the same email', () => {
+    const usersByEmail = new Map([
+      ['office@switchfiber.ph', { id: 46, email: 'office@switchfiber.ph' }],
+      ['tech1@switchfiber.ph', { id: 12, email: 'tech1@switchfiber.ph' }]
+    ])
+    const teamsByEmail = new Map([
+      ['office@switchfiber.ph', { id: 9, email: 'office@switchfiber.ph' }]
+    ])
+
+    assert.deepEqual(
+      resolveServiceOrderCreateAssignees({ assignedEmail: 'office@switchfiber.ph' }, { usersByEmail, teamsByEmail }),
+      [{ assigneeType: 'TEAM', teamId: 9, isPrimary: true }]
+    )
+    assert.deepEqual(
+      resolveServiceOrderCreateAssignees({ assignedEmail: 'tech1@switchfiber.ph' }, { usersByEmail, teamsByEmail }),
+      [{ assigneeType: 'USER', userId: 12, isPrimary: true }]
+    )
+    assert.deepEqual(
+      resolveServiceOrderCreateAssignees({ assignedTeamId: 9, assignedEmail: 'office@switchfiber.ph' }, { usersByEmail, teamsByEmail }),
+      [{ assigneeType: 'TEAM', teamId: 9, isPrimary: true }]
+    )
+  })
+
+  test('DynamicApiTable and ServiceOrderList wire diff PATCH, form exclusion, fresh conflict check, edit assignments, and @created reset', async () => {
+    const fs = await import('node:fs')
+    const tableContent = fs.readFileSync('src/components/DynamicApiTable.vue', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    const soViewContent = fs.readFileSync('src/views/ServiceOrderList.vue', 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+
+    assert.ok(tableContent.includes('baseSnapshot: editBaseSnapshot.value || null'), 'saveEdit must pass editBaseSnapshot to buildServiceOrderPatchRequest')
+    assert.ok(tableContent.includes('isHiddenWorkFormField'), 'DynamicApiTable must hide raw assignedTeamId on JO/SO forms')
+    assert.ok(tableContent.includes('isServiceOrderEndpoint.value ? normalizeServiceOrder(rawCurrent) : rawCurrent'), 'detectEditConflict must normalize ServiceOrder records')
+    assert.ok(tableContent.includes('soConflictConfig'), 'detectEditConflict must pass fresh: true for ServiceOrders')
+    assert.ok(tableContent.includes("teamsStore.saveEntityAssignments('ServiceOrders', updatedId, editAssignees)"), 'saveEdit must sync assignments when assignedEmail changes')
+    assert.ok(soViewContent.includes('@created="onCreated"'), 'ServiceOrderList must handle @created')
+    assert.ok(soViewContent.includes('createdRecordHiddenBy('), 'ServiceOrderList onCreated must check createdRecordHiddenBy')
+  })
 })
