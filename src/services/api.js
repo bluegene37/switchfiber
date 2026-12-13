@@ -172,12 +172,89 @@ apiClient.interceptors.request.use((config) => {
   return Promise.reject(error)
 })
 */
-// Gene - Nov 6, 2026: Delete Content-Type header on FormData payloads so browser XHR / fetch automatically sets multipart/form-data with the dynamic boundary delimiter (preventing 400 Missing content-type boundary error)
+// Gene - Dec, 13, 2026: attach X-App-Source and X-Actor-Email on /api/v2 writes so audit logs record admin identity
+export const readStoredActorEmail = () => {
+  try {
+    const raw =
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('user') : null) ||
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('user') : null)
+    if (!raw || raw === 'null' || raw === 'undefined') return ''
+    const user = JSON.parse(raw)
+    if (!user || typeof user !== 'object') return ''
+    const email = user.email || user.userEmail || (String(user.username || '').includes('@') ? user.username : '')
+    return String(email || '').trim()
+  } catch {
+    return ''
+  }
+}
+
+export const buildV2AuditHeaders = (actorEmailOverride = '') => {
+  const email = String(actorEmailOverride || readStoredActorEmail() || '').trim()
+  return {
+    'X-App-Source': 'ADMIN_PORTAL',
+    ...(email ? { 'X-Actor-Email': email } : {})
+  }
+}
+
+export const isV2WriteRequest = (config = {}) => {
+  const method = String(config?.method || 'get').trim().toLowerCase()
+  if (!['post', 'put', 'patch', 'delete'].includes(method)) return false
+  const url = String(config?.url || '').trim()
+  return /^\/?(?:api\/)?v2(\/|$)/i.test(url)
+}
+
+const setHeaderIfMissing = (headers, key, value) => {
+  if (!headers || !value) return
+  if (typeof headers.has === 'function' && typeof headers.set === 'function') {
+    if (!headers.has(key)) headers.set(key, value)
+    return
+  }
+  const lowerKey = key.toLowerCase()
+  const exists = Object.keys(headers).some(k => k.toLowerCase() === lowerKey && String(headers[k] ?? '').trim() !== '')
+  if (!exists) headers[key] = value
+}
+
+// // Gene - Nov 6, 2026: Delete Content-Type header on FormData payloads so browser XHR / fetch automatically sets multipart/form-data with the dynamic boundary delimiter (preventing 400 Missing content-type boundary error)
+// apiClient.interceptors.request.use((config) => {
+//   const token = (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null) ||
+//     (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('token') : null)
+//   if (token && typeof token === 'string' && token.trim()) {
+//     config.headers.Authorization = `Bearer ${token.trim()}`
+//   }
+//   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+//     if (config.headers) {
+//       if (typeof config.headers.delete === 'function') {
+//         config.headers.delete('Content-Type')
+//         config.headers.delete('content-type')
+//       } else {
+//         delete config.headers['Content-Type']
+//         delete config.headers['content-type']
+//       }
+//     }
+//   }
+//   // Only reads are cancellable — a mutation must never be killed mid-flight.
+//   // A caller-supplied signal is left alone.
+//   if ((config.method || 'get').toLowerCase() === 'get' && config.cancelOnNavigate !== false && !config.signal) {
+//     const controller = new AbortController()
+//     config.signal = controller.signal
+//     config._navAbortController = controller
+//     navCancellable.add(controller)
+//   }
+//   return config
+// }, (error) => {
+//   return Promise.reject(error)
+// })
+// Gene - Dec, 13, 2026: inject v2 audit headers on /v2/ write calls alongside token, FormData, and nav-abort rules
 apiClient.interceptors.request.use((config) => {
   const token = (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null) ||
     (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('token') : null)
   if (token && typeof token === 'string' && token.trim()) {
     config.headers.Authorization = `Bearer ${token.trim()}`
+  }
+  if (isV2WriteRequest(config)) {
+    if (!config.headers) config.headers = {}
+    const auditHeaders = buildV2AuditHeaders()
+    Object.entries(auditHeaders).forEach(([key, val]) => setHeaderIfMissing(config.headers, key, val))
   }
   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
     if (config.headers) {

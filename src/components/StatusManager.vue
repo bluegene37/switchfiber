@@ -144,19 +144,35 @@
           </div>
         </template>
       </Column>
-      <Column v-if="!readOnly" header="" style="width: 4rem;" align-frozen="right" frozen>
+      <!-- <Column v-if="!readOnly" header="" style="width: 4rem;" align-frozen="right" frozen> -->
+      <!-- Gene - Dec, 13, 2026: keep action column visible even in read-only so History stays accessible -->
+      <Column header="" style="width: 6rem;" align-frozen="right" frozen>
         <template #body="{ data }">
-          <Button
-            type="button"
-            icon="pi pi-pencil"
-            severity="secondary"
-            text
-            rounded
-            size="small"
-            v-tooltip.top="'Edit status'"
-            :aria-label="`Edit ${data.description || data.name}`"
-            @click="openEdit(data)"
-          />
+          <div class="d-flex align-items-center justify-content-end gap-1">
+            <Button
+              type="button"
+              icon="pi pi-history"
+              severity="secondary"
+              text
+              rounded
+              size="small"
+              v-tooltip.top="'Audit History'"
+              :aria-label="`History for ${data.description || data.name}`"
+              @click="openAuditHistory(data)"
+            />
+            <Button
+              v-if="!readOnly"
+              type="button"
+              icon="pi pi-pencil"
+              severity="secondary"
+              text
+              rounded
+              size="small"
+              v-tooltip.top="'Edit status'"
+              :aria-label="`Edit ${data.description || data.name}`"
+              @click="openEdit(data)"
+            />
+          </div>
         </template>
       </Column>
     </DataTable>
@@ -270,6 +286,16 @@
         </div>
       </form>
     </Dialog>
+
+    <!-- Gene - Dec, 13, 2026: audit history drawer for Status records -->
+    <AuditHistoryDrawer
+      v-model:open="auditDrawer.open"
+      :entity="auditDrawer.entity"
+      :record-id="auditDrawer.recordId"
+      :record-key="auditDrawer.recordKey"
+      :title="auditDrawer.title"
+      @close="closeAuditHistory"
+    />
   </div>
 </template>
 
@@ -286,6 +312,9 @@ import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import StatusColorField from './StatusColorField.vue'
+// Gene - Dec, 13, 2026: audit history drawer and target resolver for Status rows
+import AuditHistoryDrawer from './AuditHistoryDrawer.vue'
+import { resolveAuditTargetForRow } from '../utils/auditTrail'
 import { useStatusStore } from '../stores/statuses'
 import { useAuthStore } from '../stores/auth'
 import {
@@ -346,6 +375,23 @@ const swatch = (color) => getStatusSwatchColor(color)
 const rowClass = (row) => (row.isEnabled === false ? 'sfa-status-row-disabled' : '')
 
 const reload = () => statusStore.loadStatuses({ force: true })
+
+// Gene - Dec, 13, 2026: Status audit drawer state
+const auditDrawer = ref({
+  open: false,
+  entity: 'Status',
+  recordId: '',
+  recordKey: '',
+  title: ''
+})
+const openAuditHistory = (row) => {
+  const target = resolveAuditTargetForRow('Status', row)
+  if (!target) return
+  auditDrawer.value = { open: true, ...target }
+}
+const closeAuditHistory = () => {
+  auditDrawer.value.open = false
+}
 
 // --- enable / disable ---
 const pendingKeys = ref(new Set())

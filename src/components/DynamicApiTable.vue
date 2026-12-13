@@ -1193,7 +1193,9 @@
       <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '145px' : '105px'), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '145px' : '105px') }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
       -->
       <!-- Gene - Nov, 26, 2026: Widen Actions column on RadiusUser/Subscribers for Go to Service Order & Create Service Order actions -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : ((isApplicationEndpoint || isRadiusUserEndpoint) ? '150px' : '105px'), width: isMenuEndpoint ? '150px' : ((isApplicationEndpoint || isRadiusUserEndpoint) ? '150px' : '105px') }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : ((isApplicationEndpoint || isRadiusUserEndpoint) ? '150px' : '105px'), width: isMenuEndpoint ? '150px' : ((isApplicationEndpoint || isRadiusUserEndpoint) ? '150px' : '105px') }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
+      <!-- Gene - Dec, 13, 2026: make room in Actions column for per-row Audit History button -->
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px'))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1223,6 +1225,15 @@
               v-tooltip.top="'View Details'" 
               aria-label="View Details"
               @click="openViewDialog(slotProps.data)" 
+            />
+            <!-- Gene - Dec, 13, 2026: open record origin & field diff drawer from row actions -->
+            <Button
+              v-if="isAuditedEndpoint"
+              icon="pi pi-history"
+              class="p-button-text p-button-sm p-button-rounded p-button-secondary p-0 action-row-btn sfa-tracker-row-audit-btn"
+              v-tooltip.top="'Audit History'"
+              aria-label="Audit History"
+              @click="openAuditHistory(slotProps.data)"
             />
             <!-- Gene - Nov, 16, 2026: Per-row action button on Applications to auto-locate and view the linked Job Order -->
             <!--
@@ -4906,6 +4917,16 @@
               class="p-button-outlined p-button-primary p-button-sm rounded-3 px-3"
               @click="displayViewDialog = false; openEditDialog(viewFormData.value || viewFormData)"
             />
+            <!-- Gene - Dec, 13, 2026: open AuditHistoryDrawer from View Details modal footer -->
+            <Button
+              v-if="isAuditedEndpoint"
+              label="History"
+              icon="pi pi-history"
+              severity="secondary"
+              outlined
+              class="p-button-outlined p-button-secondary p-button-sm rounded-3 px-3 sfa-tracker-view-audit-btn"
+              @click="openAuditHistory(viewFormData.value || viewFormData)"
+            />
             <template v-if="isApplicationEndpoint">
               <Button
                 v-if="getApplicationJobOrderLinkState(viewFormData) === 'linked'"
@@ -7997,6 +8018,16 @@
       @confirm="confirmProvisionBillingFromJobOrder"
       @open-existing-billing="openExistingBillingFromProvision"
     />
+
+    <!-- Gene - Dec, 13, 2026: slide-over audit history drawer for audited entities -->
+    <AuditHistoryDrawer
+      v-model:open="auditDrawerState.open"
+      :entity="auditDrawerState.entity"
+      :record-id="auditDrawerState.recordId"
+      :record-key="auditDrawerState.recordKey"
+      :title="auditDrawerState.title"
+      @close="closeAuditHistory"
+    />
   </div>
 </template>
 
@@ -8221,6 +8252,9 @@ import {
 } from '../utils/userAssignmentGuards'
 // Gene - Dec, 5, 2026: import Pack B lifecycle guards and billing readiness dialog
 import ProvisionBillingReadinessDialog from './ProvisionBillingReadinessDialog.vue'
+// Gene - Dec, 13, 2026: reusable audit history drawer and entity/row target resolver
+import AuditHistoryDrawer from './AuditHistoryDrawer.vue'
+import { isEndpointAudited, resolveAuditTargetForRow } from '../utils/auditTrail'
 import {
   evaluateCreateJobOrderKycGate,
   evaluateBillingProvisionReadiness,
@@ -8595,6 +8629,24 @@ const isStatusEndpoint = computed(() => {
   const ep = (props.endpoint || '').trim().toLowerCase()
   return ep === 'status' || ep === 'statuses'
 })
+
+// Gene - Dec, 13, 2026: thin state for AuditHistoryDrawer across audited endpoints
+const isAuditedEndpoint = computed(() => isEndpointAudited(props.endpoint))
+const auditDrawerState = ref({
+  open: false,
+  entity: '',
+  recordId: '',
+  recordKey: '',
+  title: ''
+})
+const openAuditHistory = (record) => {
+  const target = resolveAuditTargetForRow(props.endpoint, record)
+  if (!target) return
+  auditDrawerState.value = { open: true, ...target }
+}
+const closeAuditHistory = () => {
+  auditDrawerState.value.open = false
+}
 
 // Gene - Oct, 16, 2026: Added endpoint flags for Promotions, Inventory Category, Inventory Item, and Inventory Logs
 const isPromotionEndpoint = computed(() => {

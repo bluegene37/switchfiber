@@ -1,5 +1,7 @@
 // Gene - Nov, 25, 2026: Centralized REST API service, canonical type codes, and default catalog for /api/Status
-import apiClient from './api.js'
+// import apiClient from './api.js'
+// Gene - Dec, 13, 2026: also pull buildV2AuditHeaders for explicit Status write tracing
+import apiClient, { buildV2AuditHeaders } from './api.js'
 // Gene - Nov, 27, 2026: Load canonical status types and fallback catalog from saved JSON file
 import statusFallbackJson from '../data/statusFallback.json' with { type: 'json' }
 // Gene - Dec, 13, 2026: color helpers for v2 Status.color
@@ -820,6 +822,15 @@ export function summarizeStatusTypes(rows = []) {
   return [...map.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
 
+// Gene - Dec, 13, 2026: include X-App-Source and X-Actor-Email on v2 Status writes
+const withV2AuditHeaders = (config = {}) => ({
+  ...config,
+  headers: {
+    ...buildV2AuditHeaders(),
+    ...(config?.headers || {})
+  }
+})
+
 export const StatusV2Service = {
   /** GET /api/v2/Status?groupBy=type (GroupedStatusResponse). */
   getStatusesGrouped(params = {}, config = {}) {
@@ -843,14 +854,23 @@ export const StatusV2Service = {
   getStatusByIdOrCode(idOrCode, config = {}) {
     return apiClient.get(statusPathFor(idOrCode), config)
   },
+  // createStatus(data, config = {}) {
+  //   return apiClient.post(STATUS_V2_PATH, data, config)
+  // },
+  // updateStatus(idOrCode, data, config = {}) {
+  //   return apiClient.put(statusPathFor(idOrCode), data, config)
+  // },
+  // patchStatus(idOrCode, patch, config = {}) {
+  //   return apiClient.patch(statusPathFor(idOrCode), patch, config)
+  // }
   createStatus(data, config = {}) {
-    return apiClient.post(STATUS_V2_PATH, data, config)
+    return apiClient.post(STATUS_V2_PATH, data, withV2AuditHeaders(config))
   },
   updateStatus(idOrCode, data, config = {}) {
-    return apiClient.put(statusPathFor(idOrCode), data, config)
+    return apiClient.put(statusPathFor(idOrCode), data, withV2AuditHeaders(config))
   },
   patchStatus(idOrCode, patch, config = {}) {
-    return apiClient.patch(statusPathFor(idOrCode), patch, config)
+    return apiClient.patch(statusPathFor(idOrCode), patch, withV2AuditHeaders(config))
   }
 }
 

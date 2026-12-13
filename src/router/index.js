@@ -437,31 +437,38 @@ const router = createRouter({
       path: '/logs',
       redirect: '/logs/audit-trail'
     },
-    // Audit Trail (/api/LogTrail) and Error Logs (/api/LogError) each expose one
-    // unfiltered list plus three narrowing endpoints. Every route below is the
-    // same LogsView, which reads its endpoint and filter controls from the path.
+    // Gene - Dec, 13, 2026: route Audit Trail screens to v2 AuditTrailView while keeping Error Logs on LogsView
+    {
+      path: '/audit-trail',
+      redirect: '/logs/audit-trail'
+    },
+    // Audit Trail (/api/v2/AuditLogs) and Error Logs (/api/LogError).
     {
       path: '/logs/audit-trail',
       name: 'audit-trail',
-      component: () => import('../views/LogsView.vue'),
+      // component: () => import('../views/LogsView.vue'),
+      component: () => import('../views/AuditTrailView.vue'),
       meta: { requiresAuth: true, title: 'All Audit Trail' }
     },
     {
       path: '/logs/audit-trail/by-date',
       name: 'audit-trail-by-date',
-      component: () => import('../views/LogsView.vue'),
+      // component: () => import('../views/LogsView.vue'),
+      component: () => import('../views/AuditTrailView.vue'),
       meta: { requiresAuth: true, title: 'Audit Trail by Transaction Date' }
     },
     {
       path: '/logs/audit-trail/by-entity',
       name: 'audit-trail-by-entity',
-      component: () => import('../views/LogsView.vue'),
+      // component: () => import('../views/LogsView.vue'),
+      component: () => import('../views/AuditTrailView.vue'),
       meta: { requiresAuth: true, title: 'Audit Trail by Entity' }
     },
     {
       path: '/logs/audit-trail/by-user',
       name: 'audit-trail-by-user',
-      component: () => import('../views/LogsView.vue'),
+      // component: () => import('../views/LogsView.vue'),
+      component: () => import('../views/AuditTrailView.vue'),
       meta: { requiresAuth: true, title: 'Audit Trail by User' }
     },
     {
@@ -608,7 +615,12 @@ router.beforeEach(async (to, from) => {
   // Leaving a page kills its in-flight GETs. Without this, a slow API can hold
   // every connection to our origin and the lazy import of the next view queues
   // behind them — the click seems ignored until the API answers or times out.
-  if (from.matched.length > 0) {
+  // if (from.matched.length > 0) {
+  //   abortPendingNavigationRequests()
+  // }
+  // Gene - Dec, 12, 2026: only abort on real page changes; list views now router.replace the
+  // query for filters/paging and that was killing lookups still in flight on the same page
+  if (from.matched.length > 0 && to.path !== from.path) {
     abortPendingNavigationRequests()
   }
 

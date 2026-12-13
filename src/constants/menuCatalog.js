@@ -902,7 +902,9 @@ const PATH_CODE_ALIASES = new Map([
   // Gene - Nov, 25, 2026: Added path alias for Status File Maintenance
   ['/statuses', 'file-maintenance.status'],
   // Gene - Dec, 12, 2026: map /accounting redirect alias to accounting dashboard permission
-  ['/accounting', 'dashboard.accounting']
+  ['/accounting', 'dashboard.accounting'],
+  // Gene - Dec, 13, 2026: map /audit-trail redirect alias to All Audit Trail permission
+  ['/audit-trail', 'audit-trail.all']
 ])
 
 /**
