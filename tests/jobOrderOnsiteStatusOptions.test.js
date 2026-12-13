@@ -86,8 +86,12 @@ test('Create and Edit modal templates bind onsitestatus_dropdown to expected opt
   assert.notEqual(scriptStart, -1, 'DynamicApiTable.vue should contain script setup')
   const activeTemplate = src.slice(tplStart, scriptStart).replace(/<!--[\s\S]*?-->/g, '')
 
+  // const onsiteSelectMatches = [
+  //   ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'onsitestatus_dropdown'"[^>]*\/>/g)
+  // ].map(m => m[0])
+  // Gene - Dec, 13, 2026: support slotted Select components with #value/#option StatusBadge templates
   const onsiteSelectMatches = [
-    ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'onsitestatus_dropdown'"[^>]*\/>/g)
+    ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'onsitestatus_dropdown'"[^>]*?(?:\/>|>[\s\S]*?<\/Select>)/g)
   ].map(m => m[0])
 
   assert.equal(onsiteSelectMatches.length, 2, 'Expected Create and Edit onsiteStatus Select elements')

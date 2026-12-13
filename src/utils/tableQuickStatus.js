@@ -219,64 +219,162 @@ export function normalizeQuickStatusValue(rawStatus, availableOptions = [], type
  * Merges /api/Status options (or JSON fallback options when empty) with distinct raw
  * row values so both centralized statuses and legacy row values stay selectable/filterable.
  */
-export function mergeStatusOptionsWithData(apiOptions = [], rawValues = [], fallbackTypeCode = '') {
+// export function mergeStatusOptionsWithData(apiOptions = [], rawValues = [], fallbackTypeCode = '') {
+//   const primary = Array.isArray(apiOptions) && apiOptions.length > 0
+//     ? apiOptions
+//     : (fallbackTypeCode ? getFallbackStatusOptions(fallbackTypeCode) : [])
+//
+//   const out = []
+//   const seenTokens = new Set()
+//   const seenLower = new Set()
+//
+//   const pushUnique = (item) => {
+//     const isObj = item && typeof item === 'object'
+//     const rawVal = isObj ? (item.value ?? item.name ?? item.label) : item
+//     const val = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
+//     if (!val) return
+//     const lower = val.toLowerCase()
+//     const token = normalizeStatusToken(val)
+//     if (seenLower.has(lower) || (token && seenTokens.has(token))) return
+//     seenLower.add(lower)
+//     if (token) seenTokens.add(token)
+//     const label = isObj ? String(item.label ?? item.description ?? val).trim() : val
+//     out.push({ label: label || val, value: val })
+//   }
+//
+//   for (const opt of primary) {
+//     pushUnique(opt)
+//   }
+//
+//   if (Array.isArray(rawValues)) {
+//     for (const raw of rawValues) {
+//       pushUnique(raw)
+//     }
+//   }
+//
+//   return out
+// }
+//
+// /**
+//  * Builds list-view status filter tabs backed by /api/Status options and supplemented
+//  * with any extra live statuses present in the table vocabulary.
+//  */
+// export function buildStatusFilterTabs({
+//   allLabel = 'All',
+//   allIcon = 'pi-list',
+//   apiOptions = [],
+//   vocabulary = [],
+//   tabMetaByToken = {}
+// } = {}) {
+//   const tabs = [{ id: 'all', label: allLabel, value: '', icon: allIcon }]
+//   const seenTokens = new Set()
+//   const seenLower = new Set()
+//
+//   // const appendTab = (rawVal, rawLabel) => {
+//   // Gene - Dec, 13, 2026: optional swatch so tabs can show the configured status color
+//   const appendTab = (rawVal, rawLabel, swatch = '') => {
+//     const val = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
+//     if (!val) return
+//     const lower = val.toLowerCase()
+//     const token = normalizeStatusToken(val)
+//     if (seenLower.has(lower) || (token && seenTokens.has(token))) return
+//     seenLower.add(lower)
+//     if (token) seenTokens.add(token)
+//     const label = rawLabel !== null && rawLabel !== undefined ? String(rawLabel).trim() : val
+//     const meta = token && tabMetaByToken && typeof tabMetaByToken === 'object' ? tabMetaByToken[token] : null
+//     tabs.push({
+//       id: token || lower,
+//       label: label || val,
+//       value: val,
+//       icon: meta?.icon || '',
+//       // only set when there's a color so existing tab shapes stay the same
+//       ...(typeof swatch === 'string' && swatch.trim() ? { swatch: swatch.trim() } : {})
+//     })
+//   }
+//
+//   for (const opt of Array.isArray(apiOptions) ? apiOptions : []) {
+//     if (typeof opt === 'string') {
+//       appendTab(opt, opt)
+//     } else if (opt && typeof opt === 'object') {
+//       // appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value)
+//       appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value, opt.hex)
+//     }
+//   }
+//
+//   for (const item of Array.isArray(vocabulary) ? vocabulary : []) {
+//     if (typeof item === 'string') {
+//       appendTab(item, item)
+//     } else if (item && typeof item === 'object') {
+//       appendTab(item.value ?? item.name ?? item.label, item.label ?? item.description ?? item.value)
+//     }
+//   }
+//
+//   return tabs
+// }
+// Gene - Dec, 13, 2026: exclude disabled statuses and preserve configured color/swatch on options and tabs
+export function mergeStatusOptionsWithData(apiOptions = [], rawValues = [], fallbackTypeCode = '', options = {}) {
+  const { skipFallback = false, excludedTokens = null } = options || {}
   const primary = Array.isArray(apiOptions) && apiOptions.length > 0
     ? apiOptions
-    : (fallbackTypeCode ? getFallbackStatusOptions(fallbackTypeCode) : [])
+    : (!skipFallback && fallbackTypeCode ? getFallbackStatusOptions(fallbackTypeCode) : [])
 
   const out = []
   const seenTokens = new Set()
   const seenLower = new Set()
 
-  const pushUnique = (item) => {
+  const pushUnique = (item, checkExcluded = false) => {
     const isObj = item && typeof item === 'object'
     const rawVal = isObj ? (item.value ?? item.name ?? item.label) : item
     const val = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
     if (!val) return
     const lower = val.toLowerCase()
     const token = normalizeStatusToken(val)
+    if (checkExcluded && excludedTokens instanceof Set && token && excludedTokens.has(token)) return
     if (seenLower.has(lower) || (token && seenTokens.has(token))) return
     seenLower.add(lower)
     if (token) seenTokens.add(token)
     const label = isObj ? String(item.label ?? item.description ?? val).trim() : val
-    out.push({ label: label || val, value: val })
+    const color = isObj && typeof item.color === 'string' ? item.color.trim() : ''
+    const hex = isObj && typeof item.hex === 'string' ? item.hex.trim() : ''
+    out.push({
+      label: label || val,
+      value: val,
+      ...(color ? { color } : {}),
+      ...(hex ? { hex } : {})
+    })
   }
 
   for (const opt of primary) {
-    pushUnique(opt)
+    pushUnique(opt, true)
   }
 
   if (Array.isArray(rawValues)) {
     for (const raw of rawValues) {
-      pushUnique(raw)
+      pushUnique(raw, true)
     }
   }
 
   return out
 }
 
-/**
- * Builds list-view status filter tabs backed by /api/Status options and supplemented
- * with any extra live statuses present in the table vocabulary.
- */
 export function buildStatusFilterTabs({
   allLabel = 'All',
   allIcon = 'pi-list',
   apiOptions = [],
   vocabulary = [],
-  tabMetaByToken = {}
+  tabMetaByToken = {},
+  excludedTokens = null
 } = {}) {
   const tabs = [{ id: 'all', label: allLabel, value: '', icon: allIcon }]
   const seenTokens = new Set()
   const seenLower = new Set()
 
-  // const appendTab = (rawVal, rawLabel) => {
-  // Gene - Dec, 13, 2026: optional swatch so tabs can show the configured status color
-  const appendTab = (rawVal, rawLabel, swatch = '') => {
+  const appendTab = (rawVal, rawLabel, swatch = '', color = '', checkExcluded = false) => {
     const val = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
     if (!val) return
     const lower = val.toLowerCase()
     const token = normalizeStatusToken(val)
+    if (checkExcluded && excludedTokens instanceof Set && token && excludedTokens.has(token)) return
     if (seenLower.has(lower) || (token && seenTokens.has(token))) return
     seenLower.add(lower)
     if (token) seenTokens.add(token)
@@ -287,25 +385,24 @@ export function buildStatusFilterTabs({
       label: label || val,
       value: val,
       icon: meta?.icon || '',
-      // only set when there's a color so existing tab shapes stay the same
-      ...(typeof swatch === 'string' && swatch.trim() ? { swatch: swatch.trim() } : {})
+      ...(typeof swatch === 'string' && swatch.trim() ? { swatch: swatch.trim() } : {}),
+      ...(typeof color === 'string' && color.trim() ? { color: color.trim() } : {})
     })
   }
 
   for (const opt of Array.isArray(apiOptions) ? apiOptions : []) {
     if (typeof opt === 'string') {
-      appendTab(opt, opt)
+      appendTab(opt, opt, '', '', true)
     } else if (opt && typeof opt === 'object') {
-      // appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value)
-      appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value, opt.hex)
+      appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value, opt.hex, opt.color, true)
     }
   }
 
   for (const item of Array.isArray(vocabulary) ? vocabulary : []) {
     if (typeof item === 'string') {
-      appendTab(item, item)
+      appendTab(item, item, '', '', true)
     } else if (item && typeof item === 'object') {
-      appendTab(item.value ?? item.name ?? item.label, item.label ?? item.description ?? item.value)
+      appendTab(item.value ?? item.name ?? item.label, item.label ?? item.description ?? item.value, item.hex, item.color, true)
     }
   }
 

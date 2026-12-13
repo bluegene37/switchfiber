@@ -33,7 +33,9 @@ import {
   resolveStatusLabel,
   summarizeStatusTypes
 } from '../services/status.js'
-import { buildStatusBadgeStyle } from '../utils/statusColor.js'
+// import { buildStatusBadgeStyle } from '../utils/statusColor.js'
+// Gene - Dec, 13, 2026: also import getStatusSwatchColor for historical option swatches
+import { buildStatusBadgeStyle, getStatusSwatchColor } from '../utils/statusColor.js'
 
 const extractArray = (response) => {
   if (Array.isArray(response)) return response
@@ -135,6 +137,23 @@ export const useStatusStore = defineStore('statuses', () => {
   const getStatusColor = (typeCode, value) => lookupStatus(typeCode, value)?.color || null
   // unknown statuses count as enabled so we never hide something we can't match
   const isStatusEnabled = (typeCode, value) => lookupStatus(typeCode, value)?.isEnabled !== false
+  // Gene - Dec, 13, 2026: explicit disabled check and token set for filtering out inactive rows
+  const isStatusDisabled = (typeCode, value) => lookupStatus(typeCode, value)?.isEnabled === false
+  const getDisabledTokens = (typeCode = '') => {
+    const normType = normalizeStatusType(typeCode)
+    const tokens = new Set()
+    for (const row of statuses.value) {
+      if (!row || row.isEnabled !== false) continue
+      if (normType && normalizeStatusType(row.type) !== normType) continue
+      const nameTok = normalizeStatusToken(row.name)
+      const descTok = normalizeStatusToken(row.description)
+      const codeTok = normalizeStatusToken(row.code)
+      if (nameTok) tokens.add(nameTok)
+      if (descTok) tokens.add(descTok)
+      if (codeTok) tokens.add(codeTok)
+    }
+    return tokens
+  }
   /** Inline badge style from the configured color, or null to keep the default badge class. */
   const getBadgeStyle = (typeCode, value) => buildStatusBadgeStyle(getStatusColor(typeCode, value))
 
@@ -157,7 +176,17 @@ export const useStatusStore = defineStore('statuses', () => {
     const match = lookupStatus(typeCode, str)
     const baseLabel = match?.description || match?.name || str
     const label = match && match.isEnabled === false ? `${baseLabel} (disabled)` : baseLabel
-    list.unshift({ label, value: currentVal })
+    // list.unshift({ label, value: currentVal })
+    // Gene - Dec, 13, 2026: carry configured color and disabled marker onto historical option
+    const color = String(match?.color || '').trim()
+    const hex = getStatusSwatchColor(color)
+    list.unshift({
+      label,
+      value: currentVal,
+      ...(color ? { color } : {}),
+      ...(hex ? { hex } : {}),
+      ...(match?.isEnabled === false ? { isDisabled: true } : {})
+    })
     return list
   }
 
@@ -299,10 +328,19 @@ export const useStatusStore = defineStore('statuses', () => {
       const val = String(item?.value ?? '').trim()
       const lower = val.toLowerCase()
       const token = normalizeStatusToken(val)
+      // const hex = item?.hex || opt?.hex || hexByLower.get(lower) || (token ? hexByToken.get(token) : '')
+      // return {
+      //   label: String(item?.label || val).trim(),
+      //   value: val,
+      //   ...(hex ? { hex } : {})
+      // }
+      // Gene - Dec, 13, 2026: preserve raw v2 Status.color alongside swatch hex
+      const color = String(item?.color || opt?.color || '').trim()
       const hex = item?.hex || opt?.hex || hexByLower.get(lower) || (token ? hexByToken.get(token) : '')
       return {
         label: String(item?.label || val).trim(),
         value: val,
+        ...(color ? { color } : {}),
         ...(hex ? { hex } : {})
       }
     }
@@ -336,7 +374,9 @@ export const useStatusStore = defineStore('statuses', () => {
         if (matchToken) seenTokens.add(matchToken)
         matched.push(attachFallbackHex(apiMatch, opt))
       }
-      return matched.length > 0 ? matched : fallbackList
+      // return matched.length > 0 ? matched : fallbackList
+      // Gene - Dec, 13, 2026: return empty when server type is live and every item is disabled
+      return matched.length > 0 ? matched : (hasLiveType(normType) ? [] : fallbackList)
     }
 
     return apiList.map(item => attachFallbackHex(item))
@@ -385,6 +425,8 @@ export const useStatusStore = defineStore('statuses', () => {
     hasLiveType,
     getStatusColor,
     isStatusEnabled,
+    isStatusDisabled,
+    getDisabledTokens,
     getBadgeStyle,
     withCurrentOption,
     toggleEnabled,

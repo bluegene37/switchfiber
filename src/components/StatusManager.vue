@@ -99,7 +99,7 @@
         <template #body="{ data }">
           <span
             class="badge rounded-pill sfa-status-badge border"
-            :class="badgeStyle(data) ? '' : 'bg-info bg-opacity-10 text-info border-info border-opacity-25'"
+            :class="badgeStyle(data) ? 'sfa-status-badge-custom' : getFallbackStatusBadgeClass(data.name || data.description)"
             :style="badgeStyle(data) || undefined"
           >
             {{ data.description || data.name }}
@@ -323,7 +323,9 @@ import {
   parseStatusApiError,
   validateStatusCode
 } from '../services/status'
-import { buildStatusBadgeStyle, getStatusSwatchColor, validateStatusColor } from '../utils/statusColor'
+// import { buildStatusBadgeStyle, getStatusSwatchColor, validateStatusColor } from '../utils/statusColor'
+// Gene - Dec, 13, 2026: use shared semantic fallback class when Status.color is unset
+import { buildStatusBadgeStyle, getFallbackStatusBadgeClass, getStatusSwatchColor, validateStatusColor } from '../utils/statusColor'
 
 const props = defineProps({
   // type code picked in the left group list, '' means all

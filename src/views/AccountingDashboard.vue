@@ -107,7 +107,7 @@
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <!-- Status Filter Pills -->
           <div class="btn-group bg-body border rounded-3 p-0.5 shadow-none d-none d-md-inline-flex" role="group">
-            <button
+            <!-- <button
               v-for="st in statusFilters"
               :key="st.value"
               @click="selectedStatusFilter = st.value"
@@ -116,6 +116,24 @@
               style="font-size: 0.78rem;"
             >
               {{ st.label }}
+            </button> -->
+            <!-- Gene - Dec, 13, 2026: dynamic active invoice status filters with configured status colors -->
+            <button
+              v-for="st in statusFilters"
+              :key="st.value"
+              @click="selectedStatusFilter = st.value"
+              class="btn btn-xs border-0 rounded-2 fw-semibold px-2.5 py-1 transition-all d-inline-flex align-items-center gap-1.5"
+              :class="selectedStatusFilter === st.value ? 'btn-primary text-white shadow-xs' : 'btn-link text-secondary text-decoration-none'"
+              :style="buildStatusTabStyle(st.color, selectedStatusFilter === st.value)"
+              style="font-size: 0.78rem;"
+            >
+              <span
+                v-if="st.hex && selectedStatusFilter !== st.value"
+                class="rounded-circle border flex-shrink-0"
+                :style="{ width: '7px', height: '7px', backgroundColor: st.hex }"
+                aria-hidden="true"
+              ></span>
+              <span>{{ st.label }}</span>
             </button>
           </div>
 
@@ -248,7 +266,9 @@
         <!-- <Column field="invoiceStatus" header="Status" :sortable="true" style="min-width: 7.5rem"> -->
         <Column field="invoiceStatus" header="Status" :sortable="true" style="width: 7.5rem">
           <template #body="{ data }">
-            <Tag :severity="getStatusSeverity(data.invoiceStatus)" :value="data.invoiceStatus || 'Paid'" rounded></Tag>
+            <!-- <Tag :severity="getStatusSeverity(data.invoiceStatus)" :value="data.invoiceStatus || 'Paid'" rounded></Tag> -->
+            <!-- Gene - Dec, 13, 2026: render configured v2 invoice status pill -->
+            <StatusBadge type="INVOICE" :value="data.invoiceStatus || 'Paid'" />
           </template>
         </Column>
 
@@ -420,7 +440,9 @@
         <!-- <Column field="billingStatus" header="Status" :sortable="true" style="min-width: 7.5rem"> -->
         <Column field="billingStatus" header="Status" :sortable="true" style="width: 7.5rem">
           <template #body="{ data }">
-            <Tag :severity="String(data.billingStatus).toLowerCase() === 'active' ? 'success' : 'warn'" :value="data.billingStatus || 'Active'" rounded></Tag>
+            <!-- <Tag :severity="String(data.billingStatus).toLowerCase() === 'active' ? 'success' : 'warn'" :value="data.billingStatus || 'Active'" rounded></Tag> -->
+            <!-- Gene - Dec, 13, 2026: render configured v2 billing status pill -->
+            <StatusBadge type="BILLING" :value="data.billingStatus || 'Active'" />
           </template>
         </Column>
 
@@ -479,10 +501,15 @@ import { usePermissions } from '../composables/usePermissions'
 // Gene - Nov, 27, 2026: Import shared useColumnResizer composable and formatters (Phase 1 modular refactor)
 import { useColumnResizer } from '../composables/useColumnResizer'
 import { pad, formatShortDate, rgbaOf } from '../utils/formatters'
+// Gene - Dec, 13, 2026: v2 status store, unified StatusBadge, and color helpers for Accounting Dashboard
+import { useStatusStore } from '../stores/statuses'
+import StatusBadge from '../components/StatusBadge.vue'
+import { buildStatusTabStyle, getStatusSwatchColor } from '../utils/statusColor'
 
 const router = useRouter()
 const toast = useToast()
 const { isApiDown } = usePermissions()
+const statusStore = useStatusStore()
 
 // Gene - Nov, 14, 2026: Prevent column resizer clicks from triggering header sorting on AccountingDashboard DataTables.
 // const stopColumnResizerClick = (event) => {
@@ -574,12 +601,36 @@ const searchQuery = paymentsSearchQuery
 const selectedStatusFilter = ref('all')
 const activeLedgerTab = ref('payments')
 
-const statusFilters = [
-  { label: 'All', value: 'all' },
+// const statusFilters = [
+//   { label: 'All', value: 'all' },
+//   { label: 'Paid', value: 'Paid' },
+//   { label: 'Unpaid', value: 'Unpaid' },
+//   { label: 'Overdue', value: 'Overdue' }
+// ]
+// Gene - Dec, 13, 2026: build invoice filter pills from active v2 INVOICE statuses
+const fallbackInvoiceFilters = [
   { label: 'Paid', value: 'Paid' },
   { label: 'Unpaid', value: 'Unpaid' },
   { label: 'Overdue', value: 'Overdue' }
 ]
+const statusFilters = computed(() => {
+  const active = statusStore.getOptions('INVOICE', fallbackInvoiceFilters)
+  const seen = new Set(['all'])
+  const out = [{ label: 'All', value: 'all' }]
+  for (const opt of active) {
+    const val = String(opt?.value ?? '').trim()
+    const key = val.toLowerCase()
+    if (!val || seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      label: String(opt?.label || val).trim(),
+      value: val,
+      ...(opt?.color ? { color: opt.color } : {}),
+      ...(opt?.hex ? { hex: opt.hex } : {})
+    })
+  }
+  return out
+})
 
 const selectedTimeframe = ref('30d')
 const timeframes = [
@@ -833,6 +884,10 @@ onMounted(() => {
     return
   }
   loadFinancialData()
+  // Gene - Dec, 13, 2026: load v2 statuses for Accounting badges, filters, and chart colors
+  if (!statusStore.isLoaded) {
+    statusStore.loadStatuses().catch(() => {})
+  }
 })
 
 // Timeframe filtering helper
@@ -1287,9 +1342,13 @@ const invoiceStatusChartOption = computed(() => {
   const data = Object.entries(statusCounts)
     .filter(([, val]) => val > 0)
     .map(([name, value]) => ({
-      name,
+      // name,
+      // value,
+      // itemStyle: { color: statusColors[name] || '#9ca3af' }
+      // Gene - Dec, 13, 2026: prefer configured INVOICE Status.color over static chart palette
+      name: statusStore.getLabel('INVOICE', name) || name,
       value,
-      itemStyle: { color: statusColors[name] || '#9ca3af' }
+      itemStyle: { color: getStatusSwatchColor(statusStore.getStatusColor('INVOICE', name)) || statusColors[name] || '#9ca3af' }
     }))
 
   return {

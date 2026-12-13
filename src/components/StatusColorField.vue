@@ -55,7 +55,7 @@
       <span>Preview:</span>
       <span
         class="badge rounded-pill sfa-status-badge border"
-        :class="previewStyle ? '' : 'bg-info bg-opacity-10 text-info border-info border-opacity-25'"
+        :class="previewStyle ? 'sfa-status-badge-custom' : getFallbackStatusBadgeClass(previewLabel)"
         :style="previewStyle || undefined"
       >
         {{ previewLabel || 'Status' }}
@@ -75,6 +75,7 @@ import InputText from 'primevue/inputtext'
 import {
   STATUS_COLOR_PRESETS,
   buildStatusBadgeStyle,
+  getFallbackStatusBadgeClass,
   toPickerHex,
   validateStatusColor
 } from '../utils/statusColor.js'

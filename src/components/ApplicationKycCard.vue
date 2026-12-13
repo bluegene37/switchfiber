@@ -131,7 +131,9 @@
             @click="onInspectRelated(match.key)"
           >
             <span>#{{ match.displayId }}</span>
-            <span v-if="match.status" class="opacity-75">&middot; {{ match.status }}</span>
+            <!-- <span v-if="match.status" class="opacity-75">&middot; {{ match.status }}</span> -->
+            <!-- Gene - Dec, 13, 2026: show related application status using configured Status.color -->
+            <StatusBadge v-if="match.status" type="APPLICATION" :value="match.status" size="sm" />
           </button>
         </div>
       </div>
@@ -153,6 +155,8 @@ import {
   pickApplicationField
 } from '../utils/applicationKycChecker'
 import { normalizeStatusToken } from '../utils/applicationJobOrderAutomation'
+// Gene - Dec, 13, 2026: import StatusBadge for related match status pills
+import StatusBadge from './StatusBadge.vue'
 
 const props = defineProps({
   evaluation: {

@@ -198,7 +198,9 @@
           <template #body="{ data }">
             <!-- Gene - Oct 3, 2026: Preserved old Tag and updated with distinct purple badge styling for Rescheduled status -->
             <!-- <Tag :severity="getSeverity(data.status)" :value="data.status" rounded></Tag> -->
-            <Tag :severity="getSeverity(data.status)" :value="data.status" :class="isRescheduled(data.status) ? 'sfa-status-rescheduled badge-purple text-purple' : ''" rounded></Tag>
+            <!-- <Tag :severity="getSeverity(data.status)" :value="data.status" :class="isRescheduled(data.status) ? 'sfa-status-rescheduled badge-purple text-purple' : ''" rounded></Tag> -->
+            <!-- Gene - Dec, 13, 2026: render configured v2 Status.color pills on Recent Applications -->
+            <StatusBadge type="APPLICATION" :value="data.status" />
           </template>
         </Column>
 
@@ -268,6 +270,9 @@ import DataHealthCard from '../components/DataHealthCard.vue'
 import { buildDataHealthItems } from '../utils/dataHealthSummary'
 import { loadKycOverrides } from '../utils/applicationKycChecker'
 import { useStatusStore } from '../stores/statuses'
+// Gene - Dec, 13, 2026: status pill component and color lookup for dashboard charts
+import StatusBadge from '../components/StatusBadge.vue'
+import { getStatusSwatchColor } from '../utils/statusColor'
 
 const appStore = useAppStore()
 const router = useRouter()
@@ -1045,22 +1050,44 @@ const planDistributionChartOption = computed(() => {
 // introduces still shows up, coloured from the brand ramp.
 const titleCaseStatus = (key) => key.replace(/\b\w/g, c => c.toUpperCase())
 
-const buildStatusDoughnut = ({ counts, meta, sourceLabel, seriesName, noun }) => {
+// const buildStatusDoughnut = ({ counts, meta, sourceLabel, seriesName, noun }) => {
+//   const slices = []
+//
+//   Object.entries(meta).forEach(([key, m]) => {
+//     if (counts && counts[key]) {
+//       slices.push({ value: counts[key], name: m.label, itemStyle: { color: m.color } })
+//     }
+//   })
+//   let rampIndex = 0
+//   Object.entries(counts || {}).forEach(([key, value]) => {
+//     if (meta[key]) return
+//     /*
+//     slices.push({ value, name: titleCaseStatus(key), itemStyle: { color: brandRamp[rampIndex++ % brandRamp.length] } })
+//     */
+//     // Gene - Nov, 25, 2026: Use reactive brandRamp.value
+//     slices.push({ value, name: titleCaseStatus(key), itemStyle: { color: brandRamp.value[rampIndex++ % brandRamp.value.length] } })
+//   })
+// Gene - Dec, 13, 2026: prefer configured Status.color and label on dashboard doughnut slices
+const buildStatusDoughnut = ({ counts, meta, sourceLabel, seriesName, noun, statusType = '' }) => {
   const slices = []
 
   Object.entries(meta).forEach(([key, m]) => {
     if (counts && counts[key]) {
-      slices.push({ value: counts[key], name: m.label, itemStyle: { color: m.color } })
+      const liveHex = statusType ? getStatusSwatchColor(statusStore.getStatusColor(statusType, key)) : ''
+      const liveLabel = statusType ? (statusStore.getLabel(statusType, key) || m.label) : m.label
+      slices.push({ value: counts[key], name: liveLabel, itemStyle: { color: liveHex || m.color } })
     }
   })
   let rampIndex = 0
   Object.entries(counts || {}).forEach(([key, value]) => {
     if (meta[key]) return
-    /*
-    slices.push({ value, name: titleCaseStatus(key), itemStyle: { color: brandRamp[rampIndex++ % brandRamp.length] } })
-    */
-    // Gene - Nov, 25, 2026: Use reactive brandRamp.value
-    slices.push({ value, name: titleCaseStatus(key), itemStyle: { color: brandRamp.value[rampIndex++ % brandRamp.value.length] } })
+    const liveHex = statusType ? getStatusSwatchColor(statusStore.getStatusColor(statusType, key)) : ''
+    const liveLabel = statusType ? (statusStore.getLabel(statusType, key) || titleCaseStatus(key)) : titleCaseStatus(key)
+    slices.push({
+      value,
+      name: liveLabel,
+      itemStyle: { color: liveHex || brandRamp.value[rampIndex++ % brandRamp.value.length] }
+    })
   })
 
   if (slices.length === 0) {
@@ -1108,7 +1135,8 @@ const jobOrdersChartOption = computed(() => buildStatusDoughnut({
   },
   sourceLabel: 'Job Orders',
   seriesName: 'Job Orders',
-  noun: 'job orders'
+  noun: 'job orders',
+  statusType: 'JOB_ORDER'
 }))
 */
 /*
@@ -1131,7 +1159,8 @@ const jobOrdersChartOption = computed(() => buildStatusDoughnut({
   },
   sourceLabel: 'Job Orders',
   seriesName: 'Job Orders',
-  noun: 'job orders'
+  noun: 'job orders',
+  statusType: 'JOB_ORDER'
 }))
 
 // Scoped to the selected timeframe window, like the trend and plan charts —
@@ -1149,7 +1178,8 @@ const applicationsChartOption = computed(() => buildStatusDoughnut({
   },
   sourceLabel: 'Applications',
   seriesName: 'Applications',
-  noun: 'applications'
+  noun: 'applications',
+  statusType: 'APPLICATION'
 }))
 */
 const applicationsChartOption = computed(() => buildStatusDoughnut({
@@ -1166,7 +1196,8 @@ const applicationsChartOption = computed(() => buildStatusDoughnut({
   },
   sourceLabel: 'Applications',
   seriesName: 'Applications',
-  noun: 'applications'
+  noun: 'applications',
+  statusType: 'APPLICATION'
 }))
 
 </script>

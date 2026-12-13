@@ -184,3 +184,86 @@ export function buildStatusBadgeStyle(color) {
 export function getStatusSwatchColor(color) {
   return resolveStatusColor(color)?.css || ''
 }
+
+// Gene - Dec, 13, 2026: shared semantic pill classes when a status has no configured color
+export function getFallbackStatusBadgeClass(val) {
+  if (val === null || val === undefined || String(val).trim() === '') {
+    return 'bg-secondary bg-opacity-10 text-secondary border-secondary border-opacity-25'
+  }
+  const lower = String(val).trim().toLowerCase()
+  if (
+    lower === 'rescheduled' ||
+    lower === 'reschedule' ||
+    lower === 're-scheduled' ||
+    lower === 're-schedule'
+  ) {
+    return 'sfa-status-rescheduled badge-purple text-purple border-purple'
+  }
+  if (
+    lower === 'done' ||
+    lower === 'completed' ||
+    lower === 'paid' ||
+    lower === 'approved' ||
+    lower === 'confirmed' ||
+    lower === 'resolved' ||
+    lower === 'active' ||
+    lower === 'activated' ||
+    lower === 'installed' ||
+    lower === 'delivered'
+  ) {
+    return 'bg-success bg-opacity-10 text-success border-success border-opacity-25'
+  }
+  if (
+    lower === 'pending' ||
+    lower === 'for confirmation' ||
+    lower === 'for visit' ||
+    lower === 'in progress' ||
+    lower === 'inprogress' ||
+    lower === 'waiting' ||
+    lower === 'onsite pending' ||
+    lower === 'schedule' ||
+    lower === 'applied' ||
+    lower === 'processing'
+  ) {
+    return 'bg-warning bg-opacity-15 text-warning-emphasis border-warning border-opacity-25'
+  }
+  if (
+    lower === 'unbilled' ||
+    lower === 'draft' ||
+    lower === 'inactive' ||
+    lower === 'unassigned'
+  ) {
+    return 'bg-secondary bg-opacity-10 text-secondary border-secondary border-opacity-25'
+  }
+  if (
+    lower === 'failed' ||
+    lower === 'rejected' ||
+    lower === 'cancelled' ||
+    lower === 'canceled' ||
+    lower === 'denied' ||
+    lower === 'duplicate' ||
+    lower === 'overdue' ||
+    lower === 'no slot' ||
+    lower === 'noslot' ||
+    lower === 'no facility' ||
+    lower === 'nofacility'
+  ) {
+    return 'bg-danger bg-opacity-10 text-danger border-danger border-opacity-25'
+  }
+  return 'bg-info bg-opacity-10 text-info border-info border-opacity-25'
+}
+
+export function isLightStatusColor(color) {
+  const resolved = resolveStatusColor(color)
+  return Boolean(resolved?.rgb && getReadableTextColor(resolved.rgb) === '#111827')
+}
+
+export function buildStatusTabStyle(color, isActive) {
+  return isActive ? buildStatusBadgeStyle(color) : null
+}
+
+export function getStatusTabCountClass(color, isActive) {
+  if (!isActive) return 'bg-secondary bg-opacity-10 text-secondary'
+  if (isLightStatusColor(color)) return 'bg-dark bg-opacity-15 text-dark'
+  return 'bg-white bg-opacity-25 text-white'
+}

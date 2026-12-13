@@ -837,7 +837,7 @@
               type="button"
               class="badge rounded-pill sfa-status-badge sfa-status-quick-trigger border"
               :class="[
-                getStatusBadgeConfig(slotProps.data[col]).class,
+                getStatusBadgeClass(slotProps.data[col], col),
                 { 'sfa-status-quick-trigger-active': isQuickStatusActiveCell(slotProps.data, col) }
               ]"
               :style="getStatusBadgeStyle(slotProps.data[col], col)"
@@ -855,7 +855,7 @@
             <span 
               v-else-if="slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
               class="badge rounded-pill sfa-status-badge border"
-              :class="getStatusBadgeConfig(slotProps.data[col]).class"
+              :class="getStatusBadgeClass(slotProps.data[col], col)"
               :style="getStatusBadgeStyle(slotProps.data[col], col)"
             >
               <!-- {{ getStatusBadgeConfig(slotProps.data[col]).label }} -->
@@ -2077,7 +2077,28 @@
                 optionValue="value" 
                 placeholder="Select Discount Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="DISCOUNT"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(discountStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(discountStatusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="DISCOUNT"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Gene - Nov, 25, 2026: Status Type Code Dropdown in Create Modal -->
               <Select
@@ -2124,7 +2145,21 @@
                 optionValue="value"
                 placeholder="Select Image Size"
                 class="w-100 p-inputtext-sm"
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(promotionImageSizeSelectOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(promotionImageSizeSelectOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(promotionImageSizeSelectOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Gene - Oct, 16, 2026: Promotion Theme Color Select with color dots in Create Modal -->
               <Select
@@ -2435,7 +2470,28 @@
                 :filter="true"
                 placeholder="Select Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    :type="resolveActiveStatusTypeCode(col)"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(statusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(statusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    :type="resolveActiveStatusTypeCode(col)"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Onsite Status Dropdown -->
               <Select 
@@ -2448,7 +2504,28 @@
                 :filter="true"
                 placeholder="Select Onsite Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="JO_ONSITE"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(onsiteStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(onsiteStatusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="JO_ONSITE"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Billing Day Dropdown (day of the month, 1-31) -->
               <!--
@@ -2506,7 +2583,28 @@
                 :disabled="isFieldDisabledInCreate(col)"
                 placeholder="Select Billing Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="BILLING"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(billingStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(billingStatusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="BILLING"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Payment Method / Transaction Type Dropdown -->
               <Select 
@@ -2547,7 +2645,28 @@
                 :filter="true"
                 placeholder="Select Delivery Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="DELIVERY"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(deliveryStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(deliveryStatusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="DELIVERY"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Renter Dropdown -->
               <!--
@@ -2599,7 +2718,21 @@
                 :disabled="isFieldDisabledInCreate(col)"
                 placeholder="Select Renter Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(renterOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(renterOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(renterOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Usage Type Dropdown -->
               <Select 
@@ -2612,7 +2745,21 @@
                 :filter="true"
                 placeholder="Select Usage Type" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(usageTypeOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(usageTypeOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(usageTypeOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Priority Level Dropdown -->
               <Select 
@@ -2626,7 +2773,21 @@
                 :disabled="isFieldDisabledInCreate(col)"
                 placeholder="Select Priority Level" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(priorityOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(priorityOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(priorityOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Support Status Dropdown -->
               <Select 
@@ -2639,7 +2800,28 @@
                 :filter="true"
                 placeholder="Select Support Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="SO_SUPPORT"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(supportStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(supportStatusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="SO_SUPPORT"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Visit Status Dropdown -->
               <Select 
@@ -2652,7 +2834,28 @@
                 :filter="true"
                 placeholder="Select Visit Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="SO_VISIT"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(visitStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(visitStatusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="SO_VISIT"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Repair Category Dropdown -->
               <!--
@@ -2710,7 +2913,21 @@
                 :filter="true"
                 placeholder="Select Connection Type" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(connectionTypeOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(connectionTypeOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(connectionTypeOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Applying For Dropdown -->
               <!--
@@ -2738,7 +2955,21 @@
                 :disabled="isFieldDisabledInCreate(col)"
                 placeholder="Select Application Type" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(applyingForOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(applyingForOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(applyingForOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Contract Template Dropdown -->
               <Select 
@@ -2751,7 +2982,21 @@
                 :filter="true"
                 placeholder="Select Contract Template" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(contractTemplateOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(contractTemplateOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(contractTemplateOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Invoice Status Dropdown -->
               <Select 
@@ -2764,7 +3009,28 @@
                 :filter="true"
                 placeholder="Select Invoice Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="INVOICE"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(invoiceStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(invoiceStatusOptions, slotProps.value, col)"
+                    size="sm"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="INVOICE"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                  />
+                </template>
+              </Select>
 
               <!-- Confirm Password Field -->
               <div v-else-if="getFieldType(col) === 'confirm_password'">
@@ -4314,7 +4580,7 @@
                 <span class="text-body fw-medium">{{ so.concern || 'Service Request' }}</span>
                 <span
                   class="badge rounded-pill sfa-status-badge border"
-                  :class="getStatusBadgeConfig(so.visitStatus || so.supportStatus).class"
+                  :class="getStatusBadgeClass(so.visitStatus || so.supportStatus, so.visitStatus ? 'visitStatus' : 'supportStatus')"
                   :style="getStatusBadgeStyle(so.visitStatus || so.supportStatus, so.visitStatus ? 'visitStatus' : 'supportStatus')"
                 >
                   {{ getStatusDisplayLabel(so.visitStatus || so.supportStatus, so.visitStatus ? 'visitStatus' : 'supportStatus') }}
@@ -4852,7 +5118,7 @@
                 <span 
                   v-if="viewFormData[col] !== null && viewFormData[col] !== undefined && viewFormData[col] !== ''"
                   class="badge rounded-pill sfa-status-badge border"
-                  :class="getStatusBadgeConfig(viewFormData[col]).class"
+                  :class="getStatusBadgeClass(viewFormData[col], col)"
                   :style="getStatusBadgeStyle(viewFormData[col], col)"
                 >
                   <!-- {{ getStatusBadgeConfig(viewFormData[col]).label }} -->
@@ -5659,7 +5925,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Discount Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="DISCOUNT"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(discountStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(discountStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="DISCOUNT"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Gene - Nov, 25, 2026: Status Type Code Dropdown in Edit Modal -->
               <Select
@@ -5701,7 +5990,21 @@
                 placeholder="Select Image Size"
                 class="w-100 p-inputtext-sm"
                 :disabled="isFieldDisabledInEdit(col)"
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(promotionImageSizeSelectOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(promotionImageSizeSelectOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(promotionImageSizeSelectOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Gene - Oct, 16, 2026: Promotion Theme Color Select with color dots in Edit Modal -->
               <Select
@@ -5945,7 +6248,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    :type="resolveActiveStatusTypeCode(col)"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(editStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(editStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    :type="resolveActiveStatusTypeCode(col)"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Onsite Status Dropdown -->
               <!--
@@ -5974,7 +6300,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Onsite Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="JO_ONSITE"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(editOnsiteStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(editOnsiteStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="JO_ONSITE"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Billing Day Dropdown (day of the month, 1-31) -->
               <Select
@@ -6004,7 +6353,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Billing Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="BILLING"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(billingStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(billingStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="BILLING"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Payment Method / Transaction Type Dropdown in Edit Modal -->
               <Select 
@@ -6048,7 +6420,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Delivery Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="DELIVERY"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(deliveryStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(deliveryStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="DELIVERY"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Renter Dropdown -->
               <Select 
@@ -6062,7 +6457,21 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Renter Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(renterOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(renterOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(renterOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Usage Type Dropdown -->
               <Select 
@@ -6076,7 +6485,21 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Usage Type" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(usageTypeOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(usageTypeOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(usageTypeOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Priority Level Dropdown -->
               <Select 
@@ -6090,7 +6513,21 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Priority Level" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(priorityOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(priorityOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(priorityOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Support Status Dropdown -->
               <!--
@@ -6119,7 +6556,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Support Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="SO_SUPPORT"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(editSupportStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(editSupportStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="SO_SUPPORT"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Visit Status Dropdown -->
               <!--
@@ -6148,7 +6608,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Visit Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="SO_VISIT"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(editVisitStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(editVisitStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="SO_VISIT"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Repair Category Dropdown -->
               <!--
@@ -6210,7 +6693,21 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Connection Type" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(connectionTypeOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(connectionTypeOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(connectionTypeOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Applying For Dropdown -->
               <Select 
@@ -6224,7 +6721,21 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Application Type" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(applyingForOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(applyingForOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(applyingForOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Contract Template Dropdown -->
               <Select 
@@ -6238,7 +6749,21 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Contract Template" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <div v-if="slotProps.value" class="d-flex align-items-center gap-2">
+                    <span v-if="getOptionSwatchHex(contractTemplateOptions, slotProps.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: getOptionSwatchHex(contractTemplateOptions, slotProps.value) }"></span>
+                    <span>{{ getStatusOptionLabel(contractTemplateOptions, slotProps.value, col) }}</span>
+                  </div>
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <div class="d-flex align-items-center gap-2">
+                    <span v-if="slotProps.option.hex" class="rounded-circle border flex-shrink-0" :style="{ width: '10px', height: '10px', backgroundColor: slotProps.option.hex }"></span>
+                    <span>{{ slotProps.option.label }}</span>
+                  </div>
+                </template>
+              </Select>
 
               <!-- Invoice Status Dropdown -->
               <Select 
@@ -6252,7 +6777,30 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Invoice Status" 
                 class="w-100 p-inputtext-sm" 
-              />
+              >
+                <template #value="slotProps">
+                  <StatusBadge
+                    v-if="slotProps.value"
+                    type="INVOICE"
+                    :value="slotProps.value"
+                    :label="getStatusOptionLabel(invoiceStatusOptions, slotProps.value, col)"
+                    :color="getStatusOptionColor(invoiceStatusOptions, slotProps.value, col)"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                  <span v-else>{{ slotProps.placeholder }}</span>
+                </template>
+                <template #option="slotProps">
+                  <StatusBadge
+                    type="INVOICE"
+                    :value="slotProps.option.value"
+                    :label="slotProps.option.label"
+                    :color="slotProps.option.color || slotProps.option.hex || ''"
+                    size="sm"
+                    :show-inactive-tag="true"
+                  />
+                </template>
+              </Select>
 
               <!-- Confirm Password Field -->
               <div v-else-if="getFieldType(col) === 'confirm_password'">
@@ -7930,7 +8478,7 @@
           >
             <span
               class="badge rounded-pill sfa-status-badge border"
-              :class="getStatusBadgeConfig(opt.value).class"
+              :class="getStatusBadgeClass(opt.value, quickStatusCol)"
               :style="getStatusBadgeStyle(opt.value, quickStatusCol)"
             >
               <!-- {{ getStatusBadgeConfig(opt.value).label }} -->
@@ -8255,6 +8803,8 @@ import ProvisionBillingReadinessDialog from './ProvisionBillingReadinessDialog.v
 // Gene - Dec, 13, 2026: reusable audit history drawer and entity/row target resolver
 import AuditHistoryDrawer from './AuditHistoryDrawer.vue'
 import { isEndpointAudited, resolveAuditTargetForRow } from '../utils/auditTrail'
+// Gene - Dec, 13, 2026: unified status pill component using v2 colors and active/inactive state
+import StatusBadge from './StatusBadge.vue'
 import {
   evaluateCreateJobOrderKycGate,
   evaluateBillingProvisionReadiness,
@@ -12268,9 +12818,17 @@ const statusFilterOptions = computed(() => {
         rawStatuses.add(String(row[col]))
       }
     })
-    const merged = mergeStatusOptionsWithData(apiOptions, Array.from(rawStatuses), typeCode)
+    // const merged = mergeStatusOptionsWithData(apiOptions, Array.from(rawStatuses), typeCode)
+    // if (merged.length > 0) return merged
+    // return statusOptions.value
+    // Gene - Dec, 13, 2026: keep disabled statuses out of top-bar status filters when the type is live
+    const isLiveType = Boolean(typeCode && statusStore.hasLiveType(typeCode))
+    const merged = mergeStatusOptionsWithData(apiOptions, Array.from(rawStatuses), typeCode, {
+      skipFallback: isLiveType,
+      excludedTokens: typeCode ? statusStore.getDisabledTokens(typeCode) : null
+    })
     if (merged.length > 0) return merged
-    return statusOptions.value
+    return isLiveType ? [] : statusOptions.value
   }
   return []
 })
@@ -16528,10 +17086,63 @@ const statusOptions = computed(() => {
     return merged
   }
   */
-  // Gene - Nov, 27, 2026: Use live /api/Status authoritatively when available (no resurrecting deleted/disabled items) while falling back to fallbackItems when empty
+  // // Gene - Nov, 27, 2026: Use live /api/Status authoritatively when available (no resurrecting deleted/disabled items) while falling back to fallbackItems when empty
+  // const overlayApiStatusOptions = (fallbackItems, typeCode, { preserveFallbackOnly = false } = {}) => {
+  //   const apiList = Array.isArray(apiStatusMap[typeCode]) ? apiStatusMap[typeCode] : []
+  //   if (apiList.length === 0) return fallbackItems
+  //   const apiByLower = new Map()
+  //   const apiByToken = new Map()
+  //   apiList.forEach(item => {
+  //     const val = String(item?.value || '').trim()
+  //     if (!val) return
+  //     const lower = val.toLowerCase()
+  //     const token = normalizeStatusToken(val)
+  //     if (!apiByLower.has(lower)) apiByLower.set(lower, item)
+  //     if (token && !apiByToken.has(token)) apiByToken.set(token, item)
+  //   })
+  //   if (preserveFallbackOnly) {
+  //     const matched = []
+  //     const seenLower = new Set()
+  //     const seenTokens = new Set()
+  //     fallbackItems.forEach(opt => {
+  //       const val = String(opt?.value || '').trim()
+  //       const lower = val.toLowerCase()
+  //       const token = normalizeStatusToken(val)
+  //       const apiMatch = apiByLower.get(lower) || (token ? apiByToken.get(token) : null)
+  //       if (!apiMatch) return
+  //       const matchVal = String(apiMatch?.value || '').trim()
+  //       const matchLower = matchVal.toLowerCase()
+  //       const matchToken = normalizeStatusToken(matchVal)
+  //       if (!matchVal || seenLower.has(matchLower) || (matchToken && seenTokens.has(matchToken))) return
+  //       seenLower.add(matchLower)
+  //       if (matchToken) seenTokens.add(matchToken)
+  //       matched.push({ label: String(apiMatch?.label || matchVal).trim(), value: matchVal })
+  //     })
+  //     return matched.length > 0 ? matched : fallbackItems
+  //   }
+  //   const authoritative = []
+  //   const seenLower = new Set()
+  //   const seenTokens = new Set()
+  //   apiList.forEach(item => {
+  //     const val = String(item?.value || '').trim()
+  //     const lower = val.toLowerCase()
+  //     const token = normalizeStatusToken(val)
+  //     if (!val || seenLower.has(lower) || (token && seenTokens.has(token))) return
+  //     seenLower.add(lower)
+  //     if (token) seenTokens.add(token)
+  //     authoritative.push({ label: String(item?.label || val).trim(), value: val })
+  //   })
+  //   return authoritative.length > 0 ? authoritative : fallbackItems
+  // }
+  // Gene - Dec, 13, 2026: enforce active-only options when server type is live and preserve configured status colors
   const overlayApiStatusOptions = (fallbackItems, typeCode, { preserveFallbackOnly = false } = {}) => {
+    const isLiveType = Boolean(
+      typeCode &&
+      typeof statusStore !== 'undefined' &&
+      statusStore?.hasLiveType?.(typeCode)
+    )
     const apiList = Array.isArray(apiStatusMap[typeCode]) ? apiStatusMap[typeCode] : []
-    if (apiList.length === 0) return fallbackItems
+    if (apiList.length === 0) return isLiveType ? [] : fallbackItems
     const apiByLower = new Map()
     const apiByToken = new Map()
     apiList.forEach(item => {
@@ -16558,9 +17169,15 @@ const statusOptions = computed(() => {
         if (!matchVal || seenLower.has(matchLower) || (matchToken && seenTokens.has(matchToken))) return
         seenLower.add(matchLower)
         if (matchToken) seenTokens.add(matchToken)
-        matched.push({ label: String(apiMatch?.label || matchVal).trim(), value: matchVal })
+        matched.push({
+          label: String(apiMatch?.label || matchVal).trim(),
+          value: matchVal,
+          ...(apiMatch?.color ? { color: apiMatch.color } : {}),
+          ...(apiMatch?.hex ? { hex: apiMatch.hex } : {})
+        })
       })
-      return matched.length > 0 ? matched : fallbackItems
+      if (matched.length > 0) return matched
+      return isLiveType ? [] : fallbackItems
     }
     const authoritative = []
     const seenLower = new Set()
@@ -16572,9 +17189,15 @@ const statusOptions = computed(() => {
       if (!val || seenLower.has(lower) || (token && seenTokens.has(token))) return
       seenLower.add(lower)
       if (token) seenTokens.add(token)
-      authoritative.push({ label: String(item?.label || val).trim(), value: val })
+      authoritative.push({
+        label: String(item?.label || val).trim(),
+        value: val,
+        ...(item?.color ? { color: item.color } : {}),
+        ...(item?.hex ? { hex: item.hex } : {})
+      })
     })
-    return authoritative.length > 0 ? authoritative : fallbackItems
+    if (authoritative.length > 0) return authoritative
+    return isLiveType ? [] : fallbackItems
   }
 
   if (isJobOrderEndpoint.value) {
@@ -19406,6 +20029,33 @@ const getStatusDisplayLabel = (val, col = '') => {
 const getStatusBadgeStyle = (val, col = '') => {
   if (val === null || val === undefined || val === '') return null
   return statusStore.getBadgeStyle(resolveActiveStatusTypeCode(col), val)
+}
+
+// Gene - Dec, 13, 2026: drop conflicting Bootstrap color classes when a custom Status.color style is active
+const getStatusBadgeClass = (val, col = '') => {
+  if (getStatusBadgeStyle(val, col)) return 'sfa-status-badge-custom'
+  return getStatusBadgeConfig(val).class
+}
+
+const getStatusOptionLabel = (optionsList, rawVal, col = '') => {
+  const list = Array.isArray(optionsList) ? optionsList : []
+  const str = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
+  const match = list.find(o => String(o?.value ?? '').trim() === str)
+  return match?.label || getStatusDisplayLabel(rawVal, col)
+}
+
+const getStatusOptionColor = (optionsList, rawVal, col = '') => {
+  const list = Array.isArray(optionsList) ? optionsList : []
+  const str = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
+  const match = list.find(o => String(o?.value ?? '').trim() === str)
+  return match?.color || match?.hex || statusStore.getStatusColor(resolveActiveStatusTypeCode(col), rawVal) || ''
+}
+
+const getOptionSwatchHex = (optionsList, rawVal) => {
+  const list = Array.isArray(optionsList) ? optionsList : []
+  const str = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
+  const match = list.find(o => String(o?.value ?? '').trim() === str)
+  return match?.hex || ''
 }
 
 const isUserRefField = (col) => {
@@ -24985,7 +25635,9 @@ const quickStatusOptions = computed(() => {
   const typeCode = resolveStatusTypeCodeForColumn(props.endpoint, statusKey)
   const baseOptions = typeCode ? statusStore.getOptions(typeCode) : statusOptions.value
   const normalizedCurrent = normalizeQuickStatusValue(rawCurrent, baseOptions, typeCode)
-  return getStableOptionsWithCurrent(baseOptions, normalizedCurrent || rawCurrent)
+  // return getStableOptionsWithCurrent(baseOptions, normalizedCurrent || rawCurrent)
+  // Gene - Dec, 13, 2026: preserve disabled historical option as (disabled) while keeping other inactive statuses out
+  return statusStore.withCurrentOption(baseOptions, normalizedCurrent || rawCurrent, typeCode)
 })
 
 const quickStatusTitle = computed(() =>
@@ -28348,11 +29000,25 @@ defineExpose({
    a pill is pale-tinted by design, so white-on-pale-green left "Enabled" invisible
    on the selected row. Give them a solid white chip and put the semantic colour
    back on the text, so the status still reads — and still reads green/red. */
+/*
 :deep(.highlight-selected-row .p-datatable-tbody > tr.p-highlight .badge),
 :deep(.highlight-selected-row .p-datatable-tbody > tr[aria-selected="true"] .badge) {
   background-color: #ffffff !important;
   border-color: rgba(255, 255, 255, 0.9) !important;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+*/
+/* Gene - Dec, 13, 2026: keep custom Status.color pill fill intact on highlighted rows while outlining it cleanly */
+:deep(.highlight-selected-row .p-datatable-tbody > tr.p-highlight .badge:not(.sfa-status-badge-custom)),
+:deep(.highlight-selected-row .p-datatable-tbody > tr[aria-selected="true"] .badge:not(.sfa-status-badge-custom)) {
+  background-color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.9) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+:deep(.highlight-selected-row .p-datatable-tbody > tr.p-highlight .badge.sfa-status-badge-custom),
+:deep(.highlight-selected-row .p-datatable-tbody > tr[aria-selected="true"] .badge.sfa-status-badge-custom) {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9) !important;
 }
 
 :deep(.highlight-selected-row .p-datatable-tbody > tr.p-highlight .badge *),

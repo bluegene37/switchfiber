@@ -272,8 +272,12 @@ describe('Dropdown options parity & manual entry across Applications, Job Orders
 
     assert.equal(editSupportStatusOptions.value[0].value, 'Custom Legacy Support')
 
+    // const editMatches = [
+    //   ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'supportstatus_dropdown'"[^>]*\/>/g)
+    // ].map(m => m[0])
+    // Gene - Dec, 13, 2026: support slotted Select components with #value/#option StatusBadge templates
     const editMatches = [
-      ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'supportstatus_dropdown'"[^>]*\/>/g)
+      ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'supportstatus_dropdown'"[^>]*?(?:\/>|>[\s\S]*?<\/Select>)/g)
     ].map(m => m[0])
     assert.equal(editMatches.length, 2, 'Expected Create and Edit supportStatus Select elements')
     assert.match(editMatches[1], /:options="editSupportStatusOptions"/)
@@ -300,8 +304,12 @@ describe('Dropdown options parity & manual entry across Applications, Job Orders
 
     assert.equal(editVisitStatusOptions.value[0].value, 'Awaiting Parts')
 
+    // const editMatches = [
+    //   ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'visitstatus_dropdown'"[^>]*\/>/g)
+    // ].map(m => m[0])
+    // Gene - Dec, 13, 2026: support slotted Select components with #value/#option StatusBadge templates
     const editMatches = [
-      ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'visitstatus_dropdown'"[^>]*\/>/g)
+      ...activeTemplate.matchAll(/<Select\b[^>]*v-else-if="getFieldType\(col\)\s*===\s*'visitstatus_dropdown'"[^>]*?(?:\/>|>[\s\S]*?<\/Select>)/g)
     ].map(m => m[0])
     assert.equal(editMatches.length, 2, 'Expected Create and Edit visitStatus Select elements')
     assert.match(editMatches[1], /:options="editVisitStatusOptions"/)

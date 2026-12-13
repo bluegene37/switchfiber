@@ -24,19 +24,18 @@
                 ? 'btn-primary shadow-sm text-white'
                 : 'btn-light border text-secondary bg-body-tertiary hover-tab'
             ]"
+            :style="buildStatusTabStyle(tab.color, isActiveTab(tab.value))"
             @click="setStatusFilter(tab.value)"
           >
             <i v-if="tab.icon" :class="['pi', tab.icon]" style="font-size: 0.85rem;"></i>
-            <!-- Gene - Dec, 13, 2026: dot with the configured status color -->
-            <span v-if="tab.swatch" class="rounded-circle border flex-shrink-0" :style="{ width: '8px', height: '8px', backgroundColor: tab.swatch }" aria-hidden="true"></span>
+            <!-- Gene - Dec, 13, 2026: dot with the configured status color when inactive -->
+            <span v-if="tab.swatch && !isActiveTab(tab.value)" class="rounded-circle border flex-shrink-0" :style="{ width: '8px', height: '8px', backgroundColor: tab.swatch }" aria-hidden="true"></span>
             <span>{{ tab.label }}</span>
             <!-- Gene - Dec, 12, 2026: hide inactive tab badges when countFor returns null on v2 paged reads -->
             <span
               v-if="statusCounts && statusCounts.countFor(tab.value) !== null && statusCounts.countFor(tab.value) !== undefined"
               class="badge rounded-pill status-tab-count"
-              :class="isActiveTab(tab.value)
-                ? 'bg-white bg-opacity-25 text-white'
-                : 'bg-secondary bg-opacity-10 text-secondary'"
+              :class="getStatusTabCountClass(tab.color, isActiveTab(tab.value))"
             >
               {{ statusCounts.countFor(tab.value) }}
             </span>
@@ -178,6 +177,8 @@ import { patchRouteQuery, parseLocalYmd } from '../utils/urlQuerySync'
 import { normalizeStatusToken } from '../services/status'
 import { useStatusStore } from '../stores/statuses'
 import { buildStatusFilterTabs } from '../utils/tableQuickStatus'
+// Gene - Dec, 13, 2026: color helpers for status filter pills
+import { buildStatusTabStyle, getStatusTabCountClass } from '../utils/statusColor'
 
 const route = useRoute()
 const router = useRouter()
@@ -242,12 +243,22 @@ const SERVICE_ORDER_TAB_META = {
   failed: { icon: 'pi-exclamation-triangle' }
 }
 
+// const statusTabs = computed(() =>
+//   buildStatusFilterTabs({
+//     allLabel: 'All Service Orders',
+//     apiOptions: statusStore.getOptions('SO_VISIT'),
+//     vocabulary: apiTableRef.value?.statusVocabulary || [],
+//     tabMetaByToken: SERVICE_ORDER_TAB_META
+//   })
+// )
+// Gene - Dec, 13, 2026: hide disabled statuses from tabs even if historical rows still carry them
 const statusTabs = computed(() =>
   buildStatusFilterTabs({
     allLabel: 'All Service Orders',
     apiOptions: statusStore.getOptions('SO_VISIT'),
     vocabulary: apiTableRef.value?.statusVocabulary || [],
-    tabMetaByToken: SERVICE_ORDER_TAB_META
+    tabMetaByToken: SERVICE_ORDER_TAB_META,
+    excludedTokens: statusStore.getDisabledTokens('SO_VISIT')
   })
 )
 
