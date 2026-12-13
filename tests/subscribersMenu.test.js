@@ -141,10 +141,20 @@ describe('Subscribers Route, Global Search & Empty/In-Progress View Wiring', () 
     assert.match(subscribersViewSrc, /Subscribers Module In Progress/)
   })
   */
-  // Gene - Nov, 24, 2026: Verify Subscribers.vue is wired to GET /api/RadiusUser via DynamicApiTable and EndpointColumns includes live RadiusUser fields
-  test('Subscribers.vue renders DynamicApiTable backed by GET /api/RadiusUser (read-only) with Subscribers (SUBS1) badge', () => {
+  // // Gene - Nov, 24, 2026: Verify Subscribers.vue is wired to GET /api/RadiusUser via DynamicApiTable and EndpointColumns includes live RadiusUser fields
+  // test('Subscribers.vue renders DynamicApiTable backed by GET /api/RadiusUser (read-only) with Subscribers (SUBS1) badge', () => {
+  //   const activeHtml = subscribersViewSrc.replace(/<!--[\s\S]*?-->/g, '')
+  //   assert.match(activeHtml, /Subscribers \(SUBS1\)/)
+  //   assert.match(subscribersViewSrc, /import DynamicApiTable from '\.\.\/components\/DynamicApiTable\.vue'/)
+  //   assert.match(activeHtml, /<DynamicApiTable[\s\S]*endpoint="RadiusUser"[\s\S]*:read-only="true"[\s\S]*:hide-create-button="true"/)
+  //   assert.equal(activeHtml.includes('Subscribers Module In Progress'), false, 'Active template must no longer render In Progress placeholder')
+  // })
+  // Gene - Dec, 13, 2026: verify Subscribers header omits SUBS1 badge and Back to Home link while keeping RadiusUser table
+  test('Subscribers.vue renders DynamicApiTable backed by GET /api/RadiusUser (read-only) without SUBS1 badge or Back to Home link', () => {
     const activeHtml = subscribersViewSrc.replace(/<!--[\s\S]*?-->/g, '')
-    assert.match(activeHtml, /Subscribers \(SUBS1\)/)
+    assert.equal(activeHtml.includes('Subscribers (SUBS1)'), false, 'Active template must not render Subscribers (SUBS1) badge')
+    assert.equal(activeHtml.includes('Back to Home'), false, 'Active template must not render Back to Home button')
+    assert.equal(activeHtml.includes('to="/landing"'), false, 'Active template must not render /landing link in header')
     assert.match(subscribersViewSrc, /import DynamicApiTable from '\.\.\/components\/DynamicApiTable\.vue'/)
     assert.match(activeHtml, /<DynamicApiTable[\s\S]*endpoint="RadiusUser"[\s\S]*:read-only="true"[\s\S]*:hide-create-button="true"/)
     assert.equal(activeHtml.includes('Subscribers Module In Progress'), false, 'Active template must no longer render In Progress placeholder')

@@ -4,10 +4,13 @@
     <!-- Top Header -->
     <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 sfa-tracker-subscribers-header">
       <div>
+        <!-- Gene - Dec, 13, 2026: hide Subscribers (SUBS1) badge in page header -->
+        <!--
         <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
           <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle rounded-pill px-2.5 py-1 text-xs fw-semibold d-inline-flex align-items-center gap-1.5">
             <i class="pi pi-id-card"></i> Subscribers (SUBS1)
           </span>
+        -->
           <!-- Gene - Nov, 24, 2026: Hid In Progress pill now that Subscribers is wired to GET /api/RadiusUser -->
           <!--
           <span class="badge bg-warning bg-opacity-15 text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 text-xs fw-semibold d-inline-flex align-items-center gap-1.5">
@@ -15,7 +18,7 @@
             In Progress
           </span>
           -->
-        </div>
+        <!-- </div> -->
         <h1 class="fs-3 fw-bold text-body mb-0">Subscribers</h1>
         <!--
         <p class="small text-secondary mt-1 mb-0">
@@ -28,11 +31,14 @@
         </p>
       </div>
 
+      <!-- Gene - Dec, 13, 2026: hide Back to Home link in Subscribers header -->
+      <!--
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <router-link to="/landing" class="btn btn-outline-secondary rounded-3 px-3 py-2 text-sm fw-medium shadow-xs d-inline-flex align-items-center gap-1.5 text-decoration-none">
           <i class="pi pi-home"></i> Back to Home
         </router-link>
       </div>
+      -->
     </div>
 
     <!-- Empty / In Progress Placeholder Card -->
