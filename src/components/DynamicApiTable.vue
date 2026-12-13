@@ -1114,9 +1114,50 @@
           <span v-else-if="getFieldType(col) === 'textarea' || col.toLowerCase().includes('description')" :class="[columnWidths[col] ? 'd-block' : 'd-inline-block', 'text-wrap', 'py-1']" :style="getMultilineCellStyle(col)">
             {{ slotProps.data[col] !== null && slotProps.data[col] !== undefined ? slotProps.data[col] : '-' }}
           </span>
+          <!--
           <span v-else-if="normalizeColKey(col) === 'applicationid' || normalizeColKey(col) === 'applicationidvalue'" class="font-monospace small">
             {{ (slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== '') ? slotProps.data[col] : (slotProps.data.applicationId ?? slotProps.data.applicationIdValue ?? '-') }}
           </span>
+          -->
+          <!-- Gene - Dec, 13, 2026: make Job Order Application ID and Account # cells clickable links to Applications and Subscribers -->
+          <template v-else-if="normalizeColKey(col) === 'applicationid' || normalizeColKey(col) === 'applicationidvalue'">
+            <button
+              v-if="isJobOrderEndpoint && canAccessApplicationsPage && hasJobOrderApplicationLink(slotProps.data)"
+              type="button"
+              class="btn btn-link p-0 font-monospace small text-decoration-none d-inline-flex align-items-center gap-1 sfa-tracker-jo-cell-app-link"
+              :disabled="locatingJoLinkKey !== null"
+              v-tooltip.top="'Open linked Application'"
+              @click.stop="goToJobOrderApplication(slotProps.data)"
+            >
+              <i
+                :class="locatingJoLinkKey === 'app:' + getJobOrderLinkRowKey(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-file-edit'"
+                style="font-size: 0.78rem;"
+              ></i>
+              <span>{{ (slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== '') ? slotProps.data[col] : (slotProps.data.applicationId ?? slotProps.data.applicationIdValue ?? '-') }}</span>
+            </button>
+            <span v-else class="font-monospace small">
+              {{ (slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== '') ? slotProps.data[col] : (slotProps.data.applicationId ?? slotProps.data.applicationIdValue ?? '-') }}
+            </span>
+          </template>
+          <template v-else-if="isJobOrderEndpoint && normalizeColKey(col) === 'accountno'">
+            <button
+              v-if="canAccessSubscribersPage && hasJobOrderSubscriberLink(slotProps.data)"
+              type="button"
+              class="btn btn-link p-0 font-monospace small text-success text-decoration-none d-inline-flex align-items-center gap-1 sfa-tracker-jo-cell-subscriber-link"
+              :disabled="locatingJoLinkKey !== null"
+              v-tooltip.top="'Open linked Subscriber'"
+              @click.stop="goToJobOrderSubscriber(slotProps.data)"
+            >
+              <i
+                :class="locatingJoLinkKey === 'sub:' + getJobOrderLinkRowKey(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-id-card'"
+                style="font-size: 0.78rem;"
+              ></i>
+              <span>{{ slotProps.data[col] }}</span>
+            </button>
+            <span v-else class="font-monospace small">
+              {{ (slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== '') ? slotProps.data[col] : '-' }}
+            </span>
+          </template>
           <!-- Menu Name Column with First Letter Code with number (Menus endpoint) -->
           <!--
           <span v-else-if="isMenuEndpoint && (col.toLowerCase() === 'name' || normalizeColKey(col) === 'name')" class="d-inline-flex align-items-center gap-2">
@@ -1277,7 +1318,9 @@
       <!-- Gene - Dec, 13, 2026: make room in Actions column for Team/User assign button on JO and SO -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '150px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 13, 2026: widen RadiusUser Actions column so the JO icon fits next to SO icons -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
+      <!-- Gene - Dec, 13, 2026: widen JobOrders Actions column for View Application and View Subscriber icons -->
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1365,6 +1408,27 @@
                 aria-label="Create Job Order"
                 :disabled="creatingJobOrderFromApp || locatingJobOrderId !== null"
                 @click="openCreateJobOrderFromAppDialog(slotProps.data)"
+              />
+            </template>
+            <!-- Gene - Dec, 13, 2026: per-row Job Order shortcuts to linked Application and Subscriber -->
+            <template v-if="isJobOrderEndpoint">
+              <Button
+                v-if="canAccessApplicationsPage && hasJobOrderApplicationLink(slotProps.data)"
+                :icon="locatingJoLinkKey === 'app:' + getJobOrderLinkRowKey(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-file-edit'"
+                class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-jo-app-btn"
+                v-tooltip.top="'View Application'"
+                aria-label="View Application"
+                :disabled="locatingJoLinkKey !== null"
+                @click="goToJobOrderApplication(slotProps.data)"
+              />
+              <Button
+                v-if="canAccessSubscribersPage && hasJobOrderSubscriberLink(slotProps.data)"
+                :icon="locatingJoLinkKey === 'sub:' + getJobOrderLinkRowKey(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-id-card'"
+                class="p-button-text p-button-sm p-button-rounded p-button-success p-0 action-row-btn sfa-tracker-jo-subscriber-btn"
+                v-tooltip.top="'View Subscriber'"
+                aria-label="View Subscriber"
+                :disabled="locatingJoLinkKey !== null"
+                @click="goToJobOrderSubscriber(slotProps.data)"
               />
             </template>
             <!-- Gene - Nov, 26, 2026: Per-row Subscriber actions: jump to Active Service Order / History and auto-create & fill Service Order -->
@@ -5423,6 +5487,25 @@
               @click="provisionBillingFromJobOrder(viewFormData)"
             />
             -->
+            <!-- Gene - Dec, 13, 2026: jump to linked Application or Subscriber from Job Order View Details -->
+            <template v-if="isJobOrderEndpoint">
+              <Button
+                v-if="canAccessApplicationsPage && hasJobOrderApplicationLink(viewFormData)"
+                label="View Application"
+                :icon="locatingJoLinkKey === 'app:' + getJobOrderLinkRowKey(viewFormData) ? 'pi pi-spin pi-spinner' : 'pi pi-file-edit'"
+                class="p-button-outlined p-button-info p-button-sm rounded-3 px-3 sfa-tracker-jo-view-app-btn"
+                :disabled="locatingJoLinkKey !== null"
+                @click="goToJobOrderApplication(viewFormData, { closeViewDialog: true })"
+              />
+              <Button
+                v-if="canAccessSubscribersPage && hasJobOrderSubscriberLink(viewFormData)"
+                label="View Subscriber"
+                :icon="locatingJoLinkKey === 'sub:' + getJobOrderLinkRowKey(viewFormData) ? 'pi pi-spin pi-spinner' : 'pi pi-id-card'"
+                class="p-button-outlined p-button-success p-button-sm rounded-3 px-3 sfa-tracker-jo-view-subscriber-btn"
+                :disabled="locatingJoLinkKey !== null"
+                @click="goToJobOrderSubscriber(viewFormData, { closeViewDialog: true })"
+              />
+            </template>
             <!-- Gene - Dec, 6, 2026: hide provision billing button for now behind toggle -->
             <Button
               v-if="ENABLE_PROVISION_BILLING_UI && isJobOrderEndpoint && isJobOrderActivatedRecord(viewFormData) && !readOnly"
@@ -8985,6 +9068,14 @@ import {
   buildSubscriberJobOrderRoute,
   findJobOrderForSubscriber
 } from '../utils/subscriberJobOrder'
+// Gene - Dec, 13, 2026: Job Order -> Application & Subscriber lookup and route helpers
+import {
+  getJobOrderLinkKeys,
+  buildJobOrderApplicationRoute,
+  findApplicationForJobOrder,
+  buildJobOrderSubscriberRoute,
+  findSubscriberForJobOrder
+} from '../utils/jobOrderLinks'
 import { useTheme } from '../composables/useTheme'
 import { DATE_PRESETS, CUSTOM_PRESET, resolveDatePreset, startOfDay, endOfDay } from '../utils/dateRangePresets'
 import { filterFormSections } from '../utils/formFieldSearch'
@@ -13987,6 +14078,32 @@ const clearAllFilters = () => {
   */
   // Gene - Nov, 16, 2026: Reset consumed locate key and clear locate/search/date query parameters on Reset
   consumedLocateKey.value = ''
+  // if (!props.syncUrlQuery && router?.replace && route?.query && (
+  //   route.query.search !== undefined ||
+  //   route.query.q !== undefined ||
+  //   route.query.city !== undefined ||
+  //   route.query.barangay !== undefined ||
+  //   route.query.locateJobOrderId !== undefined ||
+  //   route.query.locateApplicationId !== undefined ||
+  //   route.query.dateFrom !== undefined ||
+  //   route.query.fromDate !== undefined ||
+  //   route.query.dateTo !== undefined ||
+  //   route.query.toDate !== undefined
+  // )) {
+  //   const nextQuery = { ...route.query }
+  //   delete nextQuery.search
+  //   delete nextQuery.q
+  //   delete nextQuery.city
+  //   delete nextQuery.barangay
+  //   delete nextQuery.locateJobOrderId
+  //   delete nextQuery.locateApplicationId
+  //   delete nextQuery.dateFrom
+  //   delete nextQuery.fromDate
+  //   delete nextQuery.dateTo
+  //   delete nextQuery.toDate
+  //   router.replace({ path: route.path, query: nextQuery }).catch(() => {})
+  // }
+  // Gene - Dec, 13, 2026: also strip locateSubscriberKey when filters are cleared
   if (!props.syncUrlQuery && router?.replace && route?.query && (
     route.query.search !== undefined ||
     route.query.q !== undefined ||
@@ -13994,6 +14111,7 @@ const clearAllFilters = () => {
     route.query.barangay !== undefined ||
     route.query.locateJobOrderId !== undefined ||
     route.query.locateApplicationId !== undefined ||
+    route.query.locateSubscriberKey !== undefined ||
     route.query.dateFrom !== undefined ||
     route.query.fromDate !== undefined ||
     route.query.dateTo !== undefined ||
@@ -14006,6 +14124,7 @@ const clearAllFilters = () => {
     delete nextQuery.barangay
     delete nextQuery.locateJobOrderId
     delete nextQuery.locateApplicationId
+    delete nextQuery.locateSubscriberKey
     delete nextQuery.dateFrom
     delete nextQuery.fromDate
     delete nextQuery.dateTo
@@ -29331,6 +29450,140 @@ const locateTargetRecordFromRoute = async () => {
     return
   }
 
+  // Gene - Dec, 13, 2026: auto-locate linked Application when arriving via locateApplicationId
+  if (isApplicationEndpoint.value) {
+    const targetAppId = String(route?.query?.locateApplicationId || '').trim()
+    if (!targetAppId) {
+      consumedLocateKey.value = ''
+      return
+    }
+    const locateKey = `app|${targetAppId}`
+    if (consumedLocateKey.value === locateKey) return
+    consumedLocateKey.value = locateKey
+
+    const findAppInRows = (rows) =>
+      Array.isArray(rows)
+        ? rows.find(row => {
+            const candidates = [row?.applicationid, row?.applicationId, row?.applicationIdValue, getRecordId(row)]
+            return candidates.some(v => String(v ?? '').trim() === targetAppId)
+          })
+        : null
+
+    let match = findAppInRows(data.value)
+    if (!match) {
+      try {
+        let fetched = null
+        try {
+          const res = await ApplicationService.getApplicationByIdV2(targetAppId)
+          fetched = unwrapApiPayload(res)
+        } catch {
+          const res = await ApplicationService.getApplicationById(targetAppId)
+          fetched = unwrapApiPayload(res)
+        }
+        if (Array.isArray(fetched)) fetched = fetched[0] || null
+        if (fetched && typeof fetched === 'object' && Object.keys(fetched).length > 0) {
+          match = findAppInRows(data.value) || fetched
+          if (!findAppInRows(data.value)) {
+            data.value = [fetched, ...(Array.isArray(data.value) ? data.value : [])]
+          }
+        }
+      } catch (err) {
+        console.warn('[DynamicApiTable] Could not fetch located Application:', err)
+      }
+    }
+
+    if (match) {
+      selectedRow.value = match
+      emit('row-select', match)
+      await nextTick()
+      const matchKey = rowKeyOf(match)
+      const idx = (filteredData.value || []).findIndex(r => rowKeyOf(r) === matchKey)
+      if (idx >= 0 && rowsPerPage.value > 0) {
+        firstRowIndex.value = Math.floor(idx / rowsPerPage.value) * rowsPerPage.value
+      }
+      openViewDialog(match)
+      if (router?.replace && route?.query?.locateApplicationId !== undefined) {
+        const nextQuery = { ...route.query }
+        delete nextQuery.locateApplicationId
+        router.replace({ path: route.path, query: nextQuery }).catch(() => {})
+      }
+    } else {
+      toast.add({
+        severity: 'warn',
+        summary: 'Application Not Found',
+        detail: `Could not locate Application #${targetAppId}.`,
+        life: 3500
+      })
+    }
+    return
+  }
+
+  // Gene - Dec, 13, 2026: auto-locate linked Subscriber when arriving via locateSubscriberKey
+  if (isRadiusUserEndpoint.value) {
+    const targetSubKey = String(route?.query?.locateSubscriberKey || '').trim()
+    if (!targetSubKey) {
+      consumedLocateKey.value = ''
+      return
+    }
+    const targetLower = targetSubKey.toLowerCase()
+    const locateKey = `sub|${targetLower}`
+    if (consumedLocateKey.value === locateKey) return
+    consumedLocateKey.value = locateKey
+
+    const findSubInRows = (rows) =>
+      Array.isArray(rows)
+        ? rows.find(row => {
+            const candidates = [row?.accountNo, row?.accountNumber, row?.username, row?.name, getRecordId(row)]
+            return candidates.some(v => String(v ?? '').trim().toLowerCase() === targetLower)
+          })
+        : null
+
+    let match = findSubInRows(data.value)
+    if (!match) {
+      try {
+        const fetched = await RadiusUserService.getRadiusUserByKeyV2(targetSubKey, { includeSecrets: false })
+        let unwrapped = unwrapApiPayload(fetched)
+        if (Array.isArray(unwrapped)) unwrapped = unwrapped[0] || null
+        const row = unwrapped && typeof unwrapped === 'object'
+          ? ((unwrapped.radiusUser || unwrapped.billingDetails) ? normalizeRadiusUserRow(unwrapped) : unwrapped)
+          : null
+        if (row && typeof row === 'object' && Object.keys(row).length > 0) {
+          match = findSubInRows(data.value) || row
+          if (!findSubInRows(data.value)) {
+            data.value = [row, ...(Array.isArray(data.value) ? data.value : [])]
+          }
+        }
+      } catch (err) {
+        console.warn('[DynamicApiTable] Could not fetch located Subscriber:', err)
+      }
+    }
+
+    if (match) {
+      selectedRow.value = match
+      emit('row-select', match)
+      await nextTick()
+      const matchKey = rowKeyOf(match)
+      const idx = (filteredData.value || []).findIndex(r => rowKeyOf(r) === matchKey)
+      if (idx >= 0 && rowsPerPage.value > 0) {
+        firstRowIndex.value = Math.floor(idx / rowsPerPage.value) * rowsPerPage.value
+      }
+      openViewDialog(match)
+      if (router?.replace && route?.query?.locateSubscriberKey !== undefined) {
+        const nextQuery = { ...route.query }
+        delete nextQuery.locateSubscriberKey
+        router.replace({ path: route.path, query: nextQuery }).catch(() => {})
+      }
+    } else {
+      toast.add({
+        severity: 'warn',
+        summary: 'Subscriber Not Found',
+        detail: `Could not locate Subscriber "${targetSubKey}".`,
+        life: 3500
+      })
+    }
+    return
+  }
+
   if (!isJobOrderEndpoint.value) return
   const targetJoId = String(route?.query?.locateJobOrderId || '').trim()
   const targetAppId = String(route?.query?.locateApplicationId || '').trim()
@@ -29408,7 +29661,13 @@ const locateTargetRecordFromRoute = async () => {
   }
 }
 
-watch(() => [route?.query?.locateJobOrderId, route?.query?.locateApplicationId, route?.query?.locateServiceOrderId], () => {
+// watch(() => [route?.query?.locateJobOrderId, route?.query?.locateApplicationId, route?.query?.locateServiceOrderId], () => {
+//   if (hasFetched.value) {
+//     locateTargetRecordFromRoute()
+//   }
+// })
+// Gene - Dec, 13, 2026: re-run auto-locate when locateSubscriberKey changes too
+watch(() => [route?.query?.locateJobOrderId, route?.query?.locateApplicationId, route?.query?.locateServiceOrderId, route?.query?.locateSubscriberKey], () => {
   if (hasFetched.value) {
     locateTargetRecordFromRoute()
   }
@@ -29648,6 +29907,131 @@ const goToSubscriberJobOrder = async (record, { closeViewDialog = false } = {}) 
     })
   } finally {
     locatingSubscriberJoKey.value = null
+  }
+}
+
+// Gene - Dec, 13, 2026: jump from Job Order rows or View Details to linked Application or Subscriber
+const canAccessApplicationsPage = computed(() => canAccess('application.all'))
+const canAccessSubscribersPage = computed(() => canAccess('subscribers.list'))
+const locatingJoLinkKey = ref(null)
+
+const getJobOrderLinkRowKey = (record) => {
+  const rec = unwrapRecordArg(record)
+  return getJobOrderLinkKeys(rec).rowKey
+}
+
+const hasJobOrderApplicationLink = (record) => {
+  const rec = unwrapRecordArg(record)
+  return getJobOrderLinkKeys(rec).hasApplicationLink
+}
+
+const hasJobOrderSubscriberLink = (record) => {
+  const rec = unwrapRecordArg(record)
+  return getJobOrderLinkKeys(rec).hasSubscriberLink
+}
+
+const goToJobOrderApplication = async (record, { closeViewDialog = false } = {}) => {
+  const rec = unwrapRecordArg(record)
+  if (!rec || locatingJoLinkKey.value !== null) return
+
+  const keys = getJobOrderLinkKeys(rec)
+  if (!keys.applicationId) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Missing Application ID',
+      detail: 'This Job Order does not have an Application ID.',
+      life: 3000
+    })
+    return
+  }
+
+  locatingJoLinkKey.value = `app:${keys.rowKey}`
+  try {
+    const { application } = await findApplicationForJobOrder(rec, {
+      fetchApplicationById: (id) => ApplicationService.getApplicationByIdV2(id, { cancelOnNavigate: false }),
+      fetchApplicationsPaged: (params) => ApplicationService.getApplicationsPaged(params, { cancelOnNavigate: false })
+    })
+
+    if (!application) {
+      toast.add({
+        severity: 'info',
+        summary: 'No Application Found',
+        detail: `No Application found for ID #${keys.applicationId}.`,
+        life: 4000
+      })
+      return
+    }
+
+    const targetRoute = buildJobOrderApplicationRoute(application, rec)
+    if (!targetRoute) return
+
+    if (closeViewDialog) {
+      displayViewDialog.value = false
+    }
+    await router.push(targetRoute)
+  } catch (err) {
+    console.error('[DynamicApiTable] Error locating Application for Job Order:', err)
+    toast.add({
+      severity: 'error',
+      summary: 'Lookup Failed',
+      detail: err?.message || 'Unable to look up the linked Application.',
+      life: 4000
+    })
+  } finally {
+    locatingJoLinkKey.value = null
+  }
+}
+
+const goToJobOrderSubscriber = async (record, { closeViewDialog = false } = {}) => {
+  const rec = unwrapRecordArg(record)
+  if (!rec || locatingJoLinkKey.value !== null) return
+
+  const keys = getJobOrderLinkKeys(rec)
+  if (!keys.accountNo && !keys.username) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Missing Subscriber Info',
+      detail: 'Cannot look up Subscriber without an Account # or Username.',
+      life: 3000
+    })
+    return
+  }
+
+  const label = keys.accountNo || keys.username || 'this Job Order'
+  locatingJoLinkKey.value = `sub:${keys.rowKey}`
+  try {
+    const { subscriber } = await findSubscriberForJobOrder(rec, {
+      fetchRadiusUsersPaged: (params) => RadiusUserService.getRadiusUsersPaged(params, { cancelOnNavigate: false }),
+      fetchRadiusUserByKey: (key) => RadiusUserService.getRadiusUserByKeyV2(key, { includeSecrets: false }, { cancelOnNavigate: false })
+    })
+
+    if (!subscriber) {
+      toast.add({
+        severity: 'info',
+        summary: 'No Subscriber Found',
+        detail: `No active Subscriber account found for ${label}.`,
+        life: 4000
+      })
+      return
+    }
+
+    const targetRoute = buildJobOrderSubscriberRoute(subscriber, rec)
+    if (!targetRoute) return
+
+    if (closeViewDialog) {
+      displayViewDialog.value = false
+    }
+    await router.push(targetRoute)
+  } catch (err) {
+    console.error('[DynamicApiTable] Error locating Subscriber for Job Order:', err)
+    toast.add({
+      severity: 'error',
+      summary: 'Lookup Failed',
+      detail: err?.message || 'Unable to look up the linked Subscriber.',
+      life: 4000
+    })
+  } finally {
+    locatingJoLinkKey.value = null
   }
 }
 

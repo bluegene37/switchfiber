@@ -379,11 +379,27 @@ const DATE_FALLBACK_STEPS = [
 ]
 
 // Gene - Nov, 27, 2026: Delegate mandatory date preset, auto-widen fallback, and status tab navigation to shared composables
+// const {
+//   fromDate,
+//   toDate,
+//   selectedDatePreset,
+//   fromDatePicker,
+//   autoWidenLabel,
+//   focusFromDate,
+//   setDateRange,
+//   applyDatePreset,
+//   onManualDateChange,
+//   searchAllDates,
+//   useDefaultWeek,
+//   resetDateFilters
+// } = useListDateFilters({
+// Gene - Dec, 13, 2026: grab autoWidenEnabled so locateApplicationId links can pin custom date bounds
 const {
   fromDate,
   toDate,
   selectedDatePreset,
   fromDatePicker,
+  autoWidenEnabled,
   autoWidenLabel,
   focusFromDate,
   setDateRange,
@@ -680,15 +696,101 @@ const activeFilterSummary = computed(() => {
 //   // "Cleared" dates mean the default week, never an unbounded range
 //   resetDateFilters()
 // }
-// Gene - Dec, 2, 2026: Reset KYC risk filter alongside status & date filters
+// // Gene - Dec, 2, 2026: Reset KYC risk filter alongside status & date filters
+// const clearAllFilters = () => {
+//   if (!isDedicatedStatusRoute.value) {
+//     selectedStatus.value = ''
+//   }
+//   kycRiskFilter.value = ''
+//   clearLocation()
+//   // "Cleared" dates mean the default week, never an unbounded range
+//   resetDateFilters()
+// }
+// Gene - Dec, 13, 2026: honor dateFrom/dateTo or locateApplicationId query params when jumping from Job Orders
+const parseLocalQueryDate = (val, isEnd = false) => {
+  if (!val) return null
+  const str = String(val).trim()
+  const ymd = str.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (ymd) {
+    const y = Number(ymd[1])
+    const m = Number(ymd[2]) - 1
+    const d = Number(ymd[3])
+    return isEnd
+      ? new Date(y, m, d, 23, 59, 59, 999)
+      : new Date(y, m, d, 0, 0, 0, 0)
+  }
+  const parsed = new Date(str)
+  if (Number.isNaN(parsed.getTime())) return null
+  return isEnd
+    ? new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59, 999)
+    : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 0, 0, 0, 0)
+}
+
+const syncLocateWindowFromRoute = () => {
+  const qFrom = route.query.dateFrom || route.query.fromDate
+  const qTo = route.query.dateTo || route.query.toDate
+  const qLocateId = route.query.locateApplicationId
+  if (qFrom || qTo) {
+    const parsedFrom = parseLocalQueryDate(qFrom || qTo, false)
+    const parsedTo = parseLocalQueryDate(qTo || qFrom, true)
+    if (parsedFrom && parsedTo) {
+      autoWidenEnabled.value = false
+      autoWidenLabel.value = ''
+      selectedDatePreset.value = CUSTOM_PRESET
+      fromDate.value = parsedFrom
+      toDate.value = parsedTo
+      return
+    }
+  }
+  if (qLocateId) {
+    autoWidenEnabled.value = false
+    autoWidenLabel.value = ''
+    setDateRange('last_12_months')
+  }
+}
+
+watch(
+  [
+    () => route.query.dateFrom,
+    () => route.query.fromDate,
+    () => route.query.dateTo,
+    () => route.query.toDate,
+    () => route.query.locateApplicationId
+  ],
+  () => {
+    syncLocateWindowFromRoute()
+  },
+  { immediate: true }
+)
+
+// Gene - Dec, 13, 2026: strip locateApplicationId, date, and search query params when filters are reset
 const clearAllFilters = () => {
   if (!isDedicatedStatusRoute.value) {
     selectedStatus.value = ''
   }
   kycRiskFilter.value = ''
   clearLocation()
-  // "Cleared" dates mean the default week, never an unbounded range
   resetDateFilters()
+
+  if (router?.replace && route?.query && (
+    route.query.locateApplicationId !== undefined ||
+    route.query.dateFrom !== undefined ||
+    route.query.fromDate !== undefined ||
+    route.query.dateTo !== undefined ||
+    route.query.toDate !== undefined ||
+    route.query.search !== undefined ||
+    route.query.q !== undefined
+  )) {
+    const nextQuery = { ...route.query }
+    delete nextQuery.locateApplicationId
+    delete nextQuery.dateFrom
+    delete nextQuery.fromDate
+    delete nextQuery.dateTo
+    delete nextQuery.toDate
+    delete nextQuery.search
+    delete nextQuery.q
+    router.replace({ path: route.path, query: nextQuery }).catch(() => {})
+  }
 }
 
 // Gene - Nov, 28, 2026: Preload centralized /api/Status options on ApplicationList mount
