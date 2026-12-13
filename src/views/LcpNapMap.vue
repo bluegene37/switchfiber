@@ -92,14 +92,25 @@
       </div>
 
       <!-- Site list + map -->
-      <div class="d-flex flex-column flex-md-row gap-3">
-        <!-- Gene - Dec, 13, 2026: Areas drawer for LCP NAP map -->
+      <!-- <div class="d-flex flex-column flex-md-row gap-3"> -->
+      <!-- Gene - Dec, 13, 2026: dock Areas inline on tablet/desktop and resize Leaflet after sidebar collapse -->
+      <div class="d-flex flex-column flex-md-row gap-3 align-items-start">
+        <!--
         <LocationNavigatorPanel
           v-model:open="navigatorOpen"
           :city="selectedCity"
           :barangay="selectedBarangay"
           :extra-rows="sites"
           :drawer-only="true"
+          @select="onSelectLocation"
+          @clear="clearLocation"
+        />
+        -->
+        <LocationNavigatorPanel
+          v-model:open="navigatorOpen"
+          :city="selectedCity"
+          :barangay="selectedBarangay"
+          :extra-rows="sites"
           @select="onSelectLocation"
           @clear="clearLocation"
         />
@@ -198,7 +209,8 @@
         </div>
 
         <!-- Map area -->
-        <div class="position-relative lnm-map-shell rounded-3 overflow-hidden flex-grow-1">
+        <!-- <div class="position-relative lnm-map-shell rounded-3 overflow-hidden flex-grow-1"> -->
+        <div class="position-relative lnm-map-shell rounded-3 overflow-hidden flex-grow-1 min-w-0 w-100">
           <div ref="mapContainer" class="lnm-map"></div>
 
         <!-- Loading overlay -->
@@ -631,6 +643,15 @@ let map = null
 let clusterGroup = null
 let activeBaseLayer = null
 let resizeObserver = null
+let mapResizeTimer = null
+
+// Gene - Dec, 13, 2026: invalidate Leaflet size after sidebar/panel transition when Areas toggles
+watch(navigatorOpen, () => {
+  clearTimeout(mapResizeTimer)
+  mapResizeTimer = setTimeout(() => {
+    if (map) map.invalidateSize()
+  }, 280)
+})
 const markersByKey = new Map()
 const siteByKey = new Map()
 
@@ -1390,6 +1411,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(mapResizeTimer)
   if (resizeObserver) resizeObserver.disconnect()
   if (map) {
     map.remove()
@@ -1404,8 +1426,19 @@ onBeforeUnmount(() => {
   background: var(--bs-tertiary-bg);
 }
 
+/*
 .lnm-site-list {
   width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  height: clamp(480px, calc(100vh - 320px), 900px);
+  background: var(--bs-body-bg);
+  overflow: hidden;
+}
+*/
+.lnm-site-list {
+  width: clamp(190px, 20vw, 240px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;

@@ -1,8 +1,16 @@
 <!-- Gene - Dec, 13, 2026: responsive City/Town -> Barangay navigation panel (inline desktop sidebar / mobile drawer) -->
 <template>
+  <!--
   <aside
     v-if="useDesktopSplit && open"
     class="border rounded-3 bg-body shadow-xs overflow-hidden flex-shrink-0 sfa-location-nav-panel"
+    aria-label="City / Town and Barangay navigation"
+  >
+  -->
+  <!-- Gene - Dec, 13, 2026: use flex column on inline Areas panel so width scales smoothly beside page content -->
+  <aside
+    v-if="useDesktopSplit && open"
+    class="border rounded-3 bg-body shadow-xs overflow-hidden flex-shrink-0 d-flex flex-column sfa-location-nav-panel"
     aria-label="City / Town and Barangay navigation"
   >
     <div class="px-3 py-2.5 border-bottom d-flex align-items-center justify-content-between gap-2 bg-body">
@@ -78,10 +86,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+// import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import Drawer from 'primevue/drawer'
 import LocationNavigatorTree from './LocationNavigatorTree.vue'
-import { useLocationStore } from '../stores/locations'
+// import { useLocationStore } from '../stores/locations'
+import { useLocationStore } from '../stores/locations.js'
 import { buildLocationTree } from '../utils/locationCatalog'
 
 const props = defineProps({
@@ -95,16 +105,22 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'select', 'clear'])
 
 const locationStore = useLocationStore()
-const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= 992 : true)
+const panelId = useId()
+// const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= 992 : true)
+// Gene - Dec, 13, 2026: match Sidebar.vue 768px static breakpoint so tablet/compact viewports dock inline instead of overlaying the left side
+const DESKTOP_SPLIT_MIN_WIDTH = 768
+const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= DESKTOP_SPLIT_MIN_WIDTH : true)
 
 let mediaQuery = null
 const updateMediaMatch = (e) => {
-  isDesktop.value = Boolean(e?.matches ?? (typeof window !== 'undefined' ? window.innerWidth >= 992 : true))
+  // isDesktop.value = Boolean(e?.matches ?? (typeof window !== 'undefined' ? window.innerWidth >= 992 : true))
+  isDesktop.value = Boolean(e?.matches ?? (typeof window !== 'undefined' ? window.innerWidth >= DESKTOP_SPLIT_MIN_WIDTH : true))
 }
 
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    mediaQuery = window.matchMedia('(min-width: 992px)')
+    // mediaQuery = window.matchMedia('(min-width: 992px)')
+    mediaQuery = window.matchMedia('(min-width: 768px)')
     isDesktop.value = mediaQuery.matches
     if (typeof mediaQuery.addEventListener === 'function') {
       mediaQuery.addEventListener('change', updateMediaMatch)
@@ -115,6 +131,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  locationStore.unregisterAreasPanelOpen(panelId)
   if (!mediaQuery) return
   if (typeof mediaQuery.removeEventListener === 'function') {
     mediaQuery.removeEventListener('change', updateMediaMatch)
@@ -124,6 +141,19 @@ onUnmounted(() => {
 })
 
 const useDesktopSplit = computed(() => !props.drawerOnly && isDesktop.value)
+
+// Gene - Dec, 13, 2026: sync inline open state with location store so AppLayout collapses/restores main sidebar
+watch(
+  [() => props.open, useDesktopSplit],
+  ([isOpen, isSplit]) => {
+    if (isOpen && isSplit) {
+      locationStore.registerAreasPanelOpen(panelId)
+    } else {
+      locationStore.unregisterAreasPanelOpen(panelId)
+    }
+  },
+  { immediate: true }
+)
 const tree = computed(() => buildLocationTree(locationStore.rawBarangays, props.extraRows))
 const hasSelection = computed(() => Boolean(String(props.city || '').trim() || String(props.barangay || '').trim()))
 
@@ -145,7 +175,14 @@ const handleDrawerVisible = (visible) => {
 </script>
 
 <style scoped>
+/*
 .sfa-location-nav-panel {
   width: 268px;
+}
+*/
+/* Gene - Dec, 13, 2026: responsive panel width so inline Areas adapts across tablet and desktop viewports */
+.sfa-location-nav-panel {
+  width: clamp(200px, 21vw, 268px);
+  transition: width 0.2s ease;
 }
 </style>

@@ -464,7 +464,9 @@
       >
       -->
       <!-- Gene - Dec, 13, 2026: split City/Town -> Barangay navigator panel beside table when enabled -->
-      <div :class="hasLocationFilterBar ? 'd-flex flex-column flex-lg-row gap-3 align-items-start' : ''">
+      <!-- <div :class="hasLocationFilterBar ? 'd-flex flex-column flex-lg-row gap-3 align-items-start' : ''"> -->
+      <!-- <div :class="hasLocationFilterBar ? 'd-flex flex-column flex-md-row gap-3 align-items-start' : ''"> -->
+      <div :class="hasLocationFilterBar ? 'd-flex flex-column flex-md-row gap-3 align-items-md-start' : ''">
         <LocationNavigatorPanel
           v-if="hasLocationFilterBar"
           v-model:open="internalLocationNavOpen"
@@ -474,7 +476,8 @@
           @clear="clearInternalLocation"
         />
 
-        <div class="min-w-0 flex-grow-1 w-100">
+        <!-- <div class="min-w-0 flex-grow-1 w-100"> -->
+        <div :class="hasLocationFilterBar ? 'sfa-location-split-content min-w-0' : 'w-100 min-w-0'">
           <div
             v-if="v2ResidualScanMeta.active && v2ResidualScanMeta.isTruncated"
             class="alert alert-info d-flex align-items-center gap-2 py-2 px-3 mb-2 small rounded-3 sfa-tracker-v2-scan-notice"

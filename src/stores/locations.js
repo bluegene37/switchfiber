@@ -110,6 +110,25 @@ export const useLocationStore = defineStore('locations', () => {
 
   const refresh = (options = {}) => ensureLoaded({ ...options, force: true })
 
+  // Gene - Dec, 13, 2026: track open inline Areas panels by id so AppLayout can collapse and restore the sidebar safely
+  const activeDockedPanelIds = ref(new Set())
+  const isAnyAreasPanelOpen = computed(() => activeDockedPanelIds.value.size > 0)
+
+  const registerAreasPanelOpen = (panelId) => {
+    if (!panelId || activeDockedPanelIds.value.has(panelId)) return
+    const next = new Set(activeDockedPanelIds.value)
+    next.add(panelId)
+    activeDockedPanelIds.value = next
+  }
+
+  const unregisterAreasPanelOpen = (panelId) => {
+    if (!panelId || !activeDockedPanelIds.value.has(panelId)) return
+    const next = new Set(activeDockedPanelIds.value)
+    next.delete(panelId)
+    activeDockedPanelIds.value = next
+  }
+
+  /*
   return {
     rawBarangays,
     isLoaded,
@@ -122,5 +141,23 @@ export const useLocationStore = defineStore('locations', () => {
     getBarangays,
     ensureLoaded,
     refresh
+  }
+  */
+  return {
+    rawBarangays,
+    isLoaded,
+    isLoading,
+    isUsingFallback,
+    error,
+    tree,
+    cities,
+    barangayById,
+    getBarangays,
+    ensureLoaded,
+    refresh,
+    activeDockedPanelIds,
+    isAnyAreasPanelOpen,
+    registerAreasPanelOpen,
+    unregisterAreasPanelOpen
   }
 })

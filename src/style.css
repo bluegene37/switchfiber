@@ -1922,3 +1922,21 @@ html[data-bs-theme="dark"] .p-paginator .p-paginator-page.p-highlight,
 .bg-opacity-15 {
   --bs-bg-opacity: 0.15;
 }
+
+/* Gene - Dec, 13, 2026: Bootstrap 5 omits .min-w-0; allow flex children and split table containers to shrink without clipping */
+.min-w-0 {
+  min-width: 0 !important;
+}
+
+.sfa-location-split-content {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .sfa-location-split-content {
+    flex: 1 1 0%;
+    width: auto;
+  }
+}

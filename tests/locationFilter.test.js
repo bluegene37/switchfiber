@@ -309,6 +309,31 @@ describe('useLocationStore', () => {
     assert.equal(store.isUsingFallback, true)
     assert.deepEqual(store.cities.map(c => c.name), ['Binangonan'])
   })
+
+  // Gene - Dec, 13, 2026: verify multi-panel docked tracking so route transitions do not flicker or drop sidebar collapse
+  it('tracks open docked Areas panels safely across mounts, duplicates, and route transitions', () => {
+    const store = useLocationStore()
+    assert.equal(store.isAnyAreasPanelOpen, false)
+
+    store.registerAreasPanelOpen('panel-a')
+    assert.equal(store.isAnyAreasPanelOpen, true)
+
+    // Duplicate registration and empty/unknown unregistration are no-ops
+    store.registerAreasPanelOpen('panel-a')
+    store.unregisterAreasPanelOpen('nonexistent')
+    store.unregisterAreasPanelOpen('')
+    assert.equal(store.activeDockedPanelIds.size, 1)
+    assert.equal(store.isAnyAreasPanelOpen, true)
+
+    // Overlap during route transition keeps sidebar collapsed until both unregister
+    store.registerAreasPanelOpen('panel-b')
+    assert.equal(store.activeDockedPanelIds.size, 2)
+    store.unregisterAreasPanelOpen('panel-a')
+    assert.equal(store.isAnyAreasPanelOpen, true)
+
+    store.unregisterAreasPanelOpen('panel-b')
+    assert.equal(store.isAnyAreasPanelOpen, false)
+  })
 })
 
 describe('Source wiring checks across screens', () => {
@@ -326,10 +351,59 @@ describe('Source wiring checks across screens', () => {
       const activeScript = stripBlockComments(raw.slice(raw.indexOf('<script setup>')))
       assert.match(activeTpl, /<LocationFilterControls\b/, `${rel} must render LocationFilterControls`)
       assert.match(activeTpl, /<LocationNavigatorPanel\b/, `${rel} must render LocationNavigatorPanel`)
+      assert.match(activeTpl, /\bflex-md-row\b/, `${rel} must use flex-md-row so inline docking starts at 768px`)
+      assert.doesNotMatch(activeTpl, /:drawer-only="true"/, `${rel} must dock inline rather than forcing drawer-only overlay`)
       assert.match(activeScript, /useLocationFilter/, `${rel} must use useLocationFilter`)
     }
 
     const soSrc = read('src/views/ServiceOrderList.vue')
     assert.match(soSrc, /hasResidualLocationFilter/, 'ServiceOrderList must guard v2 status tab counts during residual location scan')
+  })
+
+  // Gene - Dec, 13, 2026: verify responsive inline panel & AppLayout auto-collapse wiring
+  it('docks LocationNavigatorPanel inline from 768px and auto-collapses AppLayout sidebar without mutating user preference', () => {
+    const stripLineComments = (src) =>
+      src
+        .split('\n')
+        .filter(line => !line.trim().startsWith('//'))
+        .join('\n')
+
+    const panelSrc = read('src/components/LocationNavigatorPanel.vue')
+    const panelActive = stripLineComments(stripBlockComments(stripHtmlComments(panelSrc)))
+    assert.match(panelActive, /\(min-width:\s*768px\)/, 'LocationNavigatorPanel must switch inline at 768px')
+    assert.match(panelActive, /width:\s*clamp\(/, 'LocationNavigatorPanel inline width must scale smoothly with clamp()')
+    assert.match(panelActive, /registerAreasPanelOpen/, 'LocationNavigatorPanel must register docked open state')
+    assert.match(panelActive, /unregisterAreasPanelOpen/, 'LocationNavigatorPanel must unregister on close/unmount')
+
+    const layoutSrc = read('src/layouts/AppLayout.vue')
+    const layoutActive = stripLineComments(stripBlockComments(stripHtmlComments(layoutSrc)))
+    assert.match(layoutActive, /useLocationStore/, 'AppLayout must read docked Areas state from useLocationStore')
+    assert.match(layoutActive, /isAnyAreasPanelOpen/, 'AppLayout must react to isAnyAreasPanelOpen')
+    assert.match(layoutActive, /effectiveSidebarCollapsed/, 'AppLayout must compute effectiveSidebarCollapsed separately from stored preference')
+    assert.match(layoutActive, /handleToggleCollapse/, 'AppLayout must allow manual toggle override while Areas is open')
+    assert.match(
+      layoutActive,
+      /watch\(isSidebarCollapsed,\s*\(newVal\)\s*=>\s*\{\s*localStorage\.setItem\('sidebar_collapsed',\s*String\(newVal\)\)/s,
+      'AppLayout must persist only user sidebar preference, not temporary Areas auto-collapse'
+    )
+  })
+
+  // Gene - Dec, 13, 2026: guard global .min-w-0 and flex-basis 0 split rule so DataTables never overflow cards when Areas is open
+  it('defines global .min-w-0 and .sfa-location-split-content flex shrink rules for table views', () => {
+    const cssSrc = stripBlockComments(read('src/style.css'))
+    assert.match(cssSrc, /\.min-w-0\s*\{\s*min-width:\s*0\s*!important;\s*\}/s, 'src/style.css must define global .min-w-0')
+    assert.match(cssSrc, /\.sfa-location-split-content\s*\{[^}]*flex:\s*1\s+1\s+0%;/s, 'src/style.css must give .sfa-location-split-content flex: 1 1 0% at tablet/desktop widths')
+
+    for (const rel of [
+      'src/views/ApplicationList.vue',
+      'src/views/JobOrderList.vue',
+      'src/views/ServiceOrderList.vue',
+      'src/components/DynamicApiTable.vue',
+      'src/views/AccountingDashboard.vue'
+    ]) {
+      const raw = read(rel)
+      const activeTpl = stripHtmlComments(raw.slice(0, raw.indexOf('<script setup>')))
+      assert.match(activeTpl, /\bsfa-location-split-content\b/, `${rel} must use sfa-location-split-content on its table flex sibling`)
+    }
   })
 })

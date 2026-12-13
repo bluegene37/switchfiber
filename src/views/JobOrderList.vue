@@ -272,7 +272,9 @@
       />
       -->
       <!-- Gene - Dec, 13, 2026: split City/Town -> Barangay navigation list beside table -->
-      <div class="d-flex flex-column flex-lg-row gap-3 align-items-start">
+      <!-- <div class="d-flex flex-column flex-lg-row gap-3 align-items-start"> -->
+      <!-- <div class="d-flex flex-column flex-md-row gap-3 align-items-start"> -->
+      <div class="d-flex flex-column flex-md-row gap-3 align-items-md-start">
         <LocationNavigatorPanel
           v-model:open="navigatorOpen"
           :city="selectedCity"
@@ -281,7 +283,8 @@
           @clear="clearLocation"
         />
 
-        <div class="min-w-0 flex-grow-1 w-100">
+        <!-- <div class="min-w-0 flex-grow-1 w-100"> -->
+        <div class="sfa-location-split-content min-w-0">
           <DynamicApiTable
             ref="apiTableRef"
             endpoint="JobOrders"

@@ -384,7 +384,7 @@
         </div>
       </div>
 
-      <!-- Gene - Dec, 13, 2026: Areas drawer for Accounting receivables filter -->
+      <!--
       <LocationNavigatorPanel
         v-model:open="receivablesNavOpen"
         :city="receivablesCity"
@@ -393,6 +393,19 @@
         @select="onSelectReceivablesLocation"
         @clear="clearReceivablesLocation"
       />
+      -->
+      <!-- Gene - Dec, 13, 2026: dock Areas inline beside Receivables table on tablet/desktop -->
+      <!-- <div :class="receivablesNavOpen ? 'd-flex flex-column flex-md-row gap-md-3 align-items-start p-md-3' : ''"> -->
+      <div :class="receivablesNavOpen ? 'd-flex flex-column flex-md-row gap-md-3 align-items-md-start p-md-3' : ''">
+        <LocationNavigatorPanel
+          v-model:open="receivablesNavOpen"
+          :city="receivablesCity"
+          :barangay="receivablesBarangay"
+          @select="onSelectReceivablesLocation"
+          @clear="clearReceivablesLocation"
+        />
+        <!-- <div class="min-w-0 flex-grow-1 w-100"> -->
+        <div :class="receivablesNavOpen ? 'sfa-location-split-content min-w-0' : 'w-100 min-w-0'">
 
       <!-- Outstanding Receivables DataTable -->
       <!-- Gene - Nov, 14, 2026: Enable resizable/draggable column widths in expand mode with resizer click sort guard on Outstanding Receivables DataTable. -->
@@ -518,6 +531,8 @@
           </template>
         </Column>
       </DataTable>
+        </div>
+      </div>
     </div>
   </div>
 </template>
