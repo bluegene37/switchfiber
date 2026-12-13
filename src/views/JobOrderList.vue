@@ -158,6 +158,8 @@
             </Select>
           </div>
 
+          <!-- Gene - Dec, 13, 2026: hide duplicate Tech / User filter since Assigned filter is already shown -->
+          <!--
           <div class="d-flex align-items-center gap-2 sfa-tracker-job-order-list-user-filter">
             <span class="small text-secondary fw-semibold text-nowrap">Tech / User:</span>
             <Select
@@ -175,6 +177,7 @@
               aria-label="Filter by assigned user ID"
             />
           </div>
+          -->
 
           <!-- Gene - Dec, 13, 2026: cascading City/Town -> Barangay filter and Areas list toggle -->
           <LocationFilterControls
@@ -187,8 +190,10 @@
             @clear="clearLocation"
           />
 
+          <!-- Gene - Dec, 13, 2026: hide My Work and Workload buttons for now -->
+          <!-- Gene - Dec, 13, 2026: use undefined for default primary severity in PrimeVue 4 -->
+          <!--
           <div class="d-flex align-items-center gap-2 ms-auto">
-            <!-- Gene - Dec, 13, 2026: use undefined for default primary severity in PrimeVue 4 -->
             <Button
               v-if="currentUserId"
               type="button"
@@ -209,6 +214,7 @@
               @click="openWorkloadDrawer"
             />
           </div>
+          -->
 
           <!-- Gene - Nov, 16, 2026: Hide Job Order Create button because Job Orders are automated and auto-created from Applications -->
           <!--

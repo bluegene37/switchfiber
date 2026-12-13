@@ -418,3 +418,31 @@ test('Teams and Assignment components and views are cleanly wired across the app
     assert.ok(src.includes('<DispatchWorkloadDrawer'), `${rel} must mount DispatchWorkloadDrawer`)
   }
 })
+
+// Gene - Dec, 13, 2026: verify hidden My Work, Workload, and duplicate Tech / User controls stay out of active templates
+const stripHtmlComments = (src) => src.replace(/<!--[\s\S]*?-->/g, '')
+const activeTemplateOf = (rel) => {
+  const src = readRepo(rel)
+  const scriptIdx = src.indexOf('<script')
+  const tpl = scriptIdx >= 0 ? src.slice(0, scriptIdx) : src
+  return stripHtmlComments(tpl)
+}
+
+test('My Work, Workload buttons and duplicate Tech / User filter remain hidden in active templates', () => {
+  for (const rel of ['src/views/JobOrderList.vue', 'src/views/ServiceOrderList.vue']) {
+    const activeTpl = activeTemplateOf(rel)
+    assert.ok(!activeTpl.includes('Tech / User:'), `${rel} must hide duplicate Tech / User filter`)
+    assert.ok(!activeTpl.includes('label="My Work"'), `${rel} must hide My Work button`)
+    assert.ok(!activeTpl.includes('label="Workload"'), `${rel} must hide Workload button`)
+    assert.ok(activeTpl.includes('Assigned:'), `${rel} must keep Assigned filter visible`)
+    assert.ok(activeTpl.includes('Team:'), `${rel} must keep Team filter visible`)
+  }
+
+  const serviceOrdersTpl = activeTemplateOf('src/views/ServiceOrderList.vue')
+  assert.ok(serviceOrdersTpl.includes('Create Service Order'), 'ServiceOrderList.vue must keep Create Service Order button visible')
+
+  const teamsTpl = activeTemplateOf('src/views/TeamsView.vue')
+  assert.ok(!teamsTpl.includes('label="Workload & My Work"'), 'TeamsView.vue must hide Workload & My Work button')
+  assert.ok(teamsTpl.includes('label="Create Team"'), 'TeamsView.vue must keep Create Team button visible')
+  assert.ok(teamsTpl.includes('aria-label="Reload teams"'), 'TeamsView.vue must keep Reload teams button visible')
+})

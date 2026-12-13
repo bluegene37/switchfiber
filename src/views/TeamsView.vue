@@ -9,6 +9,8 @@
         </p>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
+        <!-- Gene - Dec, 13, 2026: hide Workload & My Work button for now -->
+        <!--
         <Button
           type="button"
           icon="pi pi-chart-bar"
@@ -18,6 +20,7 @@
           size="small"
           @click="openWorkloadDrawer"
         />
+        -->
         <Button
           type="button"
           icon="pi pi-refresh"
