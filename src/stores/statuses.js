@@ -12,16 +12,28 @@ import {
 */
 // Gene - Nov, 27, 2026: Add computed, DEFAULT_STATUSES, and getFallbackStatusOptions for JSON fallback + live /api/Status mode
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+// import { computed, ref } from 'vue'
+// Gene - Dec, 13, 2026: v2 Status helpers (grouped load, lookup index, writes) and badge colors
+import { computed, ref, shallowRef } from 'vue'
 import {
   DEFAULT_STATUSES,
   StatusService,
+  StatusV2Service,
+  buildStatusColorPatch,
+  buildStatusCreatePayload,
+  buildStatusLookupIndex,
+  buildStatusUpdatePayload,
+  flattenStatusResponse,
   getFallbackStatusOptions,
   groupStatusesByType,
+  lookupStatusInIndex,
+  normalizeStatusDto,
   normalizeStatusToken,
   normalizeStatusType,
-  resolveStatusLabel
+  resolveStatusLabel,
+  summarizeStatusTypes
 } from '../services/status.js'
+import { buildStatusBadgeStyle } from '../utils/statusColor.js'
 
 const extractArray = (response) => {
   if (Array.isArray(response)) return response
@@ -45,6 +57,48 @@ export const useStatusStore = defineStore('statuses', () => {
 
   let pendingLoadPromise = null
 
+  // Gene - Dec, 13, 2026: labels map keeps disabled rows so old records still show a nice label,
+  // lookup index gives O(1) type+name/code -> status for color and isEnabled checks
+  const allGroupedByType = ref({})
+  const statusIndex = shallowRef(new Map())
+  const typeGroups = computed(() => summarizeStatusTypes(statuses.value))
+
+  const rebuildDerived = () => {
+    const rows = statuses.value
+    groupedByType.value = groupStatusesByType(rows)
+    allGroupedByType.value = groupStatusesByType(rows.map(r => ({ ...r, isEnabled: true })))
+    statusIndex.value = buildStatusLookupIndex(rows)
+  }
+
+  // const loadStatuses = async ({ force = false } = {}) => {
+  //   if (pendingLoadPromise && !force) return pendingLoadPromise
+  //   if (isLoaded.value && !force) return groupedByType.value
+  //
+  //   isLoading.value = true
+  //   error.value = null
+  //
+  //   const run = async () => {
+  //     try {
+  //       const response = await StatusService.getAll()
+  //       const rows = extractArray(response)
+  //       statuses.value = [...rows]
+  //       groupedByType.value = groupStatusesByType(rows)
+  //       isLoaded.value = true
+  //       return groupedByType.value
+  //     } catch (err) {
+  //       error.value = err?.message || 'Unable to load statuses.'
+  //       return groupedByType.value
+  //     } finally {
+  //       isLoading.value = false
+  //       pendingLoadPromise = null
+  //     }
+  //   }
+  //
+  //   pendingLoadPromise = run()
+  //   return pendingLoadPromise
+  // }
+  // Gene - Dec, 13, 2026: one GET /api/v2/Status?groupBy=type for every status (enabled + disabled).
+  // Dropdowns filter disabled ones out locally, badges and labels still need them.
   const loadStatuses = async ({ force = false } = {}) => {
     if (pendingLoadPromise && !force) return pendingLoadPromise
     if (isLoaded.value && !force) return groupedByType.value
@@ -54,10 +108,9 @@ export const useStatusStore = defineStore('statuses', () => {
 
     const run = async () => {
       try {
-        const response = await StatusService.getAll()
-        const rows = extractArray(response)
-        statuses.value = [...rows]
-        groupedByType.value = groupStatusesByType(rows)
+        const response = await StatusV2Service.getStatusesGrouped({ groupBy: 'type' })
+        statuses.value = flattenStatusResponse(response)
+        rebuildDerived()
         isLoaded.value = true
         return groupedByType.value
       } catch (err) {
@@ -71,6 +124,104 @@ export const useStatusStore = defineStore('statuses', () => {
 
     pendingLoadPromise = run()
     return pendingLoadPromise
+  }
+
+  const lookupStatus = (typeCode, value) => lookupStatusInIndex(statusIndex.value, typeCode, value)
+  // true when the server has at least one row (enabled or not) for this type
+  const hasLiveType = (typeCode) => {
+    const t = normalizeStatusType(typeCode)
+    return Boolean(t) && typeGroups.value.some(g => g.key === t)
+  }
+  const getStatusColor = (typeCode, value) => lookupStatus(typeCode, value)?.color || null
+  // unknown statuses count as enabled so we never hide something we can't match
+  const isStatusEnabled = (typeCode, value) => lookupStatus(typeCode, value)?.isEnabled !== false
+  /** Inline badge style from the configured color, or null to keep the default badge class. */
+  const getBadgeStyle = (typeCode, value) => buildStatusBadgeStyle(getStatusColor(typeCode, value))
+
+  /**
+   * Keep a record's current value selectable even when it's disabled or missing
+   * from the enabled-only option list, labelled so users know it's retired.
+   */
+  const withCurrentOption = (options, currentVal, typeCode = '') => {
+    const list = Array.isArray(options) ? [...options] : []
+    if (currentVal === null || currentVal === undefined) return list
+    const str = String(currentVal).trim()
+    if (!str) return list
+    const token = normalizeStatusToken(str)
+    const exists = list.some(opt =>
+      String(opt?.value ?? '').trim() === str ||
+      normalizeStatusToken(opt?.value) === token ||
+      normalizeStatusToken(opt?.label) === token
+    )
+    if (exists) return list
+    const match = lookupStatus(typeCode, str)
+    const baseLabel = match?.description || match?.name || str
+    const label = match && match.isEnabled === false ? `${baseLabel} (disabled)` : baseLabel
+    list.unshift({ label, value: currentVal })
+    return list
+  }
+
+  const findLocalIndex = (status) => statuses.value.findIndex(s =>
+    (status?.id !== null && status?.id !== undefined && s.id === status.id) ||
+    (status?.code && s.code === status.code)
+  )
+
+  const replaceLocal = (status, patch) => {
+    const idx = findLocalIndex(status)
+    if (idx === -1) return null
+    const prev = statuses.value[idx]
+    const next = [...statuses.value]
+    next[idx] = { ...prev, ...patch }
+    statuses.value = next
+    rebuildDerived()
+    return prev
+  }
+
+  const idOrCodeOf = (status) => (status?.id !== null && status?.id !== undefined ? status.id : status?.code)
+
+  /** Optimistic PATCH { isEnabled }, rolls back and rethrows on failure. */
+  const toggleEnabled = async (status, nextEnabled = !status?.isEnabled) => {
+    const prev = replaceLocal(status, { isEnabled: Boolean(nextEnabled) })
+    try {
+      const res = await StatusV2Service.patchStatus(idOrCodeOf(status), { isEnabled: Boolean(nextEnabled) })
+      if (res && typeof res === 'object' && !Array.isArray(res) && res.id !== undefined) {
+        replaceLocal(status, normalizeStatusDto(res))
+      }
+      return res
+    } catch (err) {
+      if (prev) replaceLocal(status, { isEnabled: prev.isEnabled })
+      throw err
+    }
+  }
+
+  /** Optimistic PATCH { color } (blank clears), rolls back and rethrows on failure. */
+  const setStatusColor = async (status, color) => {
+    const patch = buildStatusColorPatch(color)
+    const prev = replaceLocal(status, { color: patch.color || null })
+    try {
+      const res = await StatusV2Service.patchStatus(idOrCodeOf(status), patch)
+      if (res && typeof res === 'object' && !Array.isArray(res) && res.id !== undefined) {
+        replaceLocal(status, normalizeStatusDto(res))
+      }
+      return res
+    } catch (err) {
+      if (prev) replaceLocal(status, { color: prev.color })
+      throw err
+    }
+  }
+
+  /** POST then refetch (server cache is invalidated on writes). */
+  const createStatus = async (input, createdBy) => {
+    const res = await StatusV2Service.createStatus(buildStatusCreatePayload(input, createdBy))
+    await loadStatuses({ force: true })
+    return res
+  }
+
+  /** PUT then refetch. */
+  const updateStatus = async (status, input) => {
+    const res = await StatusV2Service.updateStatus(idOrCodeOf(status), buildStatusUpdatePayload(input))
+    await loadStatuses({ force: true })
+    return res
   }
 
   /*
@@ -128,7 +279,9 @@ export const useStatusStore = defineStore('statuses', () => {
       ? fallbackOptions
       : jsonFallback
     const apiList = Array.isArray(groupedByType.value?.[normType]) ? groupedByType.value[normType] : []
-    if (apiList.length === 0) return fallbackList
+    // if (apiList.length === 0) return fallbackList
+    // Gene - Dec, 13, 2026: type exists on the server but every status is disabled, so offer nothing
+    if (apiList.length === 0) return hasLiveType(normType) ? [] : fallbackList
 
     const hexByLower = new Map()
     const hexByToken = new Map()
@@ -189,8 +342,12 @@ export const useStatusStore = defineStore('statuses', () => {
     return apiList.map(item => attachFallbackHex(item))
   }
 
+  // const getLabel = (typeCode, rawValue) => {
+  //   return resolveStatusLabel(groupedByType.value, typeCode, rawValue)
+  // }
+  // Gene - Dec, 13, 2026: resolve labels from all statuses so disabled ones still read nicely
   const getLabel = (typeCode, rawValue) => {
-    return resolveStatusLabel(groupedByType.value, typeCode, rawValue)
+    return resolveStatusLabel(allGroupedByType.value, typeCode, rawValue)
   }
 
   const seedDefaults = async (createdBy = '1') => {
@@ -220,6 +377,19 @@ export const useStatusStore = defineStore('statuses', () => {
     loadStatuses,
     getOptions,
     getLabel,
-    seedDefaults
+    seedDefaults,
+    // Gene - Dec, 13, 2026: v2 lookups and writes
+    allGroupedByType,
+    typeGroups,
+    lookupStatus,
+    hasLiveType,
+    getStatusColor,
+    isStatusEnabled,
+    getBadgeStyle,
+    withCurrentOption,
+    toggleEnabled,
+    setStatusColor,
+    createStatus,
+    updateStatus
   }
 })

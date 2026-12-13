@@ -34,7 +34,7 @@
       <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
       <div>
         <strong>Using local fallback statuses:</strong>
-        Live <code>/api/Status</code> returned empty or could not be reached, so form dropdowns are running on built-in defaults.
+        Live <code>/api/v2/Status</code> returned empty or could not be reached, so form dropdowns are running on built-in defaults.
       </div>
     </div>
 
@@ -106,11 +106,31 @@
               @click="selectStatusType(group.code)"
             >
               <span class="font-monospace fw-semibold small text-truncate">{{ group.code }}</span>
+              <!--
               <span
                 class="badge rounded-pill sfa-status-type-count"
                 :class="selectedStatusType === group.code ? 'bg-white bg-opacity-25 text-white' : 'bg-secondary bg-opacity-10 text-secondary'"
               >
                 {{ group.count }}
+              </span>
+              -->
+              <!-- Gene - Dec, 13, 2026: show disabled count next to the total from v2 groupBy=type -->
+              <span class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                <span
+                  v-if="group.disabledCount > 0"
+                  class="badge rounded-pill sfa-status-type-count"
+                  :class="selectedStatusType === group.code ? 'bg-white bg-opacity-25 text-white' : 'bg-danger bg-opacity-10 text-danger'"
+                  v-tooltip.top="`${group.disabledCount} disabled`"
+                >
+                  {{ group.disabledCount }} off
+                </span>
+                <span
+                  class="badge rounded-pill sfa-status-type-count"
+                  :class="selectedStatusType === group.code ? 'bg-white bg-opacity-25 text-white' : 'bg-secondary bg-opacity-10 text-secondary'"
+                  v-tooltip.top="`${group.enabledCount} enabled, ${group.disabledCount} disabled`"
+                >
+                  {{ group.count }}
+                </span>
               </span>
             </button>
 
@@ -127,6 +147,7 @@
       <!-- Right Column (67%): Filtered Status Details Table -->
       <div class="col-12 col-xl-8 sfa-tracker-status-table-col">
         <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-body p-3 sfa-tracker-file-maintenance-table-card">
+          <!--
           <DynamicApiTable
             ref="apiTableRef"
             v-if="endpoint"
@@ -140,6 +161,13 @@
             @reset-filters="handleStatusFilterReset"
           />
           <div v-else class="p-4 text-center text-muted">Invalid Configuration</div>
+          -->
+          <!-- Gene - Dec, 13, 2026: v2 Status admin (grouped, enable toggle, colors) -->
+          <StatusManager
+            ref="apiTableRef"
+            :type="selectedStatusType"
+            :read-only="readOnly"
+          />
         </div>
       </div>
     </div>
@@ -174,6 +202,8 @@ import Button from 'primevue/button'
 import DynamicApiTable from '../components/DynamicApiTable.vue'
 import { useStatusStore } from '../stores/statuses'
 import { STATUS_TYPES, buildStatusTypeGroups } from '../services/status'
+// Gene - Dec, 13, 2026: dedicated v2 Status admin panel
+import StatusManager from '../components/StatusManager.vue'
 
 const route = useRoute()
 const apiTableRef = ref(null)
@@ -534,7 +564,16 @@ const selectedStatusType = ref('')
 const statusTypeSearch = ref('')
 
 const statusGroupSummary = computed(() => buildStatusTypeGroups(statusStore.statuses, STATUS_TYPES))
-const statusTypeGroups = computed(() => statusGroupSummary.value.groups)
+// const statusTypeGroups = computed(() => statusGroupSummary.value.groups)
+// Gene - Dec, 13, 2026: merge enabled/disabled counts from the store into each type group
+const statusTypeGroups = computed(() => {
+  const counts = new Map(statusStore.typeGroups.map(g => [g.key, g]))
+  return statusGroupSummary.value.groups.map(group => ({
+    ...group,
+    enabledCount: counts.get(group.code)?.enabledCount ?? group.count,
+    disabledCount: counts.get(group.code)?.disabledCount ?? 0
+  }))
+})
 const statusTotalCount = computed(() => statusGroupSummary.value.totalCount)
 
 const filteredStatusTypeGroups = computed(() => {

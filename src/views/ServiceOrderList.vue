@@ -27,6 +27,8 @@
             @click="setStatusFilter(tab.value)"
           >
             <i v-if="tab.icon" :class="['pi', tab.icon]" style="font-size: 0.85rem;"></i>
+            <!-- Gene - Dec, 13, 2026: dot with the configured status color -->
+            <span v-if="tab.swatch" class="rounded-circle border flex-shrink-0" :style="{ width: '8px', height: '8px', backgroundColor: tab.swatch }" aria-hidden="true"></span>
             <span>{{ tab.label }}</span>
             <!-- Gene - Dec, 12, 2026: hide inactive tab badges when countFor returns null on v2 paged reads -->
             <span

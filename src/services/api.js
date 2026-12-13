@@ -357,6 +357,11 @@ apiClient.interceptors.response.use((response) => {
   customError.baseURL = error.config?.baseURL
   customError.isNetworkError = !error.response
   if (Object.keys(fieldErrors).length > 0) customError.fieldErrors = fieldErrors
+  // Gene - Dec, 13, 2026: keep raw ProblemDetails (title/detail/errors) so v2 forms can show 409 detail text
+  const rawProblem = error.response?.data
+  if (rawProblem && typeof rawProblem === 'object' && !Array.isArray(rawProblem)) {
+    customError.problem = rawProblem
+  }
 
   return Promise.reject(customError)
 })

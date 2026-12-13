@@ -270,7 +270,9 @@ export function buildStatusFilterTabs({
   const seenTokens = new Set()
   const seenLower = new Set()
 
-  const appendTab = (rawVal, rawLabel) => {
+  // const appendTab = (rawVal, rawLabel) => {
+  // Gene - Dec, 13, 2026: optional swatch so tabs can show the configured status color
+  const appendTab = (rawVal, rawLabel, swatch = '') => {
     const val = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : ''
     if (!val) return
     const lower = val.toLowerCase()
@@ -284,7 +286,9 @@ export function buildStatusFilterTabs({
       id: token || lower,
       label: label || val,
       value: val,
-      icon: meta?.icon || ''
+      icon: meta?.icon || '',
+      // only set when there's a color so existing tab shapes stay the same
+      ...(typeof swatch === 'string' && swatch.trim() ? { swatch: swatch.trim() } : {})
     })
   }
 
@@ -292,7 +296,8 @@ export function buildStatusFilterTabs({
     if (typeof opt === 'string') {
       appendTab(opt, opt)
     } else if (opt && typeof opt === 'object') {
-      appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value)
+      // appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value)
+      appendTab(opt.value ?? opt.name ?? opt.label, opt.label ?? opt.description ?? opt.value, opt.hex)
     }
   }
 

@@ -840,6 +840,7 @@
                 getStatusBadgeConfig(slotProps.data[col]).class,
                 { 'sfa-status-quick-trigger-active': isQuickStatusActiveCell(slotProps.data, col) }
               ]"
+              :style="getStatusBadgeStyle(slotProps.data[col], col)"
               v-tooltip.top="`Click to change ${formatLabel(col).toLowerCase()}`"
               :aria-label="`Change ${formatLabel(col)} (current: ${getStatusDisplayLabel(slotProps.data[col], col) || 'None'})`"
               aria-haspopup="dialog"
@@ -855,6 +856,7 @@
               v-else-if="slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
               class="badge rounded-pill sfa-status-badge border"
               :class="getStatusBadgeConfig(slotProps.data[col]).class"
+              :style="getStatusBadgeStyle(slotProps.data[col], col)"
             >
               <!-- {{ getStatusBadgeConfig(slotProps.data[col]).label }} -->
               {{ getStatusDisplayLabel(slotProps.data[col], col) }}
@@ -4302,6 +4304,7 @@
                 <span
                   class="badge rounded-pill sfa-status-badge border"
                   :class="getStatusBadgeConfig(so.visitStatus || so.supportStatus).class"
+                  :style="getStatusBadgeStyle(so.visitStatus || so.supportStatus, so.visitStatus ? 'visitStatus' : 'supportStatus')"
                 >
                   {{ getStatusDisplayLabel(so.visitStatus || so.supportStatus, so.visitStatus ? 'visitStatus' : 'supportStatus') }}
                 </span>
@@ -4321,6 +4324,17 @@
               <strong>#{{ getSubscriberSoSummary(viewFormData).latest?.id }}</strong>
               — {{ getSubscriberSoSummary(viewFormData).latest?.concern || 'Service Order' }}).
             </span>
+          </div>
+          <!-- Gene - Dec, 12, 2026: show a retry when the history lookup failed instead of claiming there is no history -->
+          <div v-else-if="serviceOrderStore.hasSubscriberLookupFailed(viewFormData)" class="small text-warning-emphasis d-flex flex-wrap align-items-center gap-2 sfa-tracker-subscriber-so-history-error">
+            <i class="pi pi-exclamation-triangle"></i>
+            <span>Couldn't load Service Order history.</span>
+            <Button
+              label="Retry"
+              icon="pi pi-refresh"
+              class="p-button-text p-button-sm p-0"
+              @click="serviceOrderStore.retrySubscriberServiceOrders(viewFormData).catch(() => {})"
+            />
           </div>
           <div v-else class="small text-secondary">
             No Service Order history found for this subscriber.
@@ -4828,6 +4842,7 @@
                   v-if="viewFormData[col] !== null && viewFormData[col] !== undefined && viewFormData[col] !== ''"
                   class="badge rounded-pill sfa-status-badge border"
                   :class="getStatusBadgeConfig(viewFormData[col]).class"
+                  :style="getStatusBadgeStyle(viewFormData[col], col)"
                 >
                   <!-- {{ getStatusBadgeConfig(viewFormData[col]).label }} -->
                   <!-- Gene - Nov, 26, 2026: Display Status description label in View Details modal -->
@@ -5611,12 +5626,13 @@
                 class="w-100 p-inputtext-sm" 
               />
 
+              <!-- Gene - Dec, 13, 2026: edit dropdowns use statusStore.withCurrentOption so a disabled current status still shows -->
               <!-- Discount Status Dropdown -->
               <Select 
                 v-else-if="getFieldType(col) === 'discountstatus_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="discountStatusOptions" 
+                :options="statusStore.withCurrentOption(discountStatusOptions, editFormData[col], 'DISCOUNT')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :disabled="isFieldDisabledInEdit(col)"
@@ -5960,7 +5976,7 @@
                 v-else-if="getFieldType(col) === 'billingstatus_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="billingStatusOptions" 
+                :options="statusStore.withCurrentOption(billingStatusOptions, editFormData[col], 'BILLING')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6004,7 +6020,7 @@
                 v-else-if="getFieldType(col) === 'deliverystatus_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="deliveryStatusOptions" 
+                :options="statusStore.withCurrentOption(deliveryStatusOptions, editFormData[col], 'DELIVERY')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6018,7 +6034,7 @@
                 v-else-if="getFieldType(col) === 'renter_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="renterOptions" 
+                :options="statusStore.withCurrentOption(renterOptions, editFormData[col], 'RENTER')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6032,7 +6048,7 @@
                 v-else-if="getFieldType(col) === 'usagetype_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="usageTypeOptions" 
+                :options="statusStore.withCurrentOption(usageTypeOptions, editFormData[col], 'USAGE_TYPE')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6046,7 +6062,7 @@
                 v-else-if="getFieldType(col) === 'priority_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="priorityOptions" 
+                :options="statusStore.withCurrentOption(priorityOptions, editFormData[col], 'PRIORITY')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6133,7 +6149,7 @@
                 v-else-if="getFieldType(col) === 'repaircategory_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="repairCategoryOptions" 
+                :options="statusStore.withCurrentOption(repairCategoryOptions, editFormData[col], 'REPAIR_CATEGORY')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6149,7 +6165,7 @@
                 v-else-if="getFieldType(col) === 'concern_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="concernOptions" 
+                :options="statusStore.withCurrentOption(concernOptions, editFormData[col], 'CONCERN')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6166,7 +6182,7 @@
                 v-else-if="getFieldType(col) === 'connectiontype_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="connectionTypeOptions" 
+                :options="statusStore.withCurrentOption(connectionTypeOptions, editFormData[col], 'CONNECTION_TYPE')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6180,7 +6196,7 @@
                 v-else-if="getFieldType(col) === 'applyingfor_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="applyingForOptions" 
+                :options="statusStore.withCurrentOption(applyingForOptions, editFormData[col], 'APPLYING_FOR')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6194,7 +6210,7 @@
                 v-else-if="getFieldType(col) === 'contracttemplate_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="contractTemplateOptions" 
+                :options="statusStore.withCurrentOption(contractTemplateOptions, editFormData[col], 'CONTRACT_TEMPLATE')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -6208,7 +6224,7 @@
                 v-else-if="getFieldType(col) === 'invoicestatus_dropdown'" 
                 :id="`edit-${col}`" 
                 v-model="editFormData[col]" 
-                :options="invoiceStatusOptions" 
+                :options="statusStore.withCurrentOption(invoiceStatusOptions, editFormData[col], 'INVOICE')" 
                 optionLabel="label" 
                 optionValue="value" 
                 :filter="true"
@@ -7894,6 +7910,7 @@
             <span
               class="badge rounded-pill sfa-status-badge border"
               :class="getStatusBadgeConfig(opt.value).class"
+              :style="getStatusBadgeStyle(opt.value, quickStatusCol)"
             >
               <!-- {{ getStatusBadgeConfig(opt.value).label }} -->
               <!-- Gene - Nov, 26, 2026: Show Status description label in Quick Status Popover -->
@@ -17309,11 +17326,16 @@ const syncDropdownOptionsFromStatuses = (grouped = {}) => {
 const syncDropdownOptionsFromStatuses = (grouped = {}) => {
   const safeGrouped = grouped && typeof grouped === 'object' ? grouped : {}
   statusLookupByType.value = safeGrouped
-  const resolveList = (typeCode) => (
-    Array.isArray(safeGrouped[typeCode]) && safeGrouped[typeCode].length > 0
-      ? safeGrouped[typeCode]
-      : getFallbackStatusOptions(typeCode)
-  )
+  // const resolveList = (typeCode) => (
+  //   Array.isArray(safeGrouped[typeCode]) && safeGrouped[typeCode].length > 0
+  //     ? safeGrouped[typeCode]
+  //     : getFallbackStatusOptions(typeCode)
+  // )
+  // Gene - Dec, 13, 2026: don't fall back to JSON defaults when the type is live but all of it is disabled
+  const resolveList = (typeCode) => {
+    if (Array.isArray(safeGrouped[typeCode]) && safeGrouped[typeCode].length > 0) return safeGrouped[typeCode]
+    return statusStore.hasLiveType(typeCode) ? [] : getFallbackStatusOptions(typeCode)
+  }
   onsiteStatusOptions.value = resolveList('JO_ONSITE')
   billingStatusOptions.value = resolveList('BILLING')
   deliveryStatusOptions.value = resolveList('DELIVERY')
@@ -19323,7 +19345,15 @@ const resolveActiveStatusTypeCode = (col = '') =>
 const getStatusDisplayLabel = (val, col = '') => {
   if (val === null || val === undefined || val === '') return '-'
   const typeCode = resolveActiveStatusTypeCode(col)
-  return resolveStatusLabel(statusLookupByType.value, typeCode, val)
+  // return resolveStatusLabel(statusLookupByType.value, typeCode, val)
+  // Gene - Dec, 13, 2026: store label map includes disabled statuses, so old records keep their label
+  return statusStore.getLabel(typeCode, val)
+}
+
+// Gene - Dec, 13, 2026: configured Status.color wins over the default badge class, null keeps the class
+const getStatusBadgeStyle = (val, col = '') => {
+  if (val === null || val === undefined || val === '') return null
+  return statusStore.getBadgeStyle(resolveActiveStatusTypeCode(col), val)
 }
 
 const isUserRefField = (col) => {
@@ -22395,11 +22425,15 @@ const openViewDialog = (record) => {
   pendingDialogImageFetch.view = fetchAndAttachImagesForDialog('view', normRecord)
   displayViewDialog.value = true
   // Gene - Dec, 12, 2026: fetch Service Order history for this subscriber on demand via /api/v2
+  // if (isRadiusUserEndpoint.value) {
+  //   serviceOrderStore.ensureSubscriberServiceOrdersLoaded({
+  //     accountNumber: normRecord?.accountNo ?? normRecord?.accountNumber ?? normRecord?.billingDetails?.accountNo,
+  //     username: normRecord?.username ?? normRecord?.name ?? normRecord?.radiusUser?.name
+  //   }).catch(() => {})
+  // }
+  // Gene - Dec, 12, 2026: use the store's record key helper so loading/failed checks match the request key
   if (isRadiusUserEndpoint.value) {
-    serviceOrderStore.ensureSubscriberServiceOrdersLoaded({
-      accountNumber: normRecord?.accountNo ?? normRecord?.accountNumber ?? normRecord?.billingDetails?.accountNo,
-      username: normRecord?.username ?? normRecord?.name ?? normRecord?.radiusUser?.name
-    }).catch(() => {})
+    serviceOrderStore.ensureSubscriberServiceOrdersForRecord(normRecord).catch(() => {})
   }
   if ((!usersList.value || usersList.value.length === 0) && (!userStore.users || userStore.users.length === 0)) {
     userStore.fetchUsers().catch(() => {})

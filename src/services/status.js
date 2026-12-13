@@ -2,6 +2,8 @@
 import apiClient from './api.js'
 // Gene - Nov, 27, 2026: Load canonical status types and fallback catalog from saved JSON file
 import statusFallbackJson from '../data/statusFallback.json' with { type: 'json' }
+// Gene - Dec, 13, 2026: color helpers for v2 Status.color
+import { getStatusSwatchColor } from '../utils/statusColor.js'
 
 /*
 export const STATUS_TYPES = [
@@ -451,6 +453,8 @@ export function mapStatusesToDropdownOptions(records = [], typeCode = '') {
   for (const row of records) {
     if (!row || typeof row !== 'object') continue
     if (row.isEnable === false || row.isActive === false) continue
+    // Gene - Dec, 13, 2026: v2 uses isEnabled, hide disabled ones from dropdowns
+    if (row.isEnabled === false) continue
     if (targetType && normalizeStatusType(row.type) !== targetType) continue
     const value = String(row.name ?? '').trim()
     if (!value) continue
@@ -461,6 +465,12 @@ export function mapStatusesToDropdownOptions(records = [], typeCode = '') {
     const option = { label, value }
     if (typeof row.hex === 'string' && row.hex.trim()) {
       option.hex = row.hex.trim()
+    }
+    // Gene - Dec, 13, 2026: carry the configured v2 color so swatches can use it
+    if (typeof row.color === 'string' && row.color.trim()) {
+      option.color = row.color.trim()
+      const swatch = getStatusSwatchColor(row.color)
+      if (swatch && !option.hex) option.hex = swatch
     }
     out.push(option)
   }
@@ -476,6 +486,8 @@ export function groupStatusesByType(records = []) {
   for (const row of records) {
     if (!row || typeof row !== 'object') continue
     if (row.isEnable === false || row.isActive === false) continue
+    // Gene - Dec, 13, 2026: v2 uses isEnabled, hide disabled ones from dropdowns
+    if (row.isEnabled === false) continue
     const typeKey = normalizeStatusType(row.type)
     const value = String(row.name ?? '').trim()
     if (!typeKey || !value) continue
@@ -492,6 +504,12 @@ export function groupStatusesByType(records = []) {
     }
     if (typeof row.hex === 'string' && row.hex.trim()) {
       option.hex = row.hex.trim()
+    }
+    // Gene - Dec, 13, 2026: carry the configured v2 color so swatches can use it
+    if (typeof row.color === 'string' && row.color.trim()) {
+      option.color = row.color.trim()
+      const swatch = getStatusSwatchColor(row.color)
+      if (swatch && !option.hex) option.hex = swatch
     }
     grouped[typeKey].push(option)
   }
@@ -593,6 +611,249 @@ export function resolveStatusLabel(groupedOrRecords, typeCode = '', rawValue = '
   return matchedDefault || rawStr
 }
 
+// Gene - Dec, 13, 2026: v2 Status API (/api/v2/Status) with isEnabled, color and groupBy support
+export const STATUS_V2_PATH = '/v2/Status'
+export const STATUS_GROUP_BY_FIELDS = Object.freeze(['type', 'isEnabled', 'color', 'createdBy'])
+export const STATUS_SORT_FIELDS = Object.freeze(['id', 'code', 'type', 'name', 'isEnabled', 'color', 'createdBy', 'createdDate'])
+const STATUS_RESERVED_CODES = new Set(['paged', 'grouped', 'types'])
+const STATUS_CODE_RE = /^[A-Za-z0-9_.-]+$/
+
+const toNullableString = (value) => {
+  if (value === null || value === undefined) return null
+  const str = String(value).trim()
+  return str ? str : null
+}
+
+/** Coerce any Status row (v1 or v2) into the StatusDto shape. Missing isEnabled counts as enabled. */
+export function normalizeStatusDto(raw = {}) {
+  const row = raw && typeof raw === 'object' ? raw : {}
+  let isEnabled = true
+  if (typeof row.isEnabled === 'boolean') isEnabled = row.isEnabled
+  else if (row.isEnable === false || row.isActive === false) isEnabled = false
+  const idNum = Number(row.id)
+  return {
+    id: Number.isFinite(idNum) ? idNum : row.id ?? null,
+    code: toNullableString(row.code),
+    type: toNullableString(row.type),
+    name: toNullableString(row.name),
+    description: toNullableString(row.description),
+    isEnabled,
+    color: toNullableString(row.color),
+    createdBy: toNullableString(row.createdBy),
+    createdDate: toNullableString(row.createdDate)
+  }
+}
+
+/** Flatten a GroupedStatusResponse (or a plain array / paged envelope) into StatusDto[]. */
+export function flattenStatusResponse(response) {
+  if (Array.isArray(response)) return response.map(normalizeStatusDto)
+  if (!response || typeof response !== 'object') return []
+  if (Array.isArray(response.groups)) {
+    const out = []
+    for (const group of response.groups) {
+      if (Array.isArray(group?.items)) group.items.forEach(item => out.push(normalizeStatusDto(item)))
+    }
+    return out
+  }
+  if (Array.isArray(response.items)) return response.items.map(normalizeStatusDto)
+  const arrayKey = Object.keys(response).find(k => Array.isArray(response[k]))
+  return arrayKey ? response[arrayKey].map(normalizeStatusDto) : []
+}
+
+/** Drop empty params and join `types` arrays into the comma list the API expects (max 50). */
+export function buildStatusQueryParams(params = {}) {
+  const out = {}
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value === null || value === undefined || value === '') return
+    if (key === 'types') {
+      const list = (Array.isArray(value) ? value : String(value).split(','))
+        .map(t => normalizeStatusType(t))
+        .filter(Boolean)
+      if (list.length) out.types = [...new Set(list)].slice(0, 50).join(',')
+      return
+    }
+    if (key === 'type') {
+      const t = normalizeStatusType(value)
+      if (t) out.type = t
+      return
+    }
+    out[key] = typeof value === 'boolean' ? String(value) : value
+  })
+  return out
+}
+
+/** Client-side check for the optional `code` (server auto-generates when blank). */
+export function validateStatusCode(code) {
+  const str = String(code ?? '').trim()
+  if (!str) return ''
+  if (str.length > 50) return 'Code must be 50 characters or less.'
+  if (!STATUS_CODE_RE.test(str)) return 'Code can only use letters, numbers, _, - and .'
+  if (/^\d+$/.test(str)) return 'Code cannot be only numbers.'
+  if (STATUS_RESERVED_CODES.has(str.toLowerCase())) return `"${str}" is reserved, pick another code.`
+  return ''
+}
+
+/** POST body. Blank code/color are left out so the server generates code and stores no color. */
+export function buildStatusCreatePayload(input = {}, createdBy = '') {
+  const name = String(input.name ?? '').trim()
+  const payload = {
+    type: normalizeStatusType(input.type),
+    name,
+    description: String(input.description ?? '').trim() || name,
+    isEnabled: input.isEnabled !== false,
+    createdBy: String(createdBy || input.createdBy || '').trim() || null
+  }
+  const code = String(input.code ?? '').trim()
+  if (code) payload.code = code
+  const color = String(input.color ?? '').trim()
+  if (color) payload.color = color
+  return payload
+}
+
+/** PUT body. color: null clears it on a full update. */
+export function buildStatusUpdatePayload(input = {}) {
+  const name = String(input.name ?? '').trim()
+  const payload = {
+    type: normalizeStatusType(input.type),
+    name,
+    description: String(input.description ?? '').trim() || name,
+    isEnabled: input.isEnabled !== false,
+    color: toNullableString(input.color)
+  }
+  const code = String(input.code ?? '').trim()
+  if (code) payload.code = code
+  return payload
+}
+
+/** PATCH body for quick color edits. Empty string clears the color. */
+export function buildStatusColorPatch(color) {
+  return { color: String(color ?? '').trim() }
+}
+
+/**
+ * Pull a readable message and field errors out of an apiClient error
+ * (RFC 7807 ProblemDetails: 400 errors map, 404, 409 duplicate code).
+ */
+export function parseStatusApiError(err) {
+  const status = Number(err?.status || err?.response?.status || 0)
+  const problem = err?.problem || err?.response?.data || {}
+  const fieldErrors = {}
+  const rawErrors = problem?.errors && typeof problem.errors === 'object' ? problem.errors : null
+  if (rawErrors) {
+    Object.entries(rawErrors).forEach(([field, msgs]) => {
+      const key = String(field).replace(/^\$\./, '').replace(/^request\./i, '')
+      const lower = key.charAt(0).toLowerCase() + key.slice(1)
+      fieldErrors[lower] = Array.isArray(msgs) ? msgs.join(' ') : String(msgs)
+    })
+  } else if (err?.fieldErrors && typeof err.fieldErrors === 'object') {
+    Object.entries(err.fieldErrors).forEach(([field, msg]) => {
+      const lower = String(field).charAt(0).toLowerCase() + String(field).slice(1)
+      fieldErrors[lower] = String(msg)
+    })
+  }
+  const detail = toNullableString(problem?.detail)
+  let message = detail || toNullableString(problem?.title) || err?.message || 'Request failed.'
+  if (status === 409) {
+    message = detail || 'A status with this code already exists.'
+    if (!fieldErrors.code) fieldErrors.code = message
+  } else if (status === 404) {
+    message = detail || 'That status no longer exists. Refresh and try again.'
+  } else if (status === 400 && Object.keys(fieldErrors).length > 0 && !detail) {
+    message = 'Please fix the highlighted fields.'
+  }
+  return { status, message, fieldErrors, isConflict: status === 409, isNotFound: status === 404 }
+}
+
+const statusPathFor = (idOrCode) => `${STATUS_V2_PATH}/${encodeURIComponent(String(idOrCode ?? '').trim())}`
+
+/**
+ * O(1) lookup index over StatusDto rows. Keys:
+ *  `TYPE|token` for name, code and description, `*|token` (first match across
+ *  types) and `#id`. Tokens use normalizeStatusToken so 'In Progress' and
+ *  'inprogress' hit the same row.
+ */
+export function buildStatusLookupIndex(rows = []) {
+  const index = new Map()
+  const put = (key, row) => { if (!index.has(key)) index.set(key, row) }
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== 'object') continue
+    const type = normalizeStatusType(row.type)
+    if (row.id !== null && row.id !== undefined) put(`#${row.id}`, row)
+    for (const field of [row.name, row.code, row.description]) {
+      const token = normalizeStatusToken(field)
+      if (!token) continue
+      if (type) put(`${type}|${token}`, row)
+    }
+  }
+  // cross-type fallbacks go in after typed keys so name matches win over description matches
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== 'object') continue
+    for (const field of [row.name, row.code, row.description]) {
+      const token = normalizeStatusToken(field)
+      if (token) put(`*|${token}`, row)
+    }
+  }
+  return index
+}
+
+/** Find a status by type + name/code/description (type optional). Returns null when unknown. */
+export function lookupStatusInIndex(index, typeCode, value) {
+  if (!index || value === null || value === undefined) return null
+  const token = normalizeStatusToken(value)
+  if (!token) return null
+  const type = normalizeStatusType(typeCode)
+  return (type && index.get(`${type}|${token}`)) || index.get(`*|${token}`) || null
+}
+
+/** Per-type counts in API order (type asc), same shape as StatusGroupDto minus items. */
+export function summarizeStatusTypes(rows = []) {
+  const map = new Map()
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const key = normalizeStatusType(row?.type)
+    if (!key) continue
+    if (!map.has(key)) map.set(key, { key, count: 0, enabledCount: 0, disabledCount: 0 })
+    const g = map.get(key)
+    g.count += 1
+    if (row.isEnabled === false) g.disabledCount += 1
+    else g.enabledCount += 1
+  }
+  return [...map.values()].sort((a, b) => a.key.localeCompare(b.key))
+}
+
+export const StatusV2Service = {
+  /** GET /api/v2/Status?groupBy=type (GroupedStatusResponse). */
+  getStatusesGrouped(params = {}, config = {}) {
+    return apiClient.get(STATUS_V2_PATH, {
+      cancelOnNavigate: false,
+      ...config,
+      params: buildStatusQueryParams({ groupBy: 'type', ...params })
+    })
+  },
+  /** GET /api/v2/Status/paged (flat paged envelope). */
+  getStatusesPaged(params = {}, config = {}) {
+    return apiClient.get(`${STATUS_V2_PATH}/paged`, {
+      ...config,
+      params: buildStatusQueryParams({ pageSize: 50, ...params })
+    })
+  },
+  /** GET /api/v2/Status/types (StatusTypeSummaryDto[]). */
+  getStatusTypes(params = {}, config = {}) {
+    return apiClient.get(`${STATUS_V2_PATH}/types`, { ...config, params: buildStatusQueryParams(params) })
+  },
+  getStatusByIdOrCode(idOrCode, config = {}) {
+    return apiClient.get(statusPathFor(idOrCode), config)
+  },
+  createStatus(data, config = {}) {
+    return apiClient.post(STATUS_V2_PATH, data, config)
+  },
+  updateStatus(idOrCode, data, config = {}) {
+    return apiClient.put(statusPathFor(idOrCode), data, config)
+  },
+  patchStatus(idOrCode, patch, config = {}) {
+    return apiClient.patch(statusPathFor(idOrCode), patch, config)
+  }
+}
+
 export const StatusService = {
   getAll(config = {}) {
     return apiClient.get('/Status', { cancelOnNavigate: false, ...config })
@@ -635,14 +896,17 @@ export const StatusService = {
   */
   // Gene - Nov, 26, 2026: Resilient idempotent seeder matching by type + normalized token with consecutive-500 circuit breaker
   async seedDefaultStatuses(createdBy = '1') {
-    const res = await this.getAll()
-    let existing = []
-    if (Array.isArray(res)) {
-      existing = res
-    } else if (res && typeof res === 'object') {
-      const arrayKey = Object.keys(res).find(k => Array.isArray(res[k]))
-      if (arrayKey) existing = res[arrayKey]
-    }
+    // const res = await this.getAll()
+    // let existing = []
+    // if (Array.isArray(res)) {
+    //   existing = res
+    // } else if (res && typeof res === 'object') {
+    //   const arrayKey = Object.keys(res).find(k => Array.isArray(res[k]))
+    //   if (arrayKey) existing = res[arrayKey]
+    // }
+    // Gene - Dec, 13, 2026: read existing rows from v2 grouped call instead of v1 /api/Status
+    const res = await StatusV2Service.getStatusesGrouped({ groupBy: 'type' })
+    let existing = flattenStatusResponse(res)
 
     const created = []
     const skipped = []
@@ -660,7 +924,9 @@ export const StatusService = {
       }
 
       try {
-        const postRes = await this.create({ ...item, createdBy: String(createdBy || '1') })
+        // const postRes = await this.create({ ...item, createdBy: String(createdBy || '1') })
+        // Gene - Dec, 13, 2026: seed through v2 POST
+        const postRes = await StatusV2Service.createStatus(buildStatusCreatePayload(item, String(createdBy || '1')))
         created.push(postRes || item)
         existing.push(postRes || item)
         consecutiveServerErrors = 0
