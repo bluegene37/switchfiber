@@ -23,6 +23,13 @@ const READ_ONLY_OR_META_ENDPOINTS = new Set([
   'statuses'
 ])
 
+// Gene - Dec, 14, 2026: disable inline row quick-status on Job Orders by default so changes happen in Edit with reasons
+export const INLINE_QUICK_STATUS_DISABLED_ENDPOINTS = new Set([
+  'joborders',
+  'joborder',
+  'job_order'
+])
+
 const EXCLUDED_STATUS_COLUMNS = new Set([
   'statusremarks',
   'usernamestatus',
@@ -159,13 +166,24 @@ export function resolveStatusTypeCodeForColumn(endpoint, col) {
   return ''
 }
 
+// /**
+//  * Determines whether a table cell should be clickable for inline quick-status updates.
+//  */
+// export function isQuickStatusEditableCell({ endpoint, col, readOnly = false } = {}) {
+//   if (readOnly) return false
+//   const ep = normalizeQuickStatusEndpoint(endpoint)
+//   if (!ep || READ_ONLY_OR_META_ENDPOINTS.has(ep)) return false
+//   return Boolean(resolveStatusTypeCodeForColumn(ep, col))
+// }
+// Gene - Dec, 14, 2026: block inline quick-status for disabled endpoints unless explicitly allowed by a future setting
 /**
  * Determines whether a table cell should be clickable for inline quick-status updates.
  */
-export function isQuickStatusEditableCell({ endpoint, col, readOnly = false } = {}) {
+export function isQuickStatusEditableCell({ endpoint, col, readOnly = false, allowDisabledEndpoint = false } = {}) {
   if (readOnly) return false
   const ep = normalizeQuickStatusEndpoint(endpoint)
   if (!ep || READ_ONLY_OR_META_ENDPOINTS.has(ep)) return false
+  if (!allowDisabledEndpoint && INLINE_QUICK_STATUS_DISABLED_ENDPOINTS.has(ep)) return false
   return Boolean(resolveStatusTypeCodeForColumn(ep, col))
 }
 

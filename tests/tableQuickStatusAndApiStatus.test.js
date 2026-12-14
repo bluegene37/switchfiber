@@ -5,7 +5,28 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+/*
 import {
+  normalizeQuickStatusEndpoint,
+  resolveStatusTypeCodeForColumn,
+  isQuickStatusEditableCell,
+  normalizeQuickStatusValue,
+  mergeStatusOptionsWithData,
+  buildStatusFilterTabs,
+  formatQuickStatusTitle,
+  formatGenericQuickStatusSubtitle,
+  applyQuickStatusLocally,
+  buildJobOrderQuickStatusFormData,
+  buildPaymentQuickStatusPayload,
+  buildInvoiceQuickStatusPayload,
+  buildDiscountQuickStatusPayload,
+  buildInventoryLogQuickStatusPayload,
+  buildQuickStatusUpdateRequest
+} from '../src/utils/tableQuickStatus.js'
+*/
+// Gene - Dec, 14, 2026: import INLINE_QUICK_STATUS_DISABLED_ENDPOINTS to cover default-disabled JO inline status
+import {
+  INLINE_QUICK_STATUS_DISABLED_ENDPOINTS,
   normalizeQuickStatusEndpoint,
   resolveStatusTypeCodeForColumn,
   isQuickStatusEditableCell,
@@ -55,6 +76,7 @@ describe('Status Type Resolution & Editable Cell Guardrails', () => {
   test('isQuickStatusEditableCell allows writable tables and blocks readOnly, RadiusUser, Logs, Status maintenance, and non-status cols', () => {
     assert.equal(normalizeQuickStatusEndpoint('/ServiceOrders/'), 'serviceorders')
 
+    /*
     // Editable cells
     const editableCases = [
       ['Applications', 'status'],
@@ -97,6 +119,57 @@ describe('Status Type Resolution & Editable Cell Guardrails', () => {
     for (const [endpoint, col] of blockedCases) {
       assert.equal(isQuickStatusEditableCell({ endpoint, col, readOnly: false }), false, `${endpoint}.${col} must remain non-clickable`)
     }
+    */
+    // Gene - Dec, 14, 2026: keep Job Orders inline quick-status off by default while letting a setting opt back in
+    const editableCases = [
+      ['Applications', 'status'],
+      ['ServiceOrders', 'supportStatus'],
+      ['ServiceOrders', 'visitStatus'],
+      ['BillingDetails', 'status'],
+      ['BillingDetails', 'billingStatus'],
+      ['BillingDetails', 'deliveryStatus'],
+      ['Invoices', 'status'],
+      ['Invoices', 'invoiceStatus'],
+      ['Payments', 'status'],
+      ['Discounts', 'discountStatus'],
+      ['InventoryLogs', 'status']
+    ]
+    for (const [endpoint, col] of editableCases) {
+      assert.equal(isQuickStatusEditableCell({ endpoint, col, readOnly: false }), true, `${endpoint}.${col} should be editable`)
+      assert.equal(isQuickStatusEditableCell({ endpoint, col, readOnly: true }), false, `${endpoint}.${col} must block readOnly`)
+    }
+
+    const blockedCases = [
+      ['JobOrders', 'status'],
+      ['JobOrders', 'onsiteStatus'],
+      ['JobOrders', 'billingStatus'],
+      ['joborder', 'status'],
+      ['job_order', 'onsiteStatus'],
+      ['RadiusUser', 'status'],
+      ['RadiusUser', 'billingStatus'],
+      ['RadiusUser', 'deliveryStatus'],
+      ['LogTrail', 'responseStatus'],
+      ['LogTrail', 'status'],
+      ['LogError', 'responseStatus'],
+      ['Status', 'status'],
+      ['Statuses', 'status'],
+      ['JobOrders', 'statusRemarks'],
+      ['JobOrders', 'usernameStatus'],
+      ['Invoices', 'emailStatus'],
+      ['Invoices', 'smsStatus'],
+      ['Plans', 'status'],
+      ['Users', 'status']
+    ]
+    for (const [endpoint, col] of blockedCases) {
+      assert.equal(isQuickStatusEditableCell({ endpoint, col, readOnly: false }), false, `${endpoint}.${col} must remain non-clickable`)
+    }
+
+    assert.equal(INLINE_QUICK_STATUS_DISABLED_ENDPOINTS.has('joborders'), true)
+    assert.equal(isQuickStatusEditableCell({ endpoint: 'JobOrders', col: 'status', readOnly: false, allowDisabledEndpoint: true }), true)
+    assert.equal(isQuickStatusEditableCell({ endpoint: 'JobOrders', col: 'onsiteStatus', readOnly: false, allowDisabledEndpoint: true }), true)
+    assert.equal(isQuickStatusEditableCell({ endpoint: 'JobOrders', col: 'status', readOnly: true, allowDisabledEndpoint: true }), false)
+    assert.equal(isQuickStatusEditableCell({ endpoint: 'JobOrders', col: 'statusRemarks', readOnly: false, allowDisabledEndpoint: true }), false)
+    assert.equal(isQuickStatusEditableCell({ endpoint: 'JobOrders', col: 'usernameStatus', readOnly: false, allowDisabledEndpoint: true }), false)
   })
 })
 
