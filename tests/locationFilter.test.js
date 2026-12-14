@@ -173,26 +173,26 @@ describe('locationCatalog helpers', () => {
 
 describe('v2ResidualFilterScan helpers', () => {
   it('detects residual vs server-supported city/barangay filters per v2 endpoint', () => {
-    for (const serverSupported of ['Applications', 'BillingDetails', 'RadiusUser']) {
+    for (const serverSupported of [
+      'Applications',
+      'BillingDetails',
+      'RadiusUser',
+      'JobOrders',
+      'ServiceOrders',
+      'Payments',
+      'Invoice',
+      'Discounts'
+    ]) {
       assert.deepEqual(
         getResidualV2ClientFilters(serverSupported, { city: 'Binangonan', barangay: 'Calumpang' }),
         []
       )
     }
 
-    for (const scanNeeded of ['JobOrders', 'ServiceOrders']) {
-      assert.deepEqual(
-        getResidualV2ClientFilters(scanNeeded, { city: 'Binangonan', barangay: 'Calumpang', assignedEmail: 'a@b.ph' }),
-        [['city', 'Binangonan'], ['barangay', 'Calumpang']]
-      )
-    }
-
-    for (const scanNeeded of ['Payments', 'Invoice', 'Discounts']) {
-      assert.deepEqual(
-        getResidualV2ClientFilters(scanNeeded, { city: 'Binangonan', barangay: 'Calumpang' }),
-        [['city', 'Binangonan'], ['barangay', 'Calumpang']]
-      )
-    }
+    assert.deepEqual(
+      getResidualV2ClientFilters('ServiceOrders', { city: 'Binangonan', concern: 'Slow speed' }),
+      [['concern', 'Slow speed']]
+    )
   })
 
   it('makes a single request when totalCount fits in one page', async () => {

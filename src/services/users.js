@@ -1,4 +1,4 @@
-import apiClient from './api'
+import apiClient from './api.js'
 
 export const UserService = {
   getUsers() {
@@ -18,6 +18,9 @@ export const UserService = {
   },
   updateUser(id, data) {
     return apiClient.put(`/Users/${id}`, data)
+  },
+  changePassword(id, { currentPassword, newPassword }) {
+    return apiClient.post(`/Users/${id}/change-password`, { currentPassword, newPassword })
   },
   deleteUser(id) {
     return apiClient.delete(`/Users/${id}`)

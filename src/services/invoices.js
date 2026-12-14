@@ -1,8 +1,20 @@
-import apiClient from './api'
+import apiClient from './api.js'
 
 export const InvoiceService = {
   getInvoices() {
     return apiClient.get('/Invoices')
+  },
+  getInvoicesPaged(params = {}, config = {}) {
+    return apiClient.get('/v2/Invoice', {
+      ...config,
+      params: params && Object.keys(params).length ? params : undefined
+    })
+  },
+  getInvoiceSummary(params = {}, config = {}) {
+    return apiClient.get('/v2/Invoice/summary', {
+      ...config,
+      params: params && Object.keys(params).length ? params : undefined
+    })
   },
   getInvoiceById(id) {
     return apiClient.get(`/Invoices/${id}`)

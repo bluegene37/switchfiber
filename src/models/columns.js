@@ -376,6 +376,12 @@ export const EndpointColumns = {
     "menuId",
     "rowVersion"
   ],
+  "AccesslevelMenu": [
+    "id",
+    "accessLevelId",
+    "menuId",
+    "rowVersion"
+  ],
   "BillingStatements": [
     "id",
     "accountNo",

@@ -383,7 +383,7 @@ const routeMap = {
   },
   '/access_level_menu': { 
     title: 'Access Level Menu', 
-    endpoint: 'AccessLevelMenu', 
+    endpoint: 'AccesslevelMenu', 
     icon: 'pi-sliders-h', 
     description: 'Configure role-based menu access permissions, feature visibility matrices, and module display authorizations.' 
   },

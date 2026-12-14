@@ -45,7 +45,7 @@ export const V2_READ_ENDPOINTS = Object.freeze({
     normalizeStatus: normalizeLowerInprogress,
     // supportedFilters: Object.freeze(['accountNumber', 'supportStatus', 'visitStatus', 'assignedEmail']),
     // Gene - Dec, 13, 2026: support assignedTeamId and assignedUserId on /api/v2/ServiceOrders
-    supportedFilters: Object.freeze(['accountNumber', 'supportStatus', 'visitStatus', 'assignedEmail', 'assignedTeamId', 'assignedUserId']),
+    supportedFilters: Object.freeze(['accountNumber', 'supportStatus', 'visitStatus', 'assignedEmail', 'assignedTeamId', 'assignedUserId', 'barangay', 'city']),
     sortFields: Object.freeze(['id', 'createdDate', 'accountNumber', 'fullName', 'supportStatus', 'visitStatus', 'modifiedDate']),
     defaultSortBy: 'id',
     defaultSortDir: 'desc'
@@ -55,7 +55,7 @@ export const V2_READ_ENDPOINTS = Object.freeze({
     path: '/v2/Payments',
     supportsDateRange: true,
     statusParam: 'status',
-    supportedFilters: Object.freeze(['accountNo', 'status', 'paymentMethod']),
+    supportedFilters: Object.freeze(['accountNo', 'status', 'paymentMethod', 'barangay', 'city']),
     sortFields: Object.freeze(['id', 'transactionID', 'accountNo', 'fullName', 'receivedPayment', 'dateProcessed', 'paymentDate', 'status', 'paymentMethod']),
     defaultSortBy: 'id',
     defaultSortDir: 'desc'
@@ -68,7 +68,7 @@ export const V2_READ_ENDPOINTS = Object.freeze({
     alternateStatusParams: Object.freeze({
       invoicestatus: 'invoiceStatus'
     }),
-    supportedFilters: Object.freeze(['accountNo', 'invoiceNo', 'invoiceStatus']),
+    supportedFilters: Object.freeze(['accountNo', 'invoiceNo', 'invoiceStatus', 'barangay', 'city']),
     sortFields: Object.freeze(['id', 'accountNo', 'invoiceNo', 'invoiceDate', 'dueDate', 'totalAmount', 'invoiceBalance', 'invoiceStatus', 'fullName']),
     defaultSortBy: 'id',
     defaultSortDir: 'desc'
@@ -166,7 +166,7 @@ export const V2_READ_ENDPOINTS = Object.freeze({
     normalizeStatus: normalizePascalInprogress,
     // supportedFilters: Object.freeze(['accountNo', 'applicationId', 'status', 'onsiteStatus', 'assignedEmail']),
     // Gene - Dec, 13, 2026: support assignedTeamId and assignedUserId on /api/v2/JobOrders
-    supportedFilters: Object.freeze(['accountNo', 'applicationId', 'status', 'onsiteStatus', 'assignedEmail', 'assignedTeamId', 'assignedUserId']),
+    supportedFilters: Object.freeze(['accountNo', 'applicationId', 'status', 'onsiteStatus', 'assignedEmail', 'assignedTeamId', 'assignedUserId', 'barangay', 'city']),
     sortFields: Object.freeze(['id', 'accountNo', 'applicationId', 'status', 'onsiteStatus', 'createdDate', 'modifiedDate', 'firstName', 'lastName']),
     defaultSortBy: 'id',
     defaultSortDir: 'desc'
@@ -179,7 +179,7 @@ export const V2_READ_ENDPOINTS = Object.freeze({
     alternateStatusParams: Object.freeze({
       discountstatus: 'discountStatus'
     }),
-    supportedFilters: Object.freeze(['accountNo', 'discountStatus']),
+    supportedFilters: Object.freeze(['accountNo', 'discountStatus', 'barangay', 'city']),
     sortFields: Object.freeze(['id', 'accountNo', 'discountId', 'discountStatus', 'fullName', 'createdDate', 'usedDate']),
     defaultSortBy: 'id',
     defaultSortDir: 'desc'

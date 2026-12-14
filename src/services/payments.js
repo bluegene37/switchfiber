@@ -29,6 +29,18 @@ export const PaymentService = {
   getPayments(params) {
     return apiClient.get('/Payments', { params })
   },
+  getPaymentsPaged(params = {}, config = {}) {
+    return apiClient.get('/v2/Payments', {
+      ...config,
+      params: params && Object.keys(params).length ? params : undefined
+    })
+  },
+  getPaymentSummary(params = {}, config = {}) {
+    return apiClient.get('/v2/Payments/summary', {
+      ...config,
+      params: params && Object.keys(params).length ? params : undefined
+    })
+  },
 
   /**
    * Retrieve a single payment record by ID and transactionID query parameter.

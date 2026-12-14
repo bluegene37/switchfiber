@@ -251,7 +251,7 @@ const apiEndpoints = ref([
   { name: 'Users', endpoint: 'Users', description: 'System user accounts and access levels' },
   { name: 'Menus', endpoint: 'Menus', description: 'Navigation menu items' },
   { name: 'Access Level', endpoint: 'AccessLevel', description: 'System user roles and security permissions' },
-  { name: 'Access Level Menu', endpoint: 'AccessLevelMenu', description: 'Access level menu permission mappings' },
+  { name: 'Access Level Menu', endpoint: 'AccesslevelMenu', description: 'Access level menu permission mappings' },
   { name: 'Invoice (Singular)', endpoint: 'Invoice', description: 'Single invoice entity lookup and generation' },
   { name: 'Invoices (Plural)', endpoint: 'Invoices', description: 'Customer billing invoices and statement records' },
   // Gene - Nov 7, 2026: Added Payments, Payments Search, Payment Methods, and Payment Types to API Viewer endpoint list

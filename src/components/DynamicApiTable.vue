@@ -10217,6 +10217,7 @@ const getTableCellImageUrl = (row, col) => {
       if (cached) {
         const fileKeyMap = {
           setupimage: 'setupImageFile',
+          speedtestimage: 'speedtestImageFile',
           clientsignature: 'clientSignatureFile',
           signedcontractimage: 'signedContractImageFile',
           boxreadingimage: 'boxReadingImageFile',
@@ -10302,6 +10303,7 @@ const hasImageValue = (row, col) => {
     if (cached) {
       const fileKeyMap = {
         setupimage: 'setupImageFile',
+        speedtestimage: 'speedtestImageFile',
         clientsignature: 'clientSignatureFile',
         signedcontractimage: 'signedContractImageFile',
         boxreadingimage: 'boxReadingImageFile',
@@ -10514,6 +10516,7 @@ const handleTableImageClick = async (row, col) => {
       if (imgData) {
         const fileKeyMap = {
           setupimage: 'setupImageFile',
+          speedtestimage: 'speedtestImageFile',
           clientsignature: 'clientSignatureFile',
           signedcontractimage: 'signedContractImageFile',
           boxreadingimage: 'boxReadingImageFile',
@@ -23754,6 +23757,7 @@ const fetchAndAttachImagesForDialog = async (scope, record) => {
         if (imgData) {
           const mapping = {
             setupImage: imgData.setupImageFile,
+            speedtestImage: imgData.speedtestImageFile,
             clientSignature: imgData.clientSignatureFile,
             signedContractImage: imgData.signedContractImageFile,
             boxReadingImage: imgData.boxReadingImageFile,
@@ -24662,8 +24666,15 @@ const openEditDialog = async (record) => {
     }
   })
   const pwdCol = formColumns.value.find(col => getFieldType(col) === 'password')
+  let legacyUserPassword = ''
   if (pwdCol) {
-    editFormData.value.confirmPassword = record[pwdCol] || editFormData.value[pwdCol] || ''
+    if (isUserEndpoint.value) {
+      legacyUserPassword = typeof record[pwdCol] === 'string' && record[pwdCol] ? record[pwdCol] : ''
+      editFormData.value[pwdCol] = ''
+      editFormData.value.confirmPassword = ''
+    } else {
+      editFormData.value.confirmPassword = record[pwdCol] || editFormData.value[pwdCol] || ''
+    }
   }
   // Gene - Nov, 11, 2026: Re-apply logged-in user processedBy on Payment after fetchFormLookups resolves usersMap so both editFormData and editBaseSnapshot hold the resolved logged-in user name
   if (isPaymentEndpoint.value) {
@@ -24678,6 +24689,9 @@ const openEditDialog = async (record) => {
   }
   // Gene - Nov 6, 2026: Re-capture snapshot after full normalization to ensure baseline matches normalized form fields
   editBaseSnapshot.value = { ...editFormData.value }
+  if (isUserEndpoint.value && pwdCol && legacyUserPassword) {
+    editBaseSnapshot.value[pwdCol] = legacyUserPassword
+  }
 }
 
 /**
@@ -25069,6 +25083,7 @@ const saveEdit = async () => {
 
       const files = selectedFilesByCol.value.edit || {}
       const removed = removedImagesByCol.value.edit || {}
+      const skipUnchangedBlobReupload = import.meta.env?.VITE_V1_SAFE_PUT === 'true'
 
       const attachLcpPhoto = (colKey, formField, fallbackFileName) => {
         const newlySelected = files[colKey]
@@ -25077,7 +25092,11 @@ const saveEdit = async () => {
           return
         }
         if (removed[colKey]) {
+          form.append(`Remove${formField}`, 'true')
           return // User explicitly removed it
+        }
+        if (skipUnchangedBlobReupload) {
+          return
         }
         const existingDataUrl = editFormData.value ? (
           editFormData.value[colKey] ||
@@ -25282,6 +25301,7 @@ const saveEdit = async () => {
       */
       // Gene - Nov 7, 2026: Attach Job Order binary photos + speedtestImage and record persisted data URLs for all 8 Job Order photo fields so View, Edit, and Table cells reliably display saved images
       const persistedJoForEdit = getPersistedJobOrderImages(editingRecordId.value)
+      const skipUnchangedJoBlobReupload = import.meta.env?.VITE_V1_SAFE_PUT === 'true'
       const attachJoPhoto = async (colKey, formField, fallbackFileName) => {
         const norm = normalizeColKey(colKey)
         const isRemoved = Boolean(removed[colKey] || removed[norm] || removed[formField] || removed[normalizeColKey(formField)])
@@ -25296,6 +25316,7 @@ const saveEdit = async () => {
 
         if (newlySelected && (newlySelected instanceof Blob || (typeof File !== 'undefined' && newlySelected instanceof File))) {
           if (formField === 'SpeedtestImage') {
+            form.append('SpeedtestImageFile', newlySelected, newlySelected.name || fallbackFileName)
             form.append('speedtestImage', newlySelected.name || fallbackFileName)
           } else {
             form.append(formField, newlySelected, newlySelected.name || fallbackFileName)
@@ -25313,6 +25334,7 @@ const saveEdit = async () => {
         }
 
         if (isRemoved) {
+          form.append(`Remove${formField}`, 'true')
           joImagesToRemove.push(colKey)
           return
         }
@@ -25322,6 +25344,9 @@ const saveEdit = async () => {
           : (persistedJoForEdit[norm] || '')
         if (typeof existingDataUrl === 'string' && existingDataUrl.startsWith('data:image/')) {
           joImagesToPersist[colKey] = existingDataUrl
+          if (skipUnchangedJoBlobReupload) {
+            return
+          }
           if (formField === 'SpeedtestImage') {
             form.append('speedtestImage', joPayload.speedtestImage || fallbackFileName)
           } else {
@@ -25787,9 +25812,14 @@ const saveEdit = async () => {
       }
 
       if (isUserEndpoint.value) {
-        // Gene - Sept 30, 2026: If password was omitted or left blank in edit form, preserve existing password snapshot so ASP.NET [Required] validation passes
-        if (!finalPayload.password && editBaseSnapshot.value?.password) {
-          finalPayload.password = editBaseSnapshot.value.password
+        delete finalPayload.confirmPassword
+        // Gene - Sept 30, 2026: If password was omitted or left blank in edit form, preserve existing password snapshot on legacy v1 or omit so updated v1 keeps existing hash
+        if (!finalPayload.password || !String(finalPayload.password).trim()) {
+          if (editBaseSnapshot.value?.password) {
+            finalPayload.password = editBaseSnapshot.value.password
+          } else {
+            delete finalPayload.password
+          }
         }
       }
       // Gene - Nov, 25, 2026: Normalize Status PUT payload preserving original createdBy
@@ -26794,6 +26824,7 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
     if (imgData) {
       const mapping = {
         setupImage: imgData.setupImageFile,
+        speedtestImage: imgData.speedtestImageFile,
         clientSignature: imgData.clientSignatureFile,
         signedContractImage: imgData.signedContractImageFile,
         boxReadingImage: imgData.boxReadingImageFile,
@@ -27355,7 +27386,6 @@ const fetchAccessLevelMenus = async () => {
     const requests = []
     if (targetAccId) {
       requests.push(CrudService.getById('AccesslevelMenu', targetAccId).catch(err => { console.warn(`GET /AccesslevelMenu/${targetAccId} warning:`, err); return [] }))
-      requests.push(CrudService.getById('AccessLevelMenu', targetAccId).catch(() => []))
       requests.push(CrudService.list('AccesslevelMenu', { accessLevelId: targetAccId }).catch(() => []))
       requests.push(CrudService.list('AccesslevelMenu', { accesslevel_id: targetAccId }).catch(() => []))
     }
