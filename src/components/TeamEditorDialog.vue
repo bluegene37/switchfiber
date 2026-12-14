@@ -301,6 +301,14 @@ const clearErrors = () => {
   Object.keys(fieldErrors).forEach(k => delete fieldErrors[k])
 }
 
+// Gene - Dec, 14, 2026: reset team form fields and member list after save or close
+const resetFormState = () => {
+  Object.assign(form, emptyForm())
+  membersList.value = []
+  pendingUserToAdd.value = null
+  clearErrors()
+}
+
 const applyTeamToForm = (source) => {
   const t = source || {}
   Object.assign(form, {
@@ -348,10 +356,19 @@ const hydrateDialog = async () => {
   }
 }
 
+// watch(
+//   () => [props.visible, props.team],
+//   ([vis]) => {
+//     if (vis) hydrateDialog()
+//   },
+//   { immediate: true }
+// )
+// Gene - Dec, 14, 2026: clear team form state when dialog closes
 watch(
   () => [props.visible, props.team],
   ([vis]) => {
     if (vis) hydrateDialog()
+    else resetFormState()
   },
   { immediate: true }
 )
@@ -414,13 +431,25 @@ const submitForm = async () => {
   if (saving.value || !validateForm()) return
   saving.value = true
   try {
+    // if (isEditing.value) {
+    //   await teamsStore.updateTeam(props.team, { ...form }, membersList.value)
+    //   toast.add({ severity: 'success', summary: 'Team updated', detail: form.name, life: 2500 })
+    // } else {
+    //   await teamsStore.createTeam({ ...form, members: membersList.value })
+    //   toast.add({ severity: 'success', summary: 'Team created', detail: form.name, life: 2500 })
+    // }
+    // emit('saved')
+    // emit('update:visible', false)
+    // Gene - Dec, 14, 2026: reset team form and members right after save
+    const savedName = form.name
     if (isEditing.value) {
       await teamsStore.updateTeam(props.team, { ...form }, membersList.value)
-      toast.add({ severity: 'success', summary: 'Team updated', detail: form.name, life: 2500 })
+      toast.add({ severity: 'success', summary: 'Team updated', detail: savedName, life: 2500 })
     } else {
       await teamsStore.createTeam({ ...form, members: membersList.value })
-      toast.add({ severity: 'success', summary: 'Team created', detail: form.name, life: 2500 })
+      toast.add({ severity: 'success', summary: 'Team created', detail: savedName, life: 2500 })
     }
+    resetFormState()
     emit('saved')
     emit('update:visible', false)
   } catch (err) {

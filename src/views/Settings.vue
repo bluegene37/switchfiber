@@ -2218,6 +2218,20 @@ const applyPresetToConfigForm = (preset) => {
   forceColorPicker.value = preset.valueType === 'color'
 }
 
+// Gene - Dec, 14, 2026: clear app config form state after save
+const resetConfigForm = () => {
+  isEditingConfig.value = false
+  editingConfigMeta.value = { id: null, code: '' }
+  selectedPresetOption.value = null
+  forceColorPicker.value = false
+  configForm.value = {
+    name: '',
+    value: '',
+    description: '',
+    isEnable: true
+  }
+}
+
 const openCreateConfigDialog = (preset = null) => {
   isEditingConfig.value = false
   editingConfigMeta.value = { id: null, code: '' }
@@ -2273,7 +2287,10 @@ const submitConfigForm = async () => {
       })
       toast.add({ severity: 'success', summary: 'Created', detail: `Created "${trimmedName}".`, life: 3500 })
     }
+    // showConfigDialog.value = false
+    // Gene - Dec, 14, 2026: close dialog and clear config form fields after save
     showConfigDialog.value = false
+    resetConfigForm()
   } catch (err) {
     toast.add({ severity: 'error', summary: 'Save Failed', detail: err?.message || 'Unable to save configuration.', life: 4500 })
   }
