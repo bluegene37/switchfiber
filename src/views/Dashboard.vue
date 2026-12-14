@@ -250,6 +250,7 @@ import { ApplicationService } from '../services/applications'
 import { RadiusUserService } from '../services/radiusUsers'
 // Gene - Dec, 13, 2026: query /v2/ServiceOrders/summary for Dashboard Service Orders KPI
 import { ServiceOrderService } from '../services/serviceOrders'
+import { JobOrderService } from '../services/jobOrders'
 import { usePermissions } from '../composables/usePermissions'
 /*
 import { buildCategoricalRamp, buildPaletteFromHex, MASTER_THEME_COLOR } from '../composables/useTheme'
@@ -417,7 +418,6 @@ const pendingCounts = ref({})
 // ]
 // Gene - Dec, 13, 2026: fetch RADIUS count via /v2/RadiusUser/summary instead of full /RadiusUser GET
 const COUNT_SOURCES = [
-  { key: 'jobOrders', label: 'Job Orders', path: '/JobOrders', tallyField: 'status' },
   { key: 'plans', label: 'Active Plans', path: '/Plans' },
   { key: 'routers', label: 'Routers', path: '/Routers' },
   { key: 'naps', label: 'NAPs', path: '/Naps' },
@@ -426,6 +426,7 @@ const COUNT_SOURCES = [
 ]
 const radiusSummary = ref(null)
 const serviceOrderSummary = ref(null)
+const jobOrderSummary = ref(null)
 
 // `applications` is tallied from the timeframe window (see loadWindowData);
 // `jobOrders` from the full table. `null` = not resolved, distinct from zero.
@@ -449,8 +450,9 @@ const loadCounts = async () => {
   const failures = []
   // totalCountSources.value = COUNT_SOURCES.length + 2
   // Gene - Dec, 13, 2026: include v2 ServiceOrders summary alongside Applications and RadiusUser summary
-  totalCountSources.value = COUNT_SOURCES.length + 3
+  totalCountSources.value = COUNT_SOURCES.length + 4
   pendingCounts.value.applications = true
+  pendingCounts.value.jobOrders = true
   pendingCounts.value.radiusUsers = true
   pendingCounts.value.serviceOrders = true
   COUNT_SOURCES.forEach(({ key }) => { pendingCounts.value[key] = true })
@@ -530,6 +532,51 @@ const loadCounts = async () => {
       failures.push('Service Orders')
     } finally {
       pendingCounts.value.serviceOrders = false
+    }
+  })())
+
+  tasks.push((async () => {
+    try {
+      const summary = await JobOrderService.getJobOrderSummary()
+      jobOrderSummary.value = summary || null
+      const total = Number(summary?.totalJobOrders)
+      liveCounts.value.jobOrders = Number.isFinite(total) ? total : null
+      if (!Number.isFinite(total)) {
+        failures.push('Job Orders')
+      } else {
+        const tallies = {}
+        const buckets = Array.isArray(summary?.byStatus) ? summary.byStatus : []
+        buckets.forEach(bucket => {
+          const status = String(bucket?.key || '').trim().toLowerCase()
+          if (!status) return
+          tallies[status] = (tallies[status] || 0) + (Number(bucket?.count) || 0)
+        })
+        statusTallies.value.jobOrders = tallies
+      }
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const payload = await apiClient.get('/JobOrders')
+          liveCounts.value.jobOrders = countOf(payload)
+          healthRawData.value.jobOrders = rowsOf(payload) || []
+          const tallies = {}
+          ;(rowsOf(payload) || []).forEach(row => {
+            const status = String(row?.status || '').trim().toLowerCase()
+            if (!status) return
+            tallies[status] = (tallies[status] || 0) + 1
+          })
+          statusTallies.value.jobOrders = tallies
+          return
+        } catch {
+          // Fall through to mark failure
+        }
+      }
+      jobOrderSummary.value = null
+      liveCounts.value.jobOrders = null
+      statusTallies.value.jobOrders = null
+      failures.push('Job Orders')
+    } finally {
+      pendingCounts.value.jobOrders = false
     }
   })())
 

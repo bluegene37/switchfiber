@@ -53,6 +53,12 @@ export const JobOrderService = {
     })
     return parseV2PagedResponse(res)
   },
+  getJobOrderSummary(params = {}, config = {}) {
+    return apiClient.get('/v2/JobOrders/summary', {
+      ...config,
+      params: params && Object.keys(params).length ? params : undefined
+    })
+  },
   getJobOrderById(id) {
     return apiClient.get(`/JobOrders/${id}`)
   },

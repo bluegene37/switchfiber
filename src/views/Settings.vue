@@ -1639,6 +1639,7 @@ import { useAppConfigStore } from '../stores/appConfig'
 import { useTheme } from '../composables/useTheme'
 import { usePermissions } from '../composables/usePermissions'
 import apiClient from '../services/api'
+import { UserService } from '../services/users'
 import DeveloperServerInfoCard from '../components/DeveloperServerInfoCard.vue'
 // Gene - Dec, 11, 2026: card and composable for admin Live/Staging quick switch
 import EnvironmentQuickSwitchCard from '../components/EnvironmentQuickSwitchCard.vue'
@@ -2455,6 +2456,7 @@ const saveProfile = async () => {
       // modifiedBy: userId // Excluded for backend migration
     }
 
+    delete updatePayload.password
     delete updatePayload.createdBy
     delete updatePayload.created_by
     delete updatePayload.createdDate
@@ -2507,8 +2509,8 @@ const updatePassword = async () => {
     securityMsg.value = { text: 'Please enter a new password.', isError: true }
     return
   }
-  if (securityForm.value.newPassword.length < 3) {
-    securityMsg.value = { text: 'New password must be at least 3 characters long.', isError: true }
+  if (securityForm.value.newPassword.length < 6) {
+    securityMsg.value = { text: 'New password must be at least 6 characters long.', isError: true }
     return
   }
   if (securityForm.value.newPassword !== securityForm.value.confirmPassword) {
@@ -2519,38 +2521,60 @@ const updatePassword = async () => {
   isUpdatingPassword.value = true
   try {
     const userId = Number(user.value?.id || 1)
-    const existingUser = await apiClient.get(`/Users/${userId}`).catch(() => null)
-
-    if (existingUser && existingUser.password && String(existingUser.password) !== String(securityForm.value.currentPassword)) {
-      securityMsg.value = { text: 'Current password entered is incorrect.', isError: true }
-      isUpdatingPassword.value = false
-      return
+    let changedViaEndpoint = false
+    try {
+      await UserService.changePassword(userId, {
+        currentPassword: securityForm.value.currentPassword,
+        newPassword: securityForm.value.newPassword
+      })
+      changedViaEndpoint = true
+    } catch (changeErr) {
+      const status = changeErr?.response?.status
+      if (status !== 404 && status !== 405) {
+        const backendMsg =
+          changeErr?.response?.data?.message ||
+          (typeof changeErr?.response?.data === 'string' ? changeErr.response.data : '') ||
+          changeErr?.message ||
+          'Failed to update password. Please try again.'
+        securityMsg.value = { text: backendMsg, isError: true }
+        toast.add({ severity: 'error', summary: 'Error', detail: backendMsg, life: 4000 })
+        return
+      }
     }
 
-    const passwordPayload = {
-      ...(existingUser || {}),
-      id: userId,
-      password: securityForm.value.newPassword
-      // modifiedBy: userId // Excluded for backend migration
+    if (!changedViaEndpoint) {
+      const existingUser = await apiClient.get(`/Users/${userId}`).catch(() => null)
+
+      if (existingUser && existingUser.password && String(existingUser.password) !== String(securityForm.value.currentPassword)) {
+        securityMsg.value = { text: 'Current password entered is incorrect.', isError: true }
+        return
+      }
+
+      const passwordPayload = {
+        ...(existingUser || {}),
+        id: userId,
+        password: securityForm.value.newPassword
+        // modifiedBy: userId // Excluded for backend migration
+      }
+
+      delete passwordPayload.createdBy
+      delete passwordPayload.created_by
+      delete passwordPayload.createdDate
+      delete passwordPayload.createdAt
+      delete passwordPayload.created_at
+      delete passwordPayload.modifiedBy
+      delete passwordPayload.modified_by
+      delete passwordPayload.modifiedDate
+      delete passwordPayload.modified_at
+      delete passwordPayload.lastModified
+      delete passwordPayload.last_modified
+      delete passwordPayload.lastModifiedBy
+      delete passwordPayload.last_modified_by
+
+      await apiClient.put(`/Users/${userId}`, passwordPayload).catch(async () => {
+        return await apiClient.put('/Users', passwordPayload)
+      })
     }
-
-    delete passwordPayload.createdBy
-    delete passwordPayload.created_by
-    delete passwordPayload.createdDate
-    delete passwordPayload.createdAt
-    delete passwordPayload.created_at
-    delete passwordPayload.modifiedBy
-    delete passwordPayload.modified_by
-    delete passwordPayload.modifiedDate
-    delete passwordPayload.modified_at
-    delete passwordPayload.lastModified
-    delete passwordPayload.last_modified
-    delete passwordPayload.lastModifiedBy
-    delete passwordPayload.last_modified_by
-
-    await apiClient.put(`/Users/${userId}`, passwordPayload).catch(async () => {
-      return await apiClient.put('/Users', passwordPayload)
-    })
 
     securityForm.value.currentPassword = ''
     securityForm.value.newPassword = ''
@@ -2560,8 +2584,13 @@ const updatePassword = async () => {
     toast.add({ severity: 'success', summary: 'Password Changed', detail: 'Password updated successfully!', life: 4000 })
   } catch (err) {
     console.error('Error updating password:', err)
-    securityMsg.value = { text: err.message || 'Failed to update password. Please try again.', isError: true }
-    toast.add({ severity: 'error', summary: 'Error', detail: err.message || 'Failed to update password.', life: 4000 })
+    const errMsg =
+      err?.response?.data?.message ||
+      (typeof err?.response?.data === 'string' ? err.response.data : '') ||
+      err?.message ||
+      'Failed to update password. Please try again.'
+    securityMsg.value = { text: errMsg, isError: true }
+    toast.add({ severity: 'error', summary: 'Error', detail: errMsg, life: 4000 })
   } finally {
     isUpdatingPassword.value = false
   }

@@ -545,7 +545,8 @@ import { useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import apiClient from '../services/api'
 import { BillingDetailService } from '../services/billingDetails'
-import { parseV2PagedResponse } from '../utils/v2ReadApi'
+import { InvoiceService } from '../services/invoices'
+import { parseV2PagedResponse, toV2DateString } from '../utils/v2ReadApi'
 /*
 import { buildCategoricalRamp, buildPaletteFromHex, MASTER_THEME_COLOR } from '../composables/useTheme'
 */
@@ -736,6 +737,8 @@ const invoices = ref([])
 const billingDetails = ref([])
 // Gene - Dec, 13, 2026: store /v2/BillingDetails/summary aggregates and server search state for receivables
 const billingSummary = ref(null)
+const invoiceSummary = ref(null)
+let financialTimeframeToken = 0
 const receivablesLoading = ref(false)
 let receivablesDebounceTimer = null
 let receivablesAbortController = null
@@ -804,6 +807,40 @@ const generateFallbackInvoices = () => {
   })
 }
 
+const getTimeframeV2Params = () => {
+  const tf = selectedTimeframe.value
+  if (tf === 'all') return {}
+  const now = new Date()
+  const today = toV2DateString(now)
+  if (tf === '1d') {
+    return { fromDate: today, toDate: today }
+  }
+  if (tf === '7d') {
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)
+    return { fromDate: toV2DateString(from), toDate: today }
+  }
+  if (tf === 'ytd') {
+    const from = new Date(now.getFullYear(), 0, 1)
+    return { fromDate: toV2DateString(from), toDate: today }
+  }
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)
+  return { fromDate: toV2DateString(from), toDate: today }
+}
+
+const loadV2InvoiceData = async (tfParams) => {
+  const [summary, pagedRes] = await Promise.all([
+    InvoiceService.getInvoiceSummary(tfParams),
+    InvoiceService.getInvoicesPaged({
+      pageNumber: 1,
+      pageSize: 200,
+      sortBy: 'invoiceDate',
+      sortDir: 'desc',
+      ...tfParams
+    })
+  ])
+  return { summary, pagedRes }
+}
+
 // Fetch live financial data
 const loadFinancialData = async () => {
   isLoading.value = true
@@ -856,9 +893,8 @@ const loadFinancialData = async () => {
     //   loadedPayments = unwrap(paymentRes.value)
     // }
     // Gene - Dec, 12, 2026: skip eager /Payments download and apply billing/plans as they arrive
-    const invoiceTask = apiClient.get('/Invoice')
-      .then(res => (unwrap(res).length > 0 ? res : apiClient.get('/Invoices').catch(() => res)))
-      .catch(() => apiClient.get('/Invoices'))
+    const tfParams = getTimeframeV2Params()
+    const v2InvoiceTask = loadV2InvoiceData(tfParams)
 
     // const billingTask = apiClient.get('/BillingDetails').then(res => {
     //   billingDetails.value = unwrap(res)
@@ -896,12 +932,35 @@ const loadFinancialData = async () => {
       return res
     })
 
-    const [invRes] = await Promise.allSettled([
-      invoiceTask,
+    const [v2InvRes] = await Promise.allSettled([
+      v2InvoiceTask,
       billingSummaryTask,
       billingReceivablesTask,
       planTask
     ])
+
+    const v2Summary = v2InvRes.status === 'fulfilled' ? v2InvRes.value?.summary : null
+    const v2PagedItems = v2InvRes.status === 'fulfilled'
+      ? parseV2PagedResponse(v2InvRes.value?.pagedRes).items
+      : []
+
+    if (v2Summary && Number(v2Summary.totalInvoices) > 0) {
+      invoiceSummary.value = v2Summary
+      invoices.value = v2PagedItems
+      isDegraded.value = false
+      return
+    }
+
+    invoiceSummary.value = null
+    let invRes = { status: 'rejected' }
+    try {
+      const legacyInv = await apiClient.get('/Invoice')
+        .then(res => (unwrap(res).length > 0 ? res : apiClient.get('/Invoices').catch(() => res)))
+        .catch(() => apiClient.get('/Invoices'))
+      invRes = { status: 'fulfilled', value: legacyInv }
+    } catch {
+      invRes = { status: 'rejected' }
+    }
 
     let loadedInvoices = []
     if (invRes.status === 'fulfilled') {
@@ -1008,6 +1067,21 @@ onMounted(() => {
   }
 })
 
+watch(selectedTimeframe, async () => {
+  if (invoiceSummary.value === null) return
+  const token = ++financialTimeframeToken
+  try {
+    const { summary, pagedRes } = await loadV2InvoiceData(getTimeframeV2Params())
+    if (token !== financialTimeframeToken) return
+    if (summary) {
+      invoiceSummary.value = summary
+    }
+    invoices.value = parseV2PagedResponse(pagedRes).items
+  } catch {
+    // Keep existing snapshot cleanly on transient timeframe reload failure
+  }
+})
+
 // watch(receivablesSearchQuery, (newQuery) => {
 //   ...
 //   pageSize: clean ? 100 : 200,
@@ -1094,6 +1168,9 @@ const filterByTimeframe = (items) => {
 const activeTimeframeInvoices = computed(() => filterByTimeframe(invoices.value))
 
 const totalCollectedRevenue = computed(() => {
+  if (invoiceSummary.value && Number.isFinite(Number(invoiceSummary.value.totalReceivedPayment))) {
+    return Number(invoiceSummary.value.totalReceivedPayment)
+  }
   return activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.receivedPayment) || 0), 0)
 })
 
@@ -1116,7 +1193,9 @@ const totalOutstandingReceivables = computed(() => {
 })
 
 const totalBilledRevenue = computed(() => {
-  const billedFromInvoices = activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0)
+  const billedFromInvoices = (invoiceSummary.value && Number.isFinite(Number(invoiceSummary.value.totalAmount)))
+    ? Number(invoiceSummary.value.totalAmount)
+    : activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0)
   if (totalOutstandingReceivables.value > 0) {
     return totalCollectedRevenue.value + totalOutstandingReceivables.value
   }
@@ -1362,25 +1441,48 @@ const revenueTrendChartOption = computed(() => {
 
   const isMonthly = (selectedTimeframe.value === 'all' || selectedTimeframe.value === 'ytd')
 
-  invs.forEach(inv => {
-    const d = new Date(inv.invoiceDate || '')
-    if (isNaN(d.getTime())) return
-    const sortKey = isMonthly ? d.toISOString().slice(0, 7) : d.toISOString().slice(0, 10)
-    const label = isMonthly
-      ? d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-      : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    if (!dateMap.has(sortKey)) {
-      dateMap.set(sortKey, { label, billed: 0, collected: 0 })
-    }
-    const cur = dateMap.get(sortKey)
-    cur.billed += Number(inv.totalAmount) || 0
-    cur.collected += Number(inv.receivedPayment) || 0
-  })
+  let labels = []
+  let billedData = []
+  let collectedData = []
 
-  const sortedKeys = Array.from(dateMap.keys()).sort()
-  const labels = sortedKeys.map(k => dateMap.get(k).label)
-  const billedData = sortedKeys.map(k => Math.round(dateMap.get(k).billed))
-  const collectedData = sortedKeys.map(k => Math.round(dateMap.get(k).collected))
+  if (isMonthly && Array.isArray(invoiceSummary.value?.byMonth) && invoiceSummary.value.byMonth.length > 0) {
+    const sortedMonthly = [...invoiceSummary.value.byMonth]
+      .filter(b => b && b.month)
+      .sort((a, b) => String(a.month).localeCompare(String(b.month)))
+    labels = sortedMonthly.map(b => {
+      const parts = String(b.month).split('-')
+      const yr = Number(parts[0])
+      const mo = Number(parts[1])
+      const dt = (Number.isFinite(yr) && Number.isFinite(mo))
+        ? new Date(yr, mo - 1, 1)
+        : new Date(b.month)
+      return isNaN(dt.getTime())
+        ? String(b.month)
+        : dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    })
+    billedData = sortedMonthly.map(b => Math.round(Number(b.totalAmount) || 0))
+    collectedData = sortedMonthly.map(b => Math.round(Number(b.receivedPayment) || 0))
+  } else {
+    invs.forEach(inv => {
+      const d = new Date(inv.invoiceDate || '')
+      if (isNaN(d.getTime())) return
+      const sortKey = isMonthly ? d.toISOString().slice(0, 7) : d.toISOString().slice(0, 10)
+      const label = isMonthly
+        ? d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      if (!dateMap.has(sortKey)) {
+        dateMap.set(sortKey, { label, billed: 0, collected: 0 })
+      }
+      const cur = dateMap.get(sortKey)
+      cur.billed += Number(inv.totalAmount) || 0
+      cur.collected += Number(inv.receivedPayment) || 0
+    })
+
+    const sortedKeys = Array.from(dateMap.keys()).sort()
+    labels = sortedKeys.map(k => dateMap.get(k).label)
+    billedData = sortedKeys.map(k => Math.round(dateMap.get(k).billed))
+    collectedData = sortedKeys.map(k => Math.round(dateMap.get(k).collected))
+  }
 
   return {
     tooltip: {
@@ -1544,10 +1646,17 @@ const paymentMethodChartOption = computed(() => {
 // Invoice Settlement Status Breakdown
 const invoiceStatusChartOption = computed(() => {
   const statusCounts = { Paid: 0, Unpaid: 0, Overdue: 0, 'Partially Paid': 0, Failed: 0 }
-  activeTimeframeInvoices.value.forEach(inv => {
-    const st = inv.invoiceStatus || 'Unpaid'
-    statusCounts[st] = (statusCounts[st] || 0) + 1
-  })
+  if (Array.isArray(invoiceSummary.value?.byStatus) && invoiceSummary.value.byStatus.length > 0) {
+    invoiceSummary.value.byStatus.forEach(bucket => {
+      const st = String(bucket?.key || 'Unpaid').trim() || 'Unpaid'
+      statusCounts[st] = (statusCounts[st] || 0) + (Number(bucket?.count) || 0)
+    })
+  } else {
+    activeTimeframeInvoices.value.forEach(inv => {
+      const st = inv.invoiceStatus || 'Unpaid'
+      statusCounts[st] = (statusCounts[st] || 0) + 1
+    })
+  }
 
   // If there are outstanding accounts in BillingDetails, reflect them in status overview
   if (billingDetails.value.length > 0) {
