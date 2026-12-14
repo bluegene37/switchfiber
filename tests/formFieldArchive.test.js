@@ -150,6 +150,7 @@ test('Job Orders form keeps AppSheet fields active and moves unused fields into 
   assert.equal(partitioned[partitioned.length - 1].key, ARCHIVED_SECTION_KEY)
 
   const activeCols = partitioned.filter(s => !s.isArchived).flatMap(s => s.columns)
+  /*
   for (const expectedActive of [
     'firstName', 'middleInitial', 'lastName', 'contactNumber', 'secondContactNumber',
     'applicantEmailAddress', 'referredBy', 'addressCoordinates', 'region', 'city', 'barangay',
@@ -172,6 +173,39 @@ test('Job Orders form keeps AppSheet fields active and moves unused fields into 
     assert.ok(archived.columns.includes(expectedArchived), `JobOrders Archive section should include ${expectedArchived}`)
     assert.equal(activeCols.includes(expectedArchived), false, `JobOrders active sections must exclude ${expectedArchived}`)
   }
+  */
+  // Gene - Dec, 14, 2026: expect installationFee in active Job Orders plan section instead of Archive
+  for (const expectedActive of [
+    'firstName', 'middleInitial', 'lastName', 'contactNumber', 'secondContactNumber',
+    'applicantEmailAddress', 'referredBy', 'addressCoordinates', 'region', 'city', 'barangay',
+    'address', 'planId', 'installationFee', 'contractTemplate', 'contractLink', 'provider', 'connectionType',
+    'routerModel', 'modemRouterSN', 'username', 'ip', 'lcpId', 'napId', 'portId', 'vlanId',
+    'status', 'onsiteStatus', 'dateInstalled', 'usageType', 'visitBy', 'visitWith', 'visitWithOther',
+    'assignedEmail', 'onsiteRemarks', 'itemName1', 'itemQuantity1', 'signedContractImage',
+    'setupImage', 'boxReadingImage', 'routerReadingImage', 'clientSignature'
+  ]) {
+    assert.ok(activeCols.includes(expectedActive), `JobOrders active columns should include ${expectedActive}`)
+  }
+
+  for (const expectedArchived of [
+    'accountNo', 'emailAddress', 'referrersAccountNumber', 'location', 'installationLandmark',
+    'billingDay', 'preferredDay', 'billingStatus', 'lcpnapId', 'lcpnapportId',
+    'verifiedBy', 'startTimeStamp', 'endTimeStamp', 'duration', 'renter', 'usernameStatus',
+    'externalId', 'applicationId', 'applicationIdValue', 'joRemarks', 'houseFront',
+    'speedtestImage', 'portLabelImage'
+  ]) {
+    assert.ok(archived.columns.includes(expectedArchived), `JobOrders Archive section should include ${expectedArchived}`)
+    assert.equal(activeCols.includes(expectedArchived), false, `JobOrders active sections must exclude ${expectedArchived}`)
+  }
+
+  assert.equal(isArchivedFormField('JobOrders', 'installationFee'), false)
+  assert.equal(archived.columns.includes('installationFee'), false)
+  assert.equal(filterNonArchivedColumns('JobOrders', formCols).includes('installationFee'), true)
+  const planSection = partitioned.find(s => s.key === 'plan')
+  assert.ok(planSection && !planSection.isArchived, 'JobOrders active plan section must exist')
+  const planIdIdx = planSection.columns.indexOf('planId')
+  assert.notEqual(planIdIdx, -1)
+  assert.equal(planSection.columns[planIdIdx + 1], 'installationFee')
 })
 
 test('Service Orders form keeps AppSheet fields active, drops empty location section, and places Archive before Audit', () => {

@@ -38,7 +38,8 @@ export const ARCHIVED_FORM_FIELDS_BY_ENDPOINT = {
     'referrersaccountnumber',
     'location',
     'installationlandmark',
-    'installationfee',
+    // Gene - Dec, 14, 2026: unarchive installationFee on Job Orders so it stays active in forms
+    // 'installationfee',
     'billingday',
     'preferredday',
     'billingstatus',
