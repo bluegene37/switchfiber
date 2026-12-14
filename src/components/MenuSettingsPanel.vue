@@ -1,0 +1,754 @@
+<template>
+  <div class="d-flex flex-column gap-4 sfa-tracker-menu-settings-panel">
+    <!-- Section Header + Sub-tabs -->
+    <div class="card shadow-sm border-0 rounded-4 p-4 bg-body">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 pb-3 border-bottom">
+        <div class="d-flex align-items-center gap-3">
+          <div class="p-3 bg-primary bg-opacity-10 text-primary rounded-3">
+            <i class="pi pi-table fs-4"></i>
+          </div>
+          <div>
+            <h5 class="fw-bold text-body mb-1">Menu Table &amp; Field Settings</h5>
+            <p class="small text-secondary mb-0">
+              Control Add/Edit/Delete per menu table by access level, and hide or show fields globally or per user.
+            </p>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <button
+            v-if="canManageGlobalMenuSettings"
+            type="button"
+            class="btn btn-sm rounded-3 px-3 fw-semibold"
+            :class="activeTab === 'permissions' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            @click="activeTab = 'permissions'"
+          >
+            <i class="pi pi-shield me-1.5"></i>Table Permissions (A/E/D)
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm rounded-3 px-3 fw-semibold"
+            :class="activeTab === 'fields' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            @click="activeTab = 'fields'"
+          >
+            <i class="pi pi-eye me-1.5"></i>Field Visibility (Hide / Show)
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Per-Menu Table Add / Edit / Delete by Access Level -->
+      <div v-if="activeTab === 'permissions' && canManageGlobalMenuSettings" class="pt-3 d-flex flex-column gap-3">
+        <div class="row g-3 align-items-end">
+          <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold text-secondary mb-1">Access Level</label>
+            <Select
+              v-model="selectedAccessLevelId"
+              :options="accessLevelOptions"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="Select Access Level..."
+              :loading="loadingAccessLevels"
+              class="w-100"
+            />
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold text-secondary mb-1">Filter Menu Tables</label>
+            <InputText
+              v-model="tableSearch"
+              placeholder="Search table or endpoint..."
+              class="w-100 p-inputtext-sm"
+            />
+          </div>
+        </div>
+
+        <div
+          v-if="isSelectedLevelSuperAdmin"
+          class="alert alert-info d-flex align-items-center gap-2 py-2 px-3 mb-0 small rounded-3"
+          role="status"
+        >
+          <i class="pi pi-lock flex-shrink-0"></i>
+          <span><strong>Super Admin</strong> always has full Add, Edit, and Delete access across all menu tables.</span>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <span class="small text-secondary">
+            Showing {{ filteredTableRows.length }} of {{ MENU_TABLE_CATALOG.length }} menu tables
+          </span>
+          <div class="d-flex align-items-center gap-2">
+            <Button
+              label="Allow All"
+              icon="pi pi-check"
+              size="small"
+              outlined
+              severity="success"
+              :disabled="!selectedAccessLevelId || isSelectedLevelSuperAdmin || isSaving"
+              @click="applyCrudPresetToFiltered({ add: true, edit: true, delete: true })"
+            />
+            <Button
+              label="View Only"
+              icon="pi pi-eye"
+              size="small"
+              outlined
+              severity="secondary"
+              :disabled="!selectedAccessLevelId || isSelectedLevelSuperAdmin || isSaving"
+              @click="applyCrudPresetToFiltered({ add: false, edit: false, delete: false })"
+            />
+            <Button
+              label="Save Permissions"
+              icon="pi pi-save"
+              size="small"
+              :loading="isSaving"
+              :disabled="!selectedAccessLevelId || isSelectedLevelSuperAdmin || isApiDown"
+              @click="saveCrudPermissions"
+            />
+          </div>
+        </div>
+
+        <div class="table-responsive border rounded-3">
+          <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+              <tr>
+                <th>Menu / Table</th>
+                <th class="text-center" style="width: 96px;">Add</th>
+                <th class="text-center" style="width: 96px;">Edit</th>
+                <th class="text-center" style="width: 96px;">Delete</th>
+                <th class="text-center" style="width: 110px;">Mode</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="entry in filteredTableRows" :key="entry.key">
+                <td>
+                  <div class="fw-semibold text-body">{{ entry.label }}</div>
+                  <div class="text-secondary font-monospace" style="font-size: 0.72rem;">
+                    {{ entry.endpoint }} &bull; {{ entry.route }}
+                  </div>
+                </td>
+                <td class="text-center">
+                  <ToggleSwitch
+                    :modelValue="getDraftCrudPerm(entry.key).add"
+                    :disabled="isSelectedLevelSuperAdmin"
+                    :aria-label="`Allow Add on ${entry.label}`"
+                    @update:modelValue="(val) => setDraftCrudPerm(entry.key, 'add', val)"
+                  />
+                </td>
+                <td class="text-center">
+                  <ToggleSwitch
+                    :modelValue="getDraftCrudPerm(entry.key).edit"
+                    :disabled="isSelectedLevelSuperAdmin"
+                    :aria-label="`Allow Edit on ${entry.label}`"
+                    @update:modelValue="(val) => setDraftCrudPerm(entry.key, 'edit', val)"
+                  />
+                </td>
+                <td class="text-center">
+                  <ToggleSwitch
+                    :modelValue="getDraftCrudPerm(entry.key).delete"
+                    :disabled="isSelectedLevelSuperAdmin"
+                    :aria-label="`Allow Delete on ${entry.label}`"
+                    @update:modelValue="(val) => setDraftCrudPerm(entry.key, 'delete', val)"
+                  />
+                </td>
+                <td class="text-center">
+                  <span class="badge rounded-pill" :class="crudModeBadgeClass(entry.key)">
+                    {{ crudModeLabel(entry.key) }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: Simple Field Visibility (Global / Per User / Always Override) -->
+      <div v-else class="pt-3 d-flex flex-column gap-3">
+        <div class="row g-3">
+          <div class="col-12 col-md-5">
+            <label class="form-label small fw-semibold text-secondary mb-1">1. Menu Table</label>
+            <Select
+              v-model="selectedFieldTableKey"
+              :options="tableSelectOptions"
+              optionLabel="label"
+              optionValue="value"
+              filter
+              placeholder="Choose menu table..."
+              class="w-100"
+            />
+          </div>
+
+          <div class="col-12 col-md-7">
+            <label class="form-label small fw-semibold text-secondary mb-1">2. Rule Scope</label>
+            <div v-if="canManageGlobalMenuSettings" class="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedScope === 'global' ? 'btn-primary text-white' : 'btn-light border text-secondary'"
+                @click="selectedScope = 'global'"
+              >
+                Global (All Users)
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedScope === 'user' ? 'btn-primary text-white' : 'btn-light border text-secondary'"
+                @click="selectedScope = 'user'"
+              >
+                Per User
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedScope === 'override' ? 'btn-warning text-dark' : 'btn-light border text-secondary'"
+                @click="selectedScope = 'override'"
+              >
+                Always Override (Specific User)
+              </button>
+            </div>
+            <div v-else class="d-flex align-items-center gap-2 pt-1">
+              <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-3 py-1.5">
+                My Fields (Per User)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-if="canManageGlobalMenuSettings && (selectedScope === 'user' || selectedScope === 'override')"
+          class="row g-3 align-items-end"
+        >
+          <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold text-secondary mb-1">Target User</label>
+            <Select
+              v-model="selectedTargetUserId"
+              :options="userOptions"
+              optionLabel="label"
+              optionValue="value"
+              filter
+              placeholder="Select a specific user..."
+              :loading="loadingUsers"
+              class="w-100"
+            />
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="small text-secondary pb-2">
+              Precedence: <strong>Always Override &rarr; Per User &rarr; Global &rarr; Default</strong>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-if="isFieldEditingLockedByOverride"
+          class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 mb-0 small rounded-3"
+          role="status"
+        >
+          <i class="pi pi-lock flex-shrink-0"></i>
+          <span><strong>Locked by Admin Override:</strong> An administrator has set an Always Override field rule for your account on this table.</span>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <InputText
+              v-model="fieldSearch"
+              placeholder="Search fields..."
+              class="p-inputtext-sm"
+              style="width: 220px;"
+            />
+            <span class="badge bg-body-secondary text-secondary rounded-pill px-2.5 py-1">
+              Active rule source: {{ effectivePreview.source }}
+            </span>
+            <span class="small text-secondary">
+              {{ visibleFieldCount }} / {{ availableFields.length }} shown
+            </span>
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <Button
+              label="Show All"
+              size="small"
+              outlined
+              severity="secondary"
+              :disabled="isFieldEditingLockedByOverride || needsUserSelection || isSaving"
+              @click="showAllDraftFields"
+            />
+            <Button
+              label="Reset Scope"
+              size="small"
+              outlined
+              severity="secondary"
+              :disabled="isFieldEditingLockedByOverride || needsUserSelection || isSaving"
+              @click="resetScopeFields"
+            />
+            <Button
+              label="Save Field Visibility"
+              icon="pi pi-save"
+              size="small"
+              :loading="isSaving"
+              :disabled="isFieldEditingLockedByOverride || needsUserSelection"
+              @click="saveFieldSettings"
+            />
+          </div>
+        </div>
+
+        <div
+          v-if="needsUserSelection"
+          class="p-4 text-center border rounded-3 bg-body-tertiary text-secondary small"
+        >
+          Select a user above to view and customize their field visibility rules.
+        </div>
+
+        <div v-else class="row g-2">
+          <div
+            v-for="field in filteredAvailableFields"
+            :key="field"
+            class="col-12 col-md-6"
+          >
+            <div class="border rounded-3 px-3 py-2 d-flex align-items-center justify-content-between gap-2 bg-body-tertiary">
+              <div class="min-w-0">
+                <div class="small fw-semibold text-body text-truncate">{{ humanizeFieldLabel(field) }}</div>
+                <div class="font-monospace text-secondary text-truncate" style="font-size: 0.7rem;">{{ field }}</div>
+              </div>
+              <ToggleSwitch
+                :modelValue="Boolean(draftFieldVisible[field])"
+                :disabled="isFieldEditingLockedByOverride"
+                :aria-label="`Show field ${humanizeFieldLabel(field)}`"
+                @update:modelValue="(val) => setDraftFieldVisible(field, val)"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import { useToast } from 'primevue/usetoast'
+import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
+import ToggleSwitch from 'primevue/toggleswitch'
+import { EndpointColumns } from '../models/columns'
+import { AccessLevelService } from '../services/accessLevels'
+import { UserService } from '../services/users'
+import { useAuthStore } from '../stores/auth'
+import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
+import { usePermissions, isApiDown } from '../composables/usePermissions'
+import { isSuperAdminAccessLevel } from '../constants/accessLevelCatalog'
+import { isSuperAdminName } from '../constants/menuCatalog'
+import {
+  MENU_TABLE_CATALOG,
+  decodeCrudDisabledFlags,
+  getDefaultColumnsForTable,
+  getMenuTableEntry,
+  normalizeFieldKey
+} from '../utils/menuTableSettings'
+
+const TEAM_FALLBACK_FIELDS = ['id', 'name', 'teamType', 'description', 'isActive']
+
+const toast = useToast()
+const authStore = useAuthStore()
+const menuTableSettingsStore = useMenuTableSettingsStore()
+const { isSuperAdmin, canAccess } = usePermissions()
+
+const canManageGlobalMenuSettings = computed(() =>
+  Boolean(isSuperAdmin.value || canAccess('users-management.access-level') || canAccess('access-level-management'))
+)
+
+const activeTab = ref(canManageGlobalMenuSettings.value ? 'permissions' : 'fields')
+watch(canManageGlobalMenuSettings, (allowed) => {
+  if (!allowed && activeTab.value === 'permissions') {
+    activeTab.value = 'fields'
+  }
+})
+
+const isSaving = computed(() => menuTableSettingsStore.isSaving)
+
+// --- TAB 1: Access Level CRUD Permissions ---
+const accessLevels = ref([])
+const loadingAccessLevels = ref(false)
+const selectedAccessLevelId = ref('')
+const tableSearch = ref('')
+const draftCrudByKey = ref({})
+
+const accessLevelOptions = computed(() =>
+  accessLevels.value.map((lvl) => ({
+    label: String(lvl.name || lvl.Name || `Access Level #${lvl.id}`).trim(),
+    value: String(lvl.id ?? lvl.ID ?? ''),
+    raw: lvl
+  }))
+)
+
+const selectedAccessLevelObj = computed(() =>
+  accessLevels.value.find((lvl) => String(lvl.id ?? lvl.ID ?? '') === String(selectedAccessLevelId.value)) || null
+)
+
+const isSelectedLevelSuperAdmin = computed(() => {
+  const lvl = selectedAccessLevelObj.value
+  if (!lvl) return false
+  return isSuperAdminAccessLevel(lvl) || isSuperAdminName(lvl.name || lvl.Name || '')
+})
+
+const filteredTableRows = computed(() => {
+  const q = tableSearch.value.trim().toLowerCase()
+  if (!q) return MENU_TABLE_CATALOG
+  return MENU_TABLE_CATALOG.filter((entry) =>
+    entry.label.toLowerCase().includes(q) ||
+    entry.endpoint.toLowerCase().includes(q) ||
+    entry.route.toLowerCase().includes(q)
+  )
+})
+
+const syncDraftCrudFromStore = () => {
+  const accId = String(selectedAccessLevelId.value || '').trim()
+  const next = {}
+  for (const entry of MENU_TABLE_CATALOG) {
+    if (!accId || isSelectedLevelSuperAdmin.value) {
+      next[entry.key] = { add: true, edit: true, delete: true }
+    } else {
+      const ruleKey = `${accId}:${entry.key}`
+      next[entry.key] = decodeCrudDisabledFlags(menuTableSettingsStore.crudMap[ruleKey])
+    }
+  }
+  draftCrudByKey.value = next
+}
+
+watch([selectedAccessLevelId, () => menuTableSettingsStore.crudMap], syncDraftCrudFromStore, { immediate: true })
+
+const getDraftCrudPerm = (tableKey) => {
+  return draftCrudByKey.value[tableKey] || { add: true, edit: true, delete: true }
+}
+
+const setDraftCrudPerm = (tableKey, action, val) => {
+  const current = getDraftCrudPerm(tableKey)
+  draftCrudByKey.value = {
+    ...draftCrudByKey.value,
+    [tableKey]: { ...current, [action]: Boolean(val) }
+  }
+}
+
+const applyCrudPresetToFiltered = (preset) => {
+  const next = { ...draftCrudByKey.value }
+  for (const entry of filteredTableRows.value) {
+    next[entry.key] = { ...preset }
+  }
+  draftCrudByKey.value = next
+}
+
+const crudModeLabel = (tableKey) => {
+  const p = getDraftCrudPerm(tableKey)
+  if (p.add && p.edit && p.delete) return 'Full Access'
+  if (!p.add && !p.edit && !p.delete) return 'View Only'
+  return 'Custom'
+}
+
+const crudModeBadgeClass = (tableKey) => {
+  const p = getDraftCrudPerm(tableKey)
+  if (p.add && p.edit && p.delete) return 'bg-success bg-opacity-10 text-success'
+  if (!p.add && !p.edit && !p.delete) return 'bg-secondary bg-opacity-15 text-secondary'
+  return 'bg-warning bg-opacity-15 text-warning-emphasis'
+}
+
+const saveCrudPermissions = async () => {
+  if (!selectedAccessLevelId.value || isSelectedLevelSuperAdmin.value) return
+  try {
+    await menuTableSettingsStore.saveCrudPermissionsBatch(selectedAccessLevelId.value, draftCrudByKey.value)
+    toast.add({
+      severity: 'success',
+      summary: 'Permissions Saved',
+      detail: 'Table Add / Edit / Delete permissions updated.',
+      life: 3000
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Save Failed',
+      detail: err?.message || 'Unable to save menu table permissions.',
+      life: 4000
+    })
+  }
+}
+
+// --- TAB 2: Simple Field Visibility (Global / Per User / Always Override) ---
+const usersList = ref([])
+const loadingUsers = ref(false)
+const selectedFieldTableKey = ref('applications')
+const selectedScope = ref(canManageGlobalMenuSettings.value ? 'global' : 'user')
+const selectedTargetUserId = ref(authStore.user?.id ? String(authStore.user.id) : '')
+const fieldSearch = ref('')
+const draftFieldVisible = ref({})
+
+watch(canManageGlobalMenuSettings, (isAdmin) => {
+  if (!isAdmin) {
+    selectedScope.value = 'user'
+    selectedTargetUserId.value = authStore.user?.id ? String(authStore.user.id) : ''
+  }
+})
+
+const tableSelectOptions = computed(() =>
+  MENU_TABLE_CATALOG.map((entry) => ({
+    label: `${entry.label} (${entry.endpoint})`,
+    value: entry.key
+  }))
+)
+
+const userOptions = computed(() =>
+  usersList.value.map((u) => {
+    const fullName = [u.fname || u.firstName, u.lname || u.lastName].filter(Boolean).join(' ').trim()
+    const display = fullName || u.username || u.email || `User #${u.id}`
+    const sub = u.email ? ` (${u.email})` : ''
+    return {
+      label: `${display}${sub}`,
+      value: String(u.id)
+    }
+  })
+)
+
+const selectedTableEntry = computed(() => getMenuTableEntry(selectedFieldTableKey.value) || MENU_TABLE_CATALOG[0])
+
+const availableFields = computed(() => {
+  const ep = selectedTableEntry.value?.endpoint
+  const raw = EndpointColumns[ep] || (ep === 'Teams' ? TEAM_FALLBACK_FIELDS : ['id', 'name', 'description'])
+  const seen = new Set()
+  const list = []
+  for (const col of raw) {
+    const norm = normalizeFieldKey(col)
+    if (!norm || seen.has(norm)) continue
+    if (norm === 'password' || norm === 'pass' || norm === 'pwd') continue
+    seen.add(norm)
+    list.push(col)
+  }
+  return list
+})
+
+const defaultColsForSelectedTable = computed(() =>
+  getDefaultColumnsForTable(selectedFieldTableKey.value, availableFields.value)
+)
+
+const effectiveTargetUserId = computed(() => {
+  if (!canManageGlobalMenuSettings.value) {
+    return authStore.user?.id ? String(authStore.user.id) : ''
+  }
+  if (selectedScope.value === 'global') return null
+  return selectedTargetUserId.value ? String(selectedTargetUserId.value) : ''
+})
+
+const needsUserSelection = computed(() =>
+  (selectedScope.value === 'user' || selectedScope.value === 'override') && !effectiveTargetUserId.value
+)
+
+const effectivePreview = computed(() =>
+  menuTableSettingsStore.getFieldVisibility({
+    tableKey: selectedFieldTableKey.value,
+    userId: effectiveTargetUserId.value,
+    allColumns: availableFields.value,
+    defaultColumns: defaultColsForSelectedTable.value
+  })
+)
+
+const isFieldEditingLockedByOverride = computed(() =>
+  !canManageGlobalMenuSettings.value && effectivePreview.value.isLockedByAdmin
+)
+
+const syncDraftFieldsFromStore = () => {
+  const fields = availableFields.value
+  const defaultsNorm = new Set(defaultColsForSelectedTable.value.map(normalizeFieldKey))
+  const scope = canManageGlobalMenuSettings.value ? selectedScope.value : 'user'
+  const uid = effectiveTargetUserId.value
+
+  const next = {}
+  if (scope === 'global') {
+    const rule = menuTableSettingsStore.globalFieldsMap[selectedFieldTableKey.value]
+    const hiddenSet = new Set((rule?.h || []).map(normalizeFieldKey))
+    const shownSet = new Set((rule?.s || []).map(normalizeFieldKey))
+    for (const f of fields) {
+      const norm = normalizeFieldKey(f)
+      next[f] = shownSet.has(norm) || (defaultsNorm.has(norm) && !hiddenSet.has(norm))
+    }
+  } else if (scope === 'override' && uid) {
+    const rule = menuTableSettingsStore.overrideFieldsMap[`${uid}:${selectedFieldTableKey.value}`]
+    if (rule) {
+      const hiddenSet = new Set((rule.h || []).map(normalizeFieldKey))
+      const shownSet = new Set((rule.s || []).map(normalizeFieldKey))
+      for (const f of fields) {
+        const norm = normalizeFieldKey(f)
+        next[f] = shownSet.has(norm) || (defaultsNorm.has(norm) && !hiddenSet.has(norm))
+      }
+    } else {
+      const previewVisible = new Set(effectivePreview.value.visibleColumns.map(normalizeFieldKey))
+      for (const f of fields) {
+        next[f] = previewVisible.has(normalizeFieldKey(f))
+      }
+    }
+  } else if (uid) {
+    const previewVisible = new Set(effectivePreview.value.visibleColumns.map(normalizeFieldKey))
+    for (const f of fields) {
+      next[f] = previewVisible.has(normalizeFieldKey(f))
+    }
+  }
+  draftFieldVisible.value = next
+}
+
+watch(
+  [
+    selectedFieldTableKey,
+    selectedScope,
+    selectedTargetUserId,
+    availableFields,
+    () => menuTableSettingsStore.globalFieldsMap,
+    () => menuTableSettingsStore.userFieldsMap,
+    () => menuTableSettingsStore.overrideFieldsMap
+  ],
+  syncDraftFieldsFromStore,
+  { immediate: true }
+)
+
+const filteredAvailableFields = computed(() => {
+  const q = fieldSearch.value.trim().toLowerCase()
+  if (!q) return availableFields.value
+  return availableFields.value.filter((f) =>
+    f.toLowerCase().includes(q) || humanizeFieldLabel(f).toLowerCase().includes(q)
+  )
+})
+
+const visibleFieldCount = computed(() =>
+  availableFields.value.filter((f) => Boolean(draftFieldVisible.value[f])).length
+)
+
+const humanizeFieldLabel = (col) => {
+  return String(col || '')
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase())
+}
+
+const setDraftFieldVisible = (field, val) => {
+  const next = { ...draftFieldVisible.value, [field]: Boolean(val) }
+  const countShown = availableFields.value.filter((f) => Boolean(next[f])).length
+  if (countShown === 0) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Minimum Column Required',
+      detail: 'At least one field must remain visible.',
+      life: 2500
+    })
+    return
+  }
+  draftFieldVisible.value = next
+}
+
+const showAllDraftFields = () => {
+  const next = {}
+  for (const f of availableFields.value) {
+    next[f] = true
+  }
+  draftFieldVisible.value = next
+}
+
+const saveFieldSettings = async () => {
+  if (isFieldEditingLockedByOverride.value || needsUserSelection.value) return
+  const defaultsNorm = new Set(defaultColsForSelectedTable.value.map(normalizeFieldKey))
+  const hidden = []
+  const shown = []
+
+  for (const f of availableFields.value) {
+    const norm = normalizeFieldKey(f)
+    const isChecked = Boolean(draftFieldVisible.value[f])
+    const isDefault = defaultsNorm.has(norm)
+    if (!isChecked) {
+      if (isDefault) hidden.push(f)
+    } else if (!isDefault) {
+      shown.push(f)
+    }
+  }
+
+  const targetScope = canManageGlobalMenuSettings.value ? selectedScope.value : 'user'
+  if (targetScope === 'override' && hidden.length === 0 && shown.length === 0 && availableFields.value.length > 0) {
+    shown.push(defaultColsForSelectedTable.value[0] || availableFields.value[0])
+  }
+
+  try {
+    await menuTableSettingsStore.saveFieldVisibility({
+      scope: targetScope,
+      tableKey: selectedFieldTableKey.value,
+      userId: effectiveTargetUserId.value,
+      hidden,
+      shown
+    })
+    toast.add({
+      severity: 'success',
+      summary: 'Field Visibility Saved',
+      detail: `Saved visibility settings for ${selectedTableEntry.value.label}.`,
+      life: 3000
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Save Failed',
+      detail: err?.message || 'Unable to save field visibility.',
+      life: 4000
+    })
+  }
+}
+
+const resetScopeFields = async () => {
+  if (isFieldEditingLockedByOverride.value || needsUserSelection.value) return
+  try {
+    await menuTableSettingsStore.clearFieldVisibility({
+      scope: canManageGlobalMenuSettings.value ? selectedScope.value : 'user',
+      tableKey: selectedFieldTableKey.value,
+      userId: effectiveTargetUserId.value
+    })
+    toast.add({
+      severity: 'info',
+      summary: 'Scope Reset',
+      detail: `Cleared custom ${selectedScope.value} field overrides for ${selectedTableEntry.value.label}.`,
+      life: 2800
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Reset Failed',
+      detail: err?.message || 'Unable to reset scope.',
+      life: 4000
+    })
+  }
+}
+
+const unwrapArray = (res) => {
+  if (Array.isArray(res)) return res
+  if (res && typeof res === 'object') {
+    const k = Object.keys(res).find((key) => Array.isArray(res[key]))
+    if (k) return res[k]
+  }
+  return []
+}
+
+onMounted(async () => {
+  await menuTableSettingsStore.ensureLoaded().catch(() => null)
+  if (canManageGlobalMenuSettings.value) {
+    loadingAccessLevels.value = true
+    loadingUsers.value = true
+    try {
+      const [lvlsRes, usersRes] = await Promise.allSettled([
+        AccessLevelService.getAccessLevels(),
+        UserService.getUsers()
+      ])
+      if (lvlsRes.status === 'fulfilled') {
+        accessLevels.value = unwrapArray(lvlsRes.value)
+        if (!selectedAccessLevelId.value && accessLevels.value.length > 0) {
+          const nonAdmin = accessLevels.value.find(
+            (l) => !isSuperAdminAccessLevel(l) && !isSuperAdminName(l.name || l.Name || '')
+          )
+          const first = nonAdmin || accessLevels.value[0]
+          selectedAccessLevelId.value = String(first.id ?? first.ID ?? '')
+        }
+      }
+      if (usersRes.status === 'fulfilled') {
+        usersList.value = unwrapArray(usersRes.value)
+      }
+    } finally {
+      loadingAccessLevels.value = false
+      loadingUsers.value = false
+    }
+  }
+})
+</script>

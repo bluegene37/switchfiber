@@ -602,7 +602,7 @@ export const canAccess = (code) => {
 
 // export { isApiDown, apiErrorDetails }
 // Gene - Dec, 11, 2026: export canSwitchEnvironment at module scope so auth banner reads it without re-fetching permissions
-export { isApiDown, apiErrorDetails, canSwitchEnvironment }
+export { isApiDown, apiErrorDetails, canSwitchEnvironment, isSuperAdmin }
 
 const handleUpdateEvent = (event) => {
   if (event?.detail && typeof event.detail === 'object') {

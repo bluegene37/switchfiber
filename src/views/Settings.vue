@@ -206,6 +206,18 @@
                 <i class="pi pi-chevron-right small"></i>
               </div>
             </button>
+
+            <button
+              @click="activeSection = 'menu-settings'"
+              class="list-group-item list-group-item-action d-flex align-items-center justify-content-between p-3 border-0"
+              :class="{ 'bg-primary text-white fw-bold': activeSection === 'menu-settings' }"
+            >
+              <div class="d-flex align-items-center gap-3">
+                <i class="pi pi-table fs-5"></i>
+                <span>Menu Settings</span>
+              </div>
+              <i class="pi pi-chevron-right small"></i>
+            </button>
           
           <button 
             @click="activeSection = 'profile'" 
@@ -1135,6 +1147,11 @@
           </div>
         </div>
 
+        <!-- Menu Table Permissions & Field Visibility -->
+        <div v-else-if="activeSection === 'menu-settings'" class="sfa-tracker-settings-panel-menu">
+          <MenuSettingsPanel />
+        </div>
+
         <!-- 4. System & API Info -->
         <div v-else-if="activeSection === 'system'" class="card shadow-sm border-0 rounded-4 p-4 bg-body sfa-tracker-settings-panel-system">
           <div class="d-flex align-items-center gap-3 mb-4 pb-3 border-bottom">
@@ -1643,6 +1660,7 @@ import { UserService } from '../services/users'
 import DeveloperServerInfoCard from '../components/DeveloperServerInfoCard.vue'
 // Gene - Dec, 11, 2026: card and composable for admin Live/Staging quick switch
 import EnvironmentQuickSwitchCard from '../components/EnvironmentQuickSwitchCard.vue'
+import MenuSettingsPanel from '../components/MenuSettingsPanel.vue'
 import { useEnvironmentSwitch } from '../composables/useEnvironmentSwitch'
 import {
   fetchRuntimeServerInfo,

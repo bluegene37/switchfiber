@@ -91,6 +91,7 @@
                 v-tooltip.top="'Sync access level names with codes via backend API'" 
               />
               <Button 
+                v-if="canAddAccessLevel"
                 label="Create Access Level" 
                 icon="pi pi-plus" 
                 class="p-button-primary p-button-sm rounded-3 px-3.5 shadow-xs" 
@@ -131,6 +132,7 @@
                 v-tooltip.top="'Sync menu names with first-letter codes via backend API'" 
               />
               <Button 
+                v-if="canAddMenu"
                 label="Create Menu" 
                 icon="pi pi-plus" 
                 class="p-button-primary p-button-sm rounded-3 px-3.5 shadow-xs" 
@@ -173,11 +175,19 @@ import { useToast } from 'primevue/usetoast'
 import DynamicApiTable from '../components/DynamicApiTable.vue'
 import { usePermissions } from '../composables/usePermissions'
 import { useAuthStore } from '../stores/auth'
+import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 import { CrudService } from '../services/crud'
 import { seedMissingMenus } from '../utils/menuSeeder'
 
 const toast = useToast()
 const authStore = useAuthStore()
+const menuTableSettingsStore = useMenuTableSettingsStore()
+const canAddAccessLevel = computed(() =>
+  menuTableSettingsStore.getCrudPermissions({ endpoint: 'AccessLevel', routePath: '/access_level' }).canAdd
+)
+const canAddMenu = computed(() =>
+  menuTableSettingsStore.getCrudPermissions({ endpoint: 'Menus', routePath: '/menu' }).canAdd
+)
 const { unmatchedServerMenus, unresolvedMenuCodes, fetchPermissions } = usePermissions()
 const showDiagnosticsDetails = ref(false)
 const hasMenuDiagnostics = computed(() => (

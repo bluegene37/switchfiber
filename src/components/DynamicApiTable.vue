@@ -600,7 +600,24 @@
                 </div>
                 -->
                 <div class="d-flex align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
-                  <span class="fw-bold small text-body">Visible Columns</span>
+                  <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                    <span class="fw-bold small text-body">Visible Columns</span>
+                    <span
+                      v-if="rawFieldVisibility.isLockedByAdmin"
+                      class="badge bg-warning bg-opacity-20 text-warning-emphasis border border-warning border-opacity-25 rounded-pill px-1.5 py-0"
+                      style="font-size: 0.65rem;"
+                    >Locked by Admin</span>
+                    <span
+                      v-else-if="rawFieldVisibility.source === 'user'"
+                      class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-1.5 py-0"
+                      style="font-size: 0.65rem;"
+                    >My View</span>
+                    <span
+                      v-else-if="rawFieldVisibility.source === 'global'"
+                      class="badge bg-secondary bg-opacity-15 text-secondary rounded-pill px-1.5 py-0"
+                      style="font-size: 0.65rem;"
+                    >Global</span>
+                  </div>
                   <div class="d-flex align-items-center gap-2">
                     <button
                       v-if="hasCustomColumnWidths"
@@ -610,12 +627,17 @@
                     >
                       Reset Widths
                     </button>
-                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small fw-medium reset-columns-btn" @click="resetColumns">Reset All</button>
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0 text-decoration-none small fw-medium reset-columns-btn"
+                      :disabled="rawFieldVisibility.isLockedByAdmin"
+                      @click="resetColumns"
+                    >Reset All</button>
                   </div>
                 </div>
                 <div class="d-flex flex-column gap-1.5 overflow-y-auto" style="max-height: 240px;">
                   <label 
-                    v-for="col in columns" 
+                    v-for="col in tableColumns" 
                     :key="col" 
                     class="d-flex align-items-center gap-2 small cursor-pointer py-1 px-1.5 rounded hover-bg mb-0"
                   >
@@ -623,7 +645,7 @@
                       type="checkbox" 
                       class="form-check-input mt-0" 
                       :checked="visibleColumns.includes(col)"
-                      :disabled="visibleColumns.length === 1 && visibleColumns.includes(col)"
+                      :disabled="rawFieldVisibility.isLockedByAdmin || (visibleColumns.length === 1 && visibleColumns.includes(col))"
                       @change="toggleColumnVisibility(col)"
                     />
                     <span class="text-truncate text-body">{{ formatLabel(col) }}</span>
@@ -897,36 +919,47 @@
               <i v-if="!isQuickStatusRowSaving(slotProps.data)" class="pi pi-chevron-down sfa-status-quick-caret" aria-hidden="true"></i>
             </button>
             -->
-            <button
-              v-if="isQuickStatusCell(col)"
-              type="button"
-              class="badge rounded-pill sfa-status-badge sfa-status-quick-trigger border"
-              :class="[
-                getStatusBadgeClass(slotProps.data[col], col),
-                { 'sfa-status-quick-trigger-active': isQuickStatusActiveCell(slotProps.data, col) }
-              ]"
-              :style="getStatusBadgeStyle(slotProps.data[col], col)"
-              v-tooltip.top="`Click to change ${formatLabel(col).toLowerCase()}`"
-              :aria-label="`Change ${formatLabel(col)} (current: ${getStatusDisplayLabel(slotProps.data[col], col) || 'None'})`"
-              aria-haspopup="dialog"
-              :aria-expanded="isQuickStatusActiveCell(slotProps.data, col)"
-              :disabled="quickStatusSaving && !isQuickStatusCellSaving(slotProps.data, col)"
-              @click.stop="openQuickStatusPopover($event, slotProps.data, col)"
-            >
-              <i v-if="isQuickStatusCellSaving(slotProps.data, col)" class="pi pi-spin pi-spinner me-1" style="font-size: 0.7rem;" aria-hidden="true"></i>
-              <span>{{ getStatusDisplayLabel(slotProps.data[col], col) }}</span>
-              <i v-if="!isQuickStatusCellSaving(slotProps.data, col)" class="pi pi-chevron-down sfa-status-quick-caret" aria-hidden="true"></i>
-            </button>
-            <span 
-              v-else-if="slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
+            <span
+              v-if="!effectiveCanEdit && slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
               class="badge rounded-pill sfa-status-badge border"
               :class="getStatusBadgeClass(slotProps.data[col], col)"
               :style="getStatusBadgeStyle(slotProps.data[col], col)"
             >
-              <!-- {{ getStatusBadgeConfig(slotProps.data[col]).label }} -->
               {{ getStatusDisplayLabel(slotProps.data[col], col) }}
             </span>
-            <span v-else class="text-muted">-</span>
+            <span v-else-if="!effectiveCanEdit" class="text-muted">-</span>
+            <template v-else>
+              <button
+                v-if="isQuickStatusCell(col)"
+                type="button"
+                class="badge rounded-pill sfa-status-badge sfa-status-quick-trigger border"
+                :class="[
+                  getStatusBadgeClass(slotProps.data[col], col),
+                  { 'sfa-status-quick-trigger-active': isQuickStatusActiveCell(slotProps.data, col) }
+                ]"
+                :style="getStatusBadgeStyle(slotProps.data[col], col)"
+                v-tooltip.top="`Click to change ${formatLabel(col).toLowerCase()}`"
+                :aria-label="`Change ${formatLabel(col)} (current: ${getStatusDisplayLabel(slotProps.data[col], col) || 'None'})`"
+                aria-haspopup="dialog"
+                :aria-expanded="isQuickStatusActiveCell(slotProps.data, col)"
+                :disabled="quickStatusSaving && !isQuickStatusCellSaving(slotProps.data, col)"
+                @click.stop="openQuickStatusPopover($event, slotProps.data, col)"
+              >
+                <i v-if="isQuickStatusCellSaving(slotProps.data, col)" class="pi pi-spin pi-spinner me-1" style="font-size: 0.7rem;" aria-hidden="true"></i>
+                <span>{{ getStatusDisplayLabel(slotProps.data[col], col) }}</span>
+                <i v-if="!isQuickStatusCellSaving(slotProps.data, col)" class="pi pi-chevron-down sfa-status-quick-caret" aria-hidden="true"></i>
+              </button>
+              <span 
+                v-else-if="slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
+                class="badge rounded-pill sfa-status-badge border"
+                :class="getStatusBadgeClass(slotProps.data[col], col)"
+                :style="getStatusBadgeStyle(slotProps.data[col], col)"
+              >
+                <!-- {{ getStatusBadgeConfig(slotProps.data[col]).label }} -->
+                {{ getStatusDisplayLabel(slotProps.data[col], col) }}
+              </span>
+              <span v-else class="text-muted">-</span>
+            </template>
           </div>
           <!--
           <span v-else-if="getFieldType(col) === 'image_upload'">
@@ -1025,7 +1058,7 @@
             <AssigneeBadges
               :entity-type="workEntityType"
               :row="slotProps.data"
-              :clickable="!readOnly"
+              :clickable="effectiveCanEdit"
               @click="openWorkAssignmentDialog(slotProps.data)"
             />
           </div>
@@ -1320,7 +1353,7 @@
       <!-- Gene - Dec, 13, 2026: widen RadiusUser Actions column so the JO icon fits next to SO icons -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 13, 2026: widen JobOrders Actions column for View Application and View Subscriber icons -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1344,6 +1377,29 @@
               />
             </div>
 
+            <!-- Inline Add / Edit / Delete permission pills per linked Menu row -->
+            <div
+              v-if="isMenuEndpoint && selectedAccessLevel && isMenuLinked(slotProps.data) === true && getMenuRowTableKey(slotProps.data)"
+              class="d-inline-flex align-items-center gap-0.5 me-1 sfa-tracker-menu-crud-pills"
+              role="group"
+              aria-label="Menu table Add Edit Delete permissions"
+            >
+              <button
+                v-for="act in MENU_CRUD_PILLS"
+                :key="act.key"
+                type="button"
+                class="btn btn-sm px-1.5 py-0 border fw-bold"
+                style="font-size: 0.65rem; line-height: 1.45; min-width: 20px;"
+                :class="getMenuRowCrudPerm(slotProps.data, act.key) ? 'bg-success bg-opacity-15 text-success border-success border-opacity-25' : 'bg-danger bg-opacity-10 text-danger border-danger border-opacity-25 text-decoration-line-through'"
+                :disabled="isSuperAdminAccessLevelProtected() || savingMenuCrudKey === getMenuRowCrudBusyKey(slotProps.data, act.key)"
+                v-tooltip.top="isSuperAdminAccessLevelProtected() ? 'Super Admin always has full A/E/D access' : `${act.label}: ${getMenuRowCrudPerm(slotProps.data, act.key) ? 'Allowed' : 'Disabled'} (click to toggle)`"
+                :aria-label="`${act.label} on ${slotProps.data?.name || 'menu'}: ${getMenuRowCrudPerm(slotProps.data, act.key) ? 'Allowed' : 'Disabled'}`"
+                @click="toggleMenuRowCrudPerm(slotProps.data, act.key)"
+              >
+                {{ act.short }}
+              </button>
+            </div>
+
             <Button 
               icon="pi pi-eye" 
               class="p-button-text p-button-sm p-button-rounded p-button-secondary p-0 action-row-btn" 
@@ -1362,7 +1418,7 @@
             />
             <!-- Gene - Dec, 13, 2026: open Team/User work assignment modal on JO and SO rows -->
             <Button
-              v-if="isWorkAssignableEndpoint && !readOnly"
+              v-if="isWorkAssignableEndpoint && effectiveCanEdit"
               icon="pi pi-users"
               class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-row-assign-btn"
               v-tooltip.top="'Assign Team / User'"
@@ -1401,7 +1457,7 @@
                 disabled
               />
               <Button
-                v-else-if="getApplicationJobOrderLinkState(slotProps.data) === 'unlinked' && isApplicationEligibleForJobOrder(slotProps.data) && !readOnly"
+                v-else-if="getApplicationJobOrderLinkState(slotProps.data) === 'unlinked' && isApplicationEligibleForJobOrder(slotProps.data) && !readOnly && effectiveCanEdit"
                 :icon="creatingJobOrderAppKey === getApplicationLookupId(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-file-plus'"
                 class="p-button-text p-button-sm p-button-rounded p-button-success p-0 action-row-btn"
                 v-tooltip.top="'Create Job Order'"
@@ -1487,7 +1543,7 @@
             -->
             <!-- Gene - Oct, 16, 2026: Hide Edit and Delete buttons on built-in client catalog menus to protect system menu integrity -->
             <Button
-              v-if="!readOnly && !slotProps.data?.isClientMenu"
+              v-if="effectiveCanEdit && !readOnly && !slotProps.data?.isClientMenu"
               icon="pi pi-pencil"
               class="p-button-text p-button-sm p-button-rounded p-button-secondary p-0 action-row-btn"
               v-tooltip.top="'Edit Record'"
@@ -1495,7 +1551,7 @@
               @click="openEditDialog(slotProps.data)"
             />
             <Button
-              v-if="!readOnly && !slotProps.data?.isClientMenu"
+              v-if="effectiveCanDelete && !readOnly && !slotProps.data?.isClientMenu"
               icon="pi pi-trash"
               class="p-button-text p-button-sm p-button-rounded p-0 delete-btn action-row-btn"
               v-tooltip.top="'Delete Record'"
@@ -1586,7 +1642,7 @@
               @click="clearAllFilters"
             />
             <Button 
-              v-if="showCreateButton" 
+              v-if="effectiveCanAdd && showCreateButton" 
               :label="`Create ${formatLabel(endpoint)}`" 
               icon="pi pi-plus" 
               class="p-button-primary p-button-sm rounded-3 shadow-xs" 
@@ -4787,6 +4843,122 @@
           </div>
         </div>
 
+        <!-- Work Clock & Stop Clock Summary (SO & JO View Details) -->
+        <div
+          v-if="(isJobOrderEndpoint || isServiceOrderEndpoint) && viewingRecordId"
+          class="card border rounded-3 p-3 mb-3 bg-body-tertiary shadow-sm sfa-tracker-view-work-clock-card"
+        >
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
+            <h6 class="fw-bold mb-0 text-body d-flex align-items-center gap-2">
+              <i class="pi pi-stopwatch text-primary"></i>
+              <span>Work Clock &amp; Stop Clock</span>
+              <span
+                v-if="viewOrderClockSummary?.hasActiveClock"
+                class="badge bg-success bg-opacity-15 text-success border border-success border-opacity-25 rounded-pill px-2 py-0.5 small fw-semibold"
+              >
+                {{ (viewOrderClockSummary.activeSessions || []).length }} Running
+              </span>
+              <span
+                v-if="viewOrderClockSummary"
+                class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-2 py-0.5 small font-monospace"
+              >
+                {{ formatClockDuration(viewOrderTotalSeconds) }}
+              </span>
+            </h6>
+            <div v-if="effectiveCanEdit && !viewOrderClockUnavailable" class="d-flex align-items-center gap-2">
+              <Button
+                v-if="viewOrderMyActiveSession"
+                label="Stop My Clock"
+                icon="pi pi-stop-circle"
+                severity="danger"
+                size="small"
+                outlined
+                :loading="viewOrderClockBusy"
+                @click="handleViewStopClock(viewOrderMyActiveSession)"
+              />
+              <Button
+                v-else
+                label="Start Clock"
+                icon="pi pi-play"
+                severity="success"
+                size="small"
+                outlined
+                :loading="viewOrderClockBusy"
+                @click="handleViewStartClock"
+              />
+            </div>
+          </div>
+          <div v-if="viewOrderClockUnavailable" class="small text-secondary">
+            Work clock v2 endpoint is unavailable on this backend environment.
+          </div>
+          <div v-else-if="viewOrderClockLoading && !viewOrderClockSummary" class="small text-secondary py-1">
+            <i class="pi pi-spin pi-spinner me-1"></i> Loading work clocks...
+          </div>
+          <div v-else-if="viewOrderClockUserGroups.length === 0" class="small text-secondary">
+            No clock sessions recorded for this order yet.
+          </div>
+          <div v-else class="d-flex flex-column gap-2">
+            <div
+              v-for="grp in viewOrderClockUserGroups"
+              :key="grp.userKey"
+              class="border rounded-3 p-2 bg-body"
+            >
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                <div class="small fw-semibold text-body">
+                  {{ grp.userFullName }}
+                  <span v-if="grp.userEmail" class="text-secondary fw-normal ms-1">({{ grp.userEmail }})</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <span v-if="grp.runningCount > 0" class="badge bg-success bg-opacity-15 text-success rounded-pill">
+                    {{ grp.runningCount }} Running
+                  </span>
+                  <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill">
+                    {{ grp.completedCount }} Stopped
+                  </span>
+                  <span class="small fw-bold font-monospace text-primary">
+                    {{ formatClockDuration(grp.totalSeconds) }}
+                  </span>
+                </div>
+              </div>
+              <div class="d-flex flex-column gap-1">
+                <div
+                  v-for="sess in grp.sessions"
+                  :key="sess.sessionUid || sess.id"
+                  class="d-flex align-items-center justify-content-between flex-wrap gap-2 small border-top pt-1"
+                >
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span
+                      class="badge rounded-pill"
+                      :class="sess.status === 'RUNNING' ? 'bg-success bg-opacity-15 text-success' : (sess.status === 'CANCELLED' ? 'bg-danger bg-opacity-15 text-danger' : 'bg-info bg-opacity-15 text-info-emphasis')"
+                    >
+                      {{ sess.status === 'COMPLETED' ? 'STOPPED' : sess.status }}
+                    </span>
+                    <span>{{ formatClockTimestamp(sess.startedAtUtc) }} &rarr; {{ sess.status === 'RUNNING' ? 'Running...' : formatClockTimestamp(sess.stoppedAtUtc) }}</span>
+                    <span v-if="sess.stopNotes || sess.pauseReason || sess.startNotes" class="text-secondary">
+                      ({{ sess.stopNotes || sess.pauseReason || sess.startNotes }})
+                    </span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2 ms-auto">
+                    <span class="font-monospace fw-semibold">
+                      {{ formatClockDuration(computeLiveElapsedSeconds(sess, viewOrderClockNowMs)) }}
+                    </span>
+                    <Button
+                      v-if="effectiveCanEdit && sess.status === 'RUNNING'"
+                      label="Stop Clock"
+                      icon="pi pi-stop-circle"
+                      severity="danger"
+                      size="small"
+                      text
+                      :loading="viewOrderClockBusy"
+                      @click="handleViewStopClock(sess)"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div v-if="fieldSearchEmpty('view')" class="sfa-field-search-empty text-center text-muted small py-4 bg-body-tertiary rounded-3 border border-dashed mb-3">
           <i class="pi pi-search-minus me-1"></i> No fields match "{{ fieldSearch.view.trim() }}".
           <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @click="clearFieldSearch('view')">Show all fields</button>
@@ -5391,7 +5563,7 @@
           <!-- Gene - Nov, 18, 2026: Add dynamic View Job Order / Create Job Order button in Application View Details modal footer -->
           <div class="d-flex flex-wrap align-items-center gap-2">
             <Button
-              v-if="!readOnly"
+              v-if="effectiveCanEdit"
               label="Edit Record"
               icon="pi pi-pencil"
               severity="primary"
@@ -5411,7 +5583,7 @@
             />
             <!-- Gene - Dec, 13, 2026: Assign Team / User button in View Details modal footer -->
             <Button
-              v-if="isWorkAssignableEndpoint && !readOnly"
+              v-if="isWorkAssignableEndpoint && effectiveCanEdit"
               label="Assign"
               icon="pi pi-users"
               severity="info"
@@ -5436,7 +5608,7 @@
                 disabled
               />
               <Button
-                v-else-if="getApplicationJobOrderLinkState(viewFormData) === 'unlinked' && isApplicationEligibleForJobOrder(viewFormData) && !readOnly"
+                v-else-if="getApplicationJobOrderLinkState(viewFormData) === 'unlinked' && isApplicationEligibleForJobOrder(viewFormData) && !readOnly && effectiveCanEdit"
                 label="Create Job Order"
                 icon="pi pi-file-plus"
                 class="p-button-success p-button-sm rounded-3 px-3 shadow-xs"
@@ -8857,7 +9029,7 @@
       :entity-id="workAssignDialog.entityId"
       :title="workAssignDialog.title"
       :subtitle="workAssignDialog.subtitle"
-      :read-only="readOnly"
+      :read-only="!effectiveCanEdit"
       @saved="onWorkAssignmentSaved"
     />
   </div>
@@ -9093,6 +9265,19 @@ import AssignedEmailFieldHint from './AssignedEmailFieldHint.vue'
 // import { findDuplicateUserEmails } from '../utils/userEmailDuplicates'
 // Gene - Dec, 5, 2026: also import findDuplicateEmailGroup for inline Assigned Email field warnings
 import { findDuplicateUserEmails, findDuplicateEmailGroup } from '../utils/userEmailDuplicates'
+import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
+import {
+  resolveMenuTableKey,
+  normalizeFieldKey,
+  decodeCrudDisabledFlags
+} from '../utils/menuTableSettings'
+import { WorkClockService } from '../services/workClocks'
+import {
+  groupWorkClocksByUser,
+  computeLiveElapsedSeconds,
+  formatClockDuration,
+  formatClockTimestamp
+} from '../utils/workClocks'
 // Gene - Dec, 5, 2026: import reusable FormGuardBanner and Pack A user/assignment guard helpers
 import FormGuardBanner from './FormGuardBanner.vue'
 import {
@@ -9173,6 +9358,9 @@ const teamsStore = useTeamsStore()
 const statusStore = useStatusStore()
 const serviceOrderStore = useServiceOrderStore()
 const locationStore = useLocationStore()
+const route = useRoute()
+const router = useRouter()
+const menuTableSettingsStore = useMenuTableSettingsStore()
 /*
 const { activeColorTheme, THEME_PALETTES } = useTheme()
 */
@@ -9691,6 +9879,13 @@ const isStringAuditEndpoint = computed(() => {
 
 const normalizeColKey = (col) => String(col || '').toLowerCase().replace(/_/g, '')
 
+const tableCrudPerms = computed(() =>
+  menuTableSettingsStore.getCrudPermissions({ endpoint: props.endpoint, routePath: route.path })
+)
+const effectiveCanAdd = computed(() => !props.readOnly && tableCrudPerms.value.canAdd)
+const effectiveCanEdit = computed(() => !props.readOnly && tableCrudPerms.value.canEdit)
+const effectiveCanDelete = computed(() => !props.readOnly && tableCrudPerms.value.canDelete)
+
 // A read-only table offers no way in to the create form, whatever the parent asked
 // for with hide-create-button.
 /*
@@ -9702,12 +9897,13 @@ const showCreateButton = computed(() => !props.hideCreateButton && !props.readOn
 // The top level action bar button (Level 1)
 const showTopCreateButton = computed(() => (
   props.showTopBar &&
+  effectiveCanAdd.value &&
   showCreateButton.value &&
   !props.createButtonInToolbar
 ))
 
 // The toolbar copy specifically — suppressed when the parent renders Create itself or in top bar.
-const showToolbarCreateButton = computed(() => showCreateButton.value && props.createButtonInToolbar)
+const showToolbarCreateButton = computed(() => effectiveCanAdd.value && showCreateButton.value && props.createButtonInToolbar)
 
 // Determines whether the Level 1 top filter / action bar is rendered
 // const hasTopBar = computed(() => (
@@ -12479,10 +12675,6 @@ const selectedStatusFilter = ref('')
 // AccessLevelManagement renders two of these tables on one page.
 const tableId = useId()
 
-// Gene - Dec, 12, 2026: read route early so URL query can seed initial pageSize, page, and search before first fetch
-const route = useRoute()
-const router = useRouter()
-
 const parseUrlPositiveInt = (val) => {
   const n = Number.parseInt(String(val ?? ''), 10)
   return Number.isFinite(n) && n > 0 ? n : null
@@ -12657,20 +12849,46 @@ const toggleColumnVisibility = (col) => {
 }
 */
 const resetColumns = () => {
-  visibleColumns.value = [...columns.value]
+  if (rawFieldVisibility.value.isLockedByAdmin) return
+  menuTableSettingsStore.clearFieldVisibility({
+    scope: 'user',
+    endpoint: props.endpoint,
+    routePath: route.path
+  }).catch(() => {})
+  visibleColumns.value = [...defaultColsForMenu.value]
   resetColumnWidths()
+  clearImperativeResizeStyles()
 }
 
 const toggleColumnVisibility = (col) => {
-  const idx = visibleColumns.value.indexOf(col)
+  if (rawFieldVisibility.value.isLockedByAdmin) return
+  const next = [...visibleColumns.value]
+  const idx = next.indexOf(col)
   if (idx > -1) {
-    if (visibleColumns.value.length > 1) {
-      visibleColumns.value.splice(idx, 1)
+    if (next.length > 1) {
+      next.splice(idx, 1)
+    } else {
+      return
     }
   } else {
-    visibleColumns.value.push(col)
+    next.push(col)
   }
+  visibleColumns.value = next
   clearImperativeResizeStyles()
+
+  const defaults = defaultColsForMenu.value
+  const defaultsNorm = new Set(defaults.map(normalizeColKey))
+  const nextNorm = new Set(next.map(normalizeColKey))
+  const hidden = defaults.filter(c => !nextNorm.has(normalizeColKey(c)))
+  const shown = next.filter(c => !defaultsNorm.has(normalizeColKey(c)))
+
+  menuTableSettingsStore.saveFieldVisibility({
+    scope: 'user',
+    endpoint: props.endpoint,
+    routePath: route.path,
+    hidden,
+    shown
+  }).catch(() => {})
 }
 
 // Default concise visible columns for Discount Types and Discounts
@@ -12741,22 +12959,55 @@ const defaultVisibleColumns = (cols) => {
   return [...cols]
 }
 
-// Watch columns and maintain visibleColumns
-watch(columns, (newCols) => {
+const defaultColsForMenu = computed(() => defaultVisibleColumns(columns.value))
+
+const rawFieldVisibility = computed(() =>
+  menuTableSettingsStore.getFieldVisibility({
+    endpoint: props.endpoint,
+    routePath: route.path,
+    allColumns: allRawColumns.value,
+    defaultColumns: defaultColsForMenu.value
+  })
+)
+
+const tableColumns = computed(() => {
+  const base = columns.value
+  const shownSet = rawFieldVisibility.value?.shownSet
+  if (!shownSet || shownSet.size === 0) return base
+
+  const existingNorm = new Set(base.map(normalizeColKey))
+  const epLower = (props.endpoint || '').trim().toLowerCase()
+  const extras = allRawColumns.value.filter(col => {
+    const norm = normalizeColKey(col)
+    const lower = col.toLowerCase()
+    if (!norm || existingNorm.has(norm)) return false
+    if (lower === 'password' || lower === 'pass' || lower === 'pwd') return false
+    if ((epLower === 'users' || epLower === 'user') && lower === 'address') return false
+    return shownSet.has(norm)
+  })
+  return [...base, ...extras]
+})
+
+// Watch columns and effective menu field visibility to maintain visibleColumns
+watch([tableColumns, rawFieldVisibility], ([newCols, vis]) => {
   if (Array.isArray(newCols) && newCols.length > 0) {
-    if (visibleColumns.value.length === 0) {
-      visibleColumns.value = defaultVisibleColumns(newCols)
+    const preferred = Array.isArray(vis?.visibleColumns) ? vis.visibleColumns : []
+    const valid = preferred.filter(c => newCols.includes(c))
+    if (valid.length > 0) {
+      visibleColumns.value = valid
+    } else if (visibleColumns.value.length > 0) {
+      const prevValid = visibleColumns.value.filter(c => newCols.includes(c))
+      visibleColumns.value = prevValid.length > 0 ? prevValid : defaultVisibleColumns(newCols)
     } else {
-      const valid = visibleColumns.value.filter(c => newCols.includes(c))
-      visibleColumns.value = valid.length > 0 ? valid : defaultVisibleColumns(newCols)
+      visibleColumns.value = defaultVisibleColumns(newCols)
     }
   }
 }, { immediate: true })
 
 const displayedColumns = computed(() => {
-  if (!Array.isArray(columns.value)) return []
-  if (visibleColumns.value.length === 0) return columns.value
-  return columns.value.filter(col => visibleColumns.value.includes(col))
+  if (!Array.isArray(tableColumns.value)) return []
+  if (visibleColumns.value.length === 0) return tableColumns.value
+  return tableColumns.value.filter(col => visibleColumns.value.includes(col))
 })
 
 // Columns pinned to the left edge so they survive horizontal scrolling on a narrow
@@ -14631,10 +14882,17 @@ const formColumns = computed(() => {
   // // Gene - Nov, 14, 2026: Exclude hidden Job Order form fields (Remarks, Status Remarks) from Create, Edit, and Quick Fields forms
   // const list = allRawColumns.value.filter(col => !isAuditField(col)).filter(col => !isHiddenJobOrderFormField(col))
   // Gene - Dec, 13, 2026: also hide raw assignedTeamId from JO/SO forms
-  const list = allRawColumns.value
+  const rawList = allRawColumns.value
     .filter(col => !isAuditField(col))
     .filter(col => !isHiddenJobOrderFormField(col))
     .filter(col => !isHiddenWorkFormField(col))
+
+  const hiddenSet = rawFieldVisibility.value?.hiddenSet
+  let list = rawList
+  if (hiddenSet && hiddenSet.size > 0) {
+    const requiredForCreate = new Set(resolveRequiredFields(props.endpoint, rawList, 'create'))
+    list = rawList.filter(col => requiredForCreate.has(col) || !hiddenSet.has(normalizeColKey(col)))
+  }
 
   // If username field exists, inject email immediately after username for 2-column alignment
   const usernameIndex = list.findIndex(c => c.toLowerCase() === 'username')
@@ -16503,6 +16761,11 @@ const viewFormColumns = computed(() => {
   */
   // Gene - Nov, 14, 2026: Deduplicate redundant fields and exclude hidden Job Order form fields (Remarks, Status Remarks) from View Details modal
   keys = deduplicateColumns(keys).filter(col => !isHiddenJobOrderFormField(col))
+
+  const hiddenSet = rawFieldVisibility.value?.hiddenSet
+  if (hiddenSet && hiddenSet.size > 0) {
+    keys = keys.filter(col => normalizeColKey(col) === 'id' || !hiddenSet.has(normalizeColKey(col)))
+  }
 
   const idIndex = keys.findIndex(k => k.toLowerCase() === 'id')
   if (idIndex > 0) {
@@ -20553,10 +20816,149 @@ watch(displayEditDialog, (isOpen) => {
   }
 })
 
+const notifyActionDisabled = () => {
+  toast.add({
+    severity: 'warn',
+    summary: 'Action Disabled',
+    detail: 'This action is disabled for your access level.',
+    life: 3000
+  })
+}
+
+const viewOrderClockSummary = ref(null)
+const viewOrderClockLoading = ref(false)
+const viewOrderClockBusy = ref(false)
+const viewOrderClockUnavailable = ref(false)
+const viewOrderClockNowMs = ref(Date.now())
+let viewOrderClockTimer = null
+
+const stopViewOrderClockTimer = () => {
+  if (viewOrderClockTimer) {
+    clearInterval(viewOrderClockTimer)
+    viewOrderClockTimer = null
+  }
+}
+
+const startViewOrderClockTimerIfNeeded = () => {
+  const hasRunning = Boolean(viewOrderClockSummary.value?.hasActiveClock) ||
+    (viewOrderClockSummary.value?.sessions || []).some((s) => String(s?.status || '').toUpperCase() === 'RUNNING')
+  if (hasRunning && !viewOrderClockTimer) {
+    viewOrderClockNowMs.value = Date.now()
+    viewOrderClockTimer = setInterval(() => {
+      viewOrderClockNowMs.value = Date.now()
+    }, 1000)
+  } else if (!hasRunning) {
+    stopViewOrderClockTimer()
+  }
+}
+
+const viewOrderClockUserGroups = computed(() =>
+  groupWorkClocksByUser(viewOrderClockSummary.value?.sessions || [], {
+    nowMs: viewOrderClockNowMs.value
+  })
+)
+
+const viewOrderTotalSeconds = computed(() =>
+  viewOrderClockUserGroups.value.reduce((acc, g) => acc + Number(g.totalSeconds || 0), 0)
+)
+
+const viewOrderMyActiveSession = computed(() => {
+  if (viewOrderClockSummary.value?.myActiveSession) return viewOrderClockSummary.value.myActiveSession
+  const uid = Number(authStore.user?.id || 0)
+  const email = String(authStore.user?.email || '').trim().toLowerCase()
+  const actives = viewOrderClockSummary.value?.activeSessions || []
+  return actives.find((s) =>
+    (uid && Number(s?.userId) === uid) ||
+    (email && String(s?.userEmail || '').trim().toLowerCase() === email)
+  ) || null
+})
+
+const loadViewOrderClocks = async (orderId) => {
+  if (!(isJobOrderEndpoint.value || isServiceOrderEndpoint.value) || !orderId) return
+  viewOrderClockLoading.value = true
+  viewOrderClockUnavailable.value = false
+  try {
+    const res = await WorkClockService.getOrderClocks(workEntityType.value, orderId, {
+      userId: authStore.user?.id || undefined
+    })
+    viewOrderClockSummary.value = res || null
+    viewOrderClockNowMs.value = Date.now()
+    startViewOrderClockTimerIfNeeded()
+  } catch (err) {
+    if (err?.response?.status === 404) {
+      viewOrderClockUnavailable.value = true
+    }
+    viewOrderClockSummary.value = null
+  } finally {
+    viewOrderClockLoading.value = false
+  }
+}
+
+const handleViewStartClock = async () => {
+  if (!effectiveCanEdit.value) {
+    notifyActionDisabled()
+    return
+  }
+  if (!viewingRecordId.value) return
+  viewOrderClockBusy.value = true
+  try {
+    await WorkClockService.startOrderClock(workEntityType.value, viewingRecordId.value, {
+      userId: authStore.user?.id || undefined,
+      startNotes: 'Started from admin portal'
+    })
+    toast.add({ severity: 'success', summary: 'Clock Started', detail: `Started clock on #${viewingRecordId.value}.`, life: 2500 })
+    await loadViewOrderClocks(viewingRecordId.value)
+    window.dispatchEvent(new CustomEvent('work-clock-updated', { detail: { entityType: workEntityType.value } }))
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Start Clock Failed',
+      detail: err?.response?.data?.error || err?.message || 'Unable to start work clock.',
+      life: 4000
+    })
+  } finally {
+    viewOrderClockBusy.value = false
+  }
+}
+
+const handleViewStopClock = async (session) => {
+  if (!effectiveCanEdit.value) {
+    notifyActionDisabled()
+    return
+  }
+  const orderId = viewingRecordId.value
+  viewOrderClockBusy.value = true
+  try {
+    if (session?.id) {
+      await WorkClockService.stopClockById(session.id, { stopNotes: 'Stopped from admin portal' })
+    } else if (orderId) {
+      await WorkClockService.stopOrderClock(workEntityType.value, orderId, {
+        userId: authStore.user?.id || undefined,
+        stopNotes: 'Stopped from admin portal'
+      })
+    }
+    toast.add({ severity: 'success', summary: 'Clock Stopped', detail: `Stopped clock on #${orderId}.`, life: 2500 })
+    if (orderId) await loadViewOrderClocks(orderId)
+    window.dispatchEvent(new CustomEvent('work-clock-updated', { detail: { entityType: workEntityType.value } }))
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Stop Clock Failed',
+      detail: err?.response?.data?.error || err?.message || 'Unable to stop work clock.',
+      life: 4000
+    })
+  } finally {
+    viewOrderClockBusy.value = false
+  }
+}
+
 watch(displayViewDialog, (isOpen) => {
   if (!isOpen) {
     clearFieldSearch('view')
     resetAddressPin('view')
+    stopViewOrderClockTimer()
+    viewOrderClockSummary.value = null
+    viewOrderClockUnavailable.value = false
   }
 })
 
@@ -21307,6 +21709,10 @@ const openCreateDialog = () => {
 */
 // Gene - Nov, 26, 2026: Accept optional prefill draft (e.g. auto-filling Service Order from Subscribers)
 const openCreateDialog = (prefill = null) => {
+  if (!effectiveCanAdd.value) {
+    notifyActionDisabled()
+    return
+  }
   const prefillData = (
     prefill &&
     typeof prefill === 'object' &&
@@ -22485,6 +22891,10 @@ const buildInventoryCategoryPayload = (payload, mode, numericUserId) => {
 }
 
 const saveData = async () => {
+  if (!effectiveCanAdd.value) {
+    notifyActionDisabled()
+    return
+  }
   saveError.value = null
 
   // Required fields and password confirmation, before anything is sent.
@@ -24020,12 +24430,19 @@ const openViewDialog = (record) => {
         if (detailToken === viewDetailFetchToken) isLoadingDetailRecord.value = false
       })
   }
+  if ((isJobOrderEndpoint.value || isServiceOrderEndpoint.value) && viewingRecordId.value) {
+    loadViewOrderClocks(viewingRecordId.value)
+  }
   if ((!usersList.value || usersList.value.length === 0) && (!userStore.users || userStore.users.length === 0)) {
     userStore.fetchUsers().catch(() => {})
   }
 }
 
 const openEditDialog = async (record) => {
+  if (!effectiveCanEdit.value) {
+    notifyActionDisabled()
+    return
+  }
   clearFieldSearch('edit')
   // Gene - Nov, 28, 2026: Collapse bottom Archive section by default when Edit dialog opens
   resetArchivedSectionState('edit')
@@ -24856,6 +25273,10 @@ const detectEditConflict = async () => {
 }
 
 const saveEdit = async () => {
+  if (!effectiveCanEdit.value) {
+    notifyActionDisabled()
+    return
+  }
   editError.value = null
 
   if (!editingRecordId.value) {
@@ -25984,6 +26405,10 @@ const saveEdit = async () => {
 }
 
 const confirmDelete = (record) => {
+  if (!effectiveCanDelete.value) {
+    notifyActionDisabled()
+    return
+  }
   deleteError.value = null
   recordToDelete.value = record
   displayDeleteDialog.value = true
@@ -26064,6 +26489,10 @@ const deleteRecordIdentity = computed(() => {
 })
 
 const deleteRecord = async () => {
+  if (!effectiveCanDelete.value) {
+    notifyActionDisabled()
+    return
+  }
   const rawTargetId = getRecordId(recordToDelete.value)
   if (rawTargetId === null || rawTargetId === undefined) {
     console.error('[deleteRecord] Could not resolve record ID:', recordToDelete.value)
@@ -27887,6 +28316,75 @@ const isMenuLinked = (menuRow) => {
  */
 const writeWithRouteCasingFallback = CrudService.requestWithRouteFallback
 
+const MENU_CRUD_PILLS = [
+  { key: 'add', short: 'A', label: 'Add' },
+  { key: 'edit', short: 'E', label: 'Edit' },
+  { key: 'delete', short: 'D', label: 'Delete' }
+]
+const savingMenuCrudKey = ref(null)
+
+const getMenuRowTableKey = (menuRow) => {
+  if (!menuRow) return null
+  return resolveMenuTableKey({
+    menuCode: menuRow.code || findPrimaryMenuCodeForName(menuRow.name || menuRow.Name || ''),
+    menuName: menuRow.name || menuRow.Name || ''
+  })
+}
+
+const getMenuRowCrudBusyKey = (menuRow, action) => {
+  const accId = props.selectedAccessLevel?.id ?? props.selectedAccessLevel?.ID ?? props.selectedAccessLevel?.accessLevelId ?? ''
+  const tableKey = getMenuRowTableKey(menuRow) || ''
+  return `${accId}:${tableKey}:${action}`
+}
+
+const getMenuRowCrudPerm = (menuRow, action) => {
+  if (isSuperAdminAccessLevelProtected()) return true
+  const tableKey = getMenuRowTableKey(menuRow)
+  const accId = props.selectedAccessLevel?.id ?? props.selectedAccessLevel?.ID ?? props.selectedAccessLevel?.accessLevelId
+  if (!tableKey || !accId) return true
+  const ruleKey = `${String(accId).trim()}:${tableKey}`
+  const decoded = decodeCrudDisabledFlags(menuTableSettingsStore.crudMap[ruleKey])
+  return decoded[action] !== false
+}
+
+const toggleMenuRowCrudPerm = async (menuRow, action) => {
+  if (!props.selectedAccessLevel || !menuRow) return
+  if (isSuperAdminAccessLevelProtected()) {
+    explainLockedMenuToggle()
+    return
+  }
+  const tableKey = getMenuRowTableKey(menuRow)
+  const accId = props.selectedAccessLevel?.id ?? props.selectedAccessLevel?.ID ?? props.selectedAccessLevel?.accessLevelId
+  if (!tableKey || !accId) return
+
+  const current = {
+    add: getMenuRowCrudPerm(menuRow, 'add'),
+    edit: getMenuRowCrudPerm(menuRow, 'edit'),
+    delete: getMenuRowCrudPerm(menuRow, 'delete')
+  }
+  const next = { ...current, [action]: !current[action] }
+  const busyKey = getMenuRowCrudBusyKey(menuRow, action)
+  savingMenuCrudKey.value = busyKey
+  try {
+    await menuTableSettingsStore.saveCrudPermission(accId, tableKey, next)
+    toast.add({
+      severity: 'success',
+      summary: 'Table Permission Updated',
+      detail: `${menuRow.name || tableKey}: ${action.toUpperCase()} ${next[action] ? 'enabled' : 'disabled'}.`,
+      life: 2500
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Permission Update Failed',
+      detail: err?.message || 'Unable to save menu table permission.',
+      life: 4000
+    })
+  } finally {
+    savingMenuCrudKey.value = null
+  }
+}
+
 const toggleMenuLink = async (menuRow) => {
   if (!props.selectedAccessLevel || !menuRow) return
 
@@ -28466,6 +28964,7 @@ onUnmounted(() => {
     activeListAbortController.abort()
     activeListAbortController = null
   }
+  stopViewOrderClockTimer()
   window.removeEventListener('accesslevelmenu-updated', fetchCurrentUserPermissions)
 })
 

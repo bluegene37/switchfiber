@@ -33,7 +33,7 @@
           @click="reloadAll"
         />
         <Button
-          v-if="!readOnly"
+          v-if="canAddTeam"
           type="button"
           icon="pi pi-plus"
           label="Create Team"
@@ -156,7 +156,7 @@
                   <div class="d-flex align-items-center gap-1 flex-shrink-0">
                     <ToggleSwitch
                       :model-value="team.isActive"
-                      :disabled="readOnly || isPending(team)"
+                      :disabled="!canEditTeam || isPending(team)"
                       :aria-label="`${team.isActive ? 'Deactivate' : 'Activate'} ${team.name}`"
                       @update:model-value="onToggleActive(team, $event)"
                     />
@@ -172,7 +172,7 @@
                       @click="openAuditHistory(team)"
                     />
                     <Button
-                      v-if="!readOnly"
+                      v-if="canEditTeam"
                       type="button"
                       icon="pi pi-pencil"
                       severity="secondary"
@@ -195,8 +195,8 @@
                   <button
                     type="button"
                     class="btn btn-sm btn-link text-decoration-none p-0 d-inline-flex align-items-center gap-1.5 text-body"
-                    :disabled="readOnly || isPending(team)"
-                    v-tooltip.top="readOnly ? '' : 'Change team color'"
+                    :disabled="!canEditTeam || isPending(team)"
+                    v-tooltip.top="!canEditTeam ? '' : 'Change team color'"
                     @click="openColorPopover($event, team)"
                   >
                     <span
@@ -224,7 +224,7 @@
                       Members ({{ team.members ? team.members.length : team.memberCount }})
                     </span>
                     <button
-                      v-if="!readOnly"
+                      v-if="canEditTeam"
                       type="button"
                       class="btn btn-sm btn-link p-0 text-decoration-none small"
                       @click="openEdit(team)"
@@ -329,6 +329,7 @@ import AuditHistoryDrawer from '../components/AuditHistoryDrawer.vue'
 import DispatchWorkloadDrawer from '../components/DispatchWorkloadDrawer.vue'
 import { useTeamsStore } from '../stores/teams'
 import { usePermissions } from '../composables/usePermissions'
+import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 import {
   TEAM_ROLE_META,
   TEAM_TYPE_PRESETS,
@@ -345,8 +346,14 @@ import {
 
 const toast = useToast()
 const teamsStore = useTeamsStore()
+const menuTableSettingsStore = useMenuTableSettingsStore()
 const { isApiDown } = usePermissions()
 const readOnly = computed(() => Boolean(isApiDown.value))
+const teamsCrudPerms = computed(() =>
+  menuTableSettingsStore.getCrudPermissions({ endpoint: 'Teams', routePath: '/teams' })
+)
+const canAddTeam = computed(() => !readOnly.value && teamsCrudPerms.value.canAdd)
+const canEditTeam = computed(() => !readOnly.value && teamsCrudPerms.value.canEdit)
 
 const search = ref('')
 const selectedType = ref('')

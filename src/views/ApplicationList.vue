@@ -145,6 +145,7 @@
           />
 
           <Button
+            v-if="canAddApplication"
             class="p-button-primary p-button-sm rounded-3 px-3 shadow-xs ms-auto fw-semibold d-inline-flex align-items-center gap-1.5 flex-shrink-0"
             aria-label="Create Application"
             @click="openCreateDialog"
@@ -280,11 +281,16 @@ import LocationFilterControls from '../components/LocationFilterControls.vue'
 import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
 import { useLocationFilter } from '../composables/useLocationFilter'
 import { matchesLocationFilter } from '../utils/locationCatalog'
+import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 
 const route = useRoute()
 const router = useRouter()
 const apiTableRef = ref(null)
 const statusStore = useStatusStore()
+const menuTableSettingsStore = useMenuTableSettingsStore()
+const canAddApplication = computed(() =>
+  menuTableSettingsStore.getCrudPermissions({ endpoint: 'Applications', routePath: route.path }).canAdd
+)
 
 // Gene - Dec, 13, 2026: City/Town -> Barangay filter and URL query sync
 const {

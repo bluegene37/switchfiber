@@ -230,6 +230,8 @@
             ref="apiTableRef"
             :type="selectedStatusType"
             :read-only="readOnly"
+            :can-add="statusCrudPerms.canAdd"
+            :can-edit="statusCrudPerms.canEdit"
           />
         </div>
       </div>
@@ -271,9 +273,14 @@ import StatusManager from '../components/StatusManager.vue'
 // Gene - Dec, 13, 2026: load /v2/BillingDetails/summary and /v2/RadiusUser/summary for /billing and /disconnection
 import { BillingDetailService } from '../services/billingDetails'
 import { RadiusUserService } from '../services/radiusUsers'
+import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 
 const route = useRoute()
 const apiTableRef = ref(null)
+const menuTableSettingsStore = useMenuTableSettingsStore()
+const statusCrudPerms = computed(() =>
+  menuTableSettingsStore.getCrudPermissions({ endpoint: 'Status', routePath: '/status' })
+)
 
 // Map routes to their corresponding display titles, API endpoints, icons, and detailed header descriptions
 const routeMap = {

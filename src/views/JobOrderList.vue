@@ -8,6 +8,15 @@
       </div>
     </div>
 
+    <!-- Stop Clocks grouped by user -->
+    <WorkClockGroupPanel
+      entity-type="JOB_ORDER"
+      :can-stop-clock="canEditJobOrder"
+      :active-user-email="selectedAssignedEmail || ''"
+      @select-user="onWorkClockSelectUser"
+      @clock-stopped="apiTableRef?.refreshData?.()"
+    />
+
     <!-- Main Card Container: Filter Tabs & Data Table -->
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-body p-3 d-flex flex-column gap-3 sfa-tracker-job-order-list-card">
       <!-- Unified Filter Controls (Status Tabs on Left | Date Range right after divider) -->
@@ -349,6 +358,8 @@ import { formatTeamTypeLabel } from '../services/teams'
 import LocationFilterControls from '../components/LocationFilterControls.vue'
 import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
 import { useLocationFilter } from '../composables/useLocationFilter'
+import WorkClockGroupPanel from '../components/WorkClockGroupPanel.vue'
+import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 
 const route = useRoute()
 const router = useRouter()
@@ -356,6 +367,12 @@ const apiTableRef = ref(null)
 const statusStore = useStatusStore()
 const teamsStore = useTeamsStore()
 const authStore = useAuthStore()
+const menuTableSettingsStore = useMenuTableSettingsStore()
+
+const jobOrderCrudPerms = computed(() =>
+  menuTableSettingsStore.getCrudPermissions({ endpoint: 'JobOrders', routePath: route.path })
+)
+const canEditJobOrder = computed(() => jobOrderCrudPerms.value.canEdit)
 
 // Gene - Dec, 13, 2026: City/Town -> Barangay filter and URL query sync
 const {
@@ -454,6 +471,20 @@ const onDrawerSelectTeam = (id) => {
 }
 const onDrawerSelectUser = (id) => {
   selectedAssignedUserId.value = id || null
+}
+const onWorkClockSelectUser = (payload) => {
+  const email = String(payload?.userEmail || '').trim()
+  if (email) {
+    selectedAssignedEmail.value =
+      String(selectedAssignedEmail.value || '').trim().toLowerCase() === email.toLowerCase()
+        ? null
+        : email
+    return
+  }
+  const uid = Number(payload?.userId || 0)
+  if (uid) {
+    selectedAssignedUserId.value = Number(selectedAssignedUserId.value) === uid ? null : uid
+  }
 }
 
 // The legacy /job-orders/<slug> routes still resolve, so their slugs need a

@@ -45,7 +45,7 @@
           @click="reload"
         />
         <Button
-          v-if="!readOnly"
+          v-if="effectiveCanAdd"
           type="button"
           icon="pi pi-plus"
           label="Create Status"
@@ -145,8 +145,8 @@
           <button
             type="button"
             class="btn btn-sm btn-link text-decoration-none p-0 d-inline-flex align-items-center gap-2 text-body flex-wrap"
-            :disabled="readOnly || isPending(data)"
-            v-tooltip.top="readOnly ? '' : 'Change color & font'"
+            :disabled="!effectiveCanEdit || isPending(data)"
+            v-tooltip.top="!effectiveCanEdit ? '' : 'Change color & font'"
             :aria-label="`Change style for ${data.description || data.name}`"
             @click="openColorPopover($event, data)"
           >
@@ -185,7 +185,7 @@
           <div class="d-flex align-items-center gap-2">
             <ToggleSwitch
               :model-value="data.isEnabled"
-              :disabled="readOnly || isPending(data)"
+              :disabled="!effectiveCanEdit || isPending(data)"
               :aria-label="`${data.isEnabled ? 'Disable' : 'Enable'} ${data.description || data.name}`"
               @update:model-value="onToggle(data, $event)"
             />
@@ -210,7 +210,7 @@
               @click="openAuditHistory(data)"
             />
             <Button
-              v-if="!readOnly"
+              v-if="effectiveCanEdit"
               type="button"
               icon="pi pi-pencil"
               severity="secondary"
@@ -422,8 +422,13 @@ import {
 const props = defineProps({
   // type code picked in the left group list, '' means all
   type: { type: String, default: '' },
-  readOnly: { type: Boolean, default: false }
+  readOnly: { type: Boolean, default: false },
+  canAdd: { type: Boolean, default: true },
+  canEdit: { type: Boolean, default: true }
 })
+
+const effectiveCanAdd = computed(() => !props.readOnly && props.canAdd)
+const effectiveCanEdit = computed(() => !props.readOnly && props.canEdit)
 
 const toast = useToast()
 const statusStore = useStatusStore()
