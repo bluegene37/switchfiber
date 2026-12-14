@@ -289,6 +289,18 @@ export const MENU_CATALOG = [
       }
     ]
   },
+  // Gene - Dec, 14, 2026: add dedicated top-level Stop Clock menu right after Service Orders
+  {
+    code: 'stop-clock',
+    shortCode: 'SC1',
+    codeAliases: ['SC', 'STOP_CLOCK', 'WORK_CLOCK', 'WORK_CLOCKS', 'WC1'],
+    name: 'Stop Clock',
+    serverMenu: 'Stop Clock',
+    aliases: ['Stop Clock', 'Stop Clocks', 'StopClock', 'StopClocks', 'Work Clock', 'Work Clocks', 'WorkClock', 'WorkClocks', 'Clock History'],
+    path: '/stop-clock',
+    icon: 'pi-stopwatch',
+    description: 'View Job Order and Service Order stop clock history and live active timers.'
+  },
   /*
   // Gene - Nov, 23, 2026: Added Subscribers parent menu group with Subscribers child screen (WIP / In Progress) and Access Level rights support
   {
@@ -917,7 +929,11 @@ const PATH_CODE_ALIASES = new Map([
   // Gene - Dec, 13, 2026: map /audit-trail redirect alias to All Audit Trail permission
   ['/audit-trail', 'audit-trail.all'],
   // Gene - Dec, 13, 2026: map /team alias to Teams management permission
-  ['/team', 'users-management.teams']
+  ['/team', 'users-management.teams'],
+  // Gene - Dec, 14, 2026: map alternate stop clock / work clock paths to stop-clock permission
+  ['/stop-clocks', 'stop-clock'],
+  ['/work-clock', 'stop-clock'],
+  ['/work-clocks', 'stop-clock']
 ])
 
 /**
