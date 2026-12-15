@@ -221,16 +221,19 @@ describe('WorkClockService v2 API routes and view wiring', () => {
     assert.doesNotMatch(serviceSrc, /\/work-clocks/i)
   })
 
-  it('mounts WorkClockGroupPanel in JobOrderList and ServiceOrderList and renders View modal clock card', () => {
+  // Gene - Dec, 15, 2026: verify top WorkClockGroupPanel stays hidden in JO/SO list templates while View modal clock card remains active
+  it('hides WorkClockGroupPanel in JobOrderList and ServiceOrderList while keeping View modal clock card active', () => {
     const joView = stripHtmlComments(read('src/views/JobOrderList.vue'))
     const soView = stripHtmlComments(read('src/views/ServiceOrderList.vue'))
     const panelSrc = read('src/components/WorkClockGroupPanel.vue')
     const tableSrc = read('src/components/DynamicApiTable.vue')
 
-    assert.ok(joView.includes('<WorkClockGroupPanel'))
-    assert.ok(joView.includes('entity-type="JOB_ORDER"'))
-    assert.ok(soView.includes('<WorkClockGroupPanel'))
-    assert.ok(soView.includes('entity-type="SERVICE_ORDER"'))
+    // assert.ok(joView.includes('<WorkClockGroupPanel'))
+    // assert.ok(joView.includes('entity-type="JOB_ORDER"'))
+    // assert.ok(soView.includes('<WorkClockGroupPanel'))
+    // assert.ok(soView.includes('entity-type="SERVICE_ORDER"'))
+    assert.ok(!joView.includes('<WorkClockGroupPanel'))
+    assert.ok(!soView.includes('<WorkClockGroupPanel'))
     assert.ok(panelSrc.includes('Stop Clock'))
     assert.ok(panelSrc.includes('groupWorkClocksByUser'))
     assert.ok(tableSrc.includes('sfa-tracker-view-work-clock-card'))

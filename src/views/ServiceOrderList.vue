@@ -72,7 +72,8 @@
       </div>
     </div>
 
-    <!-- Stop Clocks grouped by user -->
+    <!-- Gene - Dec, 15, 2026: hide top Stop Clocks panel on Service Orders since Stop Clock has its own menu and row icon -->
+    <!--
     <WorkClockGroupPanel
       entity-type="SERVICE_ORDER"
       :can-stop-clock="canEditServiceOrder"
@@ -80,6 +81,7 @@
       @select-user="onWorkClockSelectUser"
       @clock-stopped="apiTableRef?.refreshData?.()"
     />
+    -->
 
     <!-- Main Card Container: Filter Tabs & Data Table -->
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-body p-3 d-flex flex-column gap-3 sfa-tracker-service-order-list-card">
@@ -428,7 +430,8 @@ import { matchesLocationFilter } from '../utils/locationCatalog'
 // Gene - Dec, 13, 2026: ServiceOrders v2 summary store/helper for live KPI cards
 import { useServiceOrderStore } from '../stores/serviceOrders'
 import { getServiceOrderSummaryBucketCount } from '../services/serviceOrders'
-import WorkClockGroupPanel from '../components/WorkClockGroupPanel.vue'
+// Gene - Dec, 15, 2026: remove unused top Stop Clocks panel import from ServiceOrderList
+// import WorkClockGroupPanel from '../components/WorkClockGroupPanel.vue'
 import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 
 const route = useRoute()
@@ -444,7 +447,8 @@ const serviceOrderCrudPerms = computed(() =>
   menuTableSettingsStore.getCrudPermissions({ endpoint: 'ServiceOrders', routePath: route.path })
 )
 const canAddServiceOrder = computed(() => serviceOrderCrudPerms.value.canAdd)
-const canEditServiceOrder = computed(() => serviceOrderCrudPerms.value.canEdit)
+// Gene - Dec, 15, 2026: remove unused edit flag from hidden top Stop Clocks panel
+// const canEditServiceOrder = computed(() => serviceOrderCrudPerms.value.canEdit)
 
 const fmtCount = (n) => {
   const num = Number(n)
@@ -595,20 +599,21 @@ const onDrawerSelectTeam = (id) => {
 const onDrawerSelectUser = (id) => {
   selectedAssignedUserId.value = id || null
 }
-const onWorkClockSelectUser = (payload) => {
-  const email = String(payload?.userEmail || '').trim()
-  if (email) {
-    selectedAssignedEmail.value =
-      String(selectedAssignedEmail.value || '').trim().toLowerCase() === email.toLowerCase()
-        ? null
-        : email
-    return
-  }
-  const uid = Number(payload?.userId || 0)
-  if (uid) {
-    selectedAssignedUserId.value = Number(selectedAssignedUserId.value) === uid ? null : uid
-  }
-}
+// Gene - Dec, 15, 2026: disable unused user-filter handler for hidden top Stop Clocks panel
+// const onWorkClockSelectUser = (payload) => {
+//   const email = String(payload?.userEmail || '').trim()
+//   if (email) {
+//     selectedAssignedEmail.value =
+//       String(selectedAssignedEmail.value || '').trim().toLowerCase() === email.toLowerCase()
+//         ? null
+//         : email
+//     return
+//   }
+//   const uid = Number(payload?.userId || 0)
+//   if (uid) {
+//     selectedAssignedUserId.value = Number(selectedAssignedUserId.value) === uid ? null : uid
+//   }
+// }
 const isAllDatesActive = computed(() => !fromDate.value && !toDate.value && selectedDatePreset.value !== CUSTOM_PRESET)
 const applyAllDates = () => resetDateFilters()
 

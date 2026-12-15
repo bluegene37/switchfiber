@@ -8,7 +8,8 @@
       </div>
     </div>
 
-    <!-- Stop Clocks grouped by user -->
+    <!-- Gene - Dec, 15, 2026: hide top Stop Clocks panel on Job Orders since Stop Clock has its own menu and row icon -->
+    <!--
     <WorkClockGroupPanel
       entity-type="JOB_ORDER"
       :can-stop-clock="canEditJobOrder"
@@ -16,6 +17,7 @@
       @select-user="onWorkClockSelectUser"
       @clock-stopped="apiTableRef?.refreshData?.()"
     />
+    -->
 
     <!-- Main Card Container: Filter Tabs & Data Table -->
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-body p-3 d-flex flex-column gap-3 sfa-tracker-job-order-list-card">
@@ -358,8 +360,9 @@ import { formatTeamTypeLabel } from '../services/teams'
 import LocationFilterControls from '../components/LocationFilterControls.vue'
 import LocationNavigatorPanel from '../components/LocationNavigatorPanel.vue'
 import { useLocationFilter } from '../composables/useLocationFilter'
-import WorkClockGroupPanel from '../components/WorkClockGroupPanel.vue'
-import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
+// Gene - Dec, 15, 2026: remove unused top Stop Clocks panel imports and permission state from JobOrderList
+// import WorkClockGroupPanel from '../components/WorkClockGroupPanel.vue'
+// import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 
 const route = useRoute()
 const router = useRouter()
@@ -367,12 +370,12 @@ const apiTableRef = ref(null)
 const statusStore = useStatusStore()
 const teamsStore = useTeamsStore()
 const authStore = useAuthStore()
-const menuTableSettingsStore = useMenuTableSettingsStore()
-
-const jobOrderCrudPerms = computed(() =>
-  menuTableSettingsStore.getCrudPermissions({ endpoint: 'JobOrders', routePath: route.path })
-)
-const canEditJobOrder = computed(() => jobOrderCrudPerms.value.canEdit)
+// const menuTableSettingsStore = useMenuTableSettingsStore()
+//
+// const jobOrderCrudPerms = computed(() =>
+//   menuTableSettingsStore.getCrudPermissions({ endpoint: 'JobOrders', routePath: route.path })
+// )
+// const canEditJobOrder = computed(() => jobOrderCrudPerms.value.canEdit)
 
 // Gene - Dec, 13, 2026: City/Town -> Barangay filter and URL query sync
 const {
@@ -472,20 +475,21 @@ const onDrawerSelectTeam = (id) => {
 const onDrawerSelectUser = (id) => {
   selectedAssignedUserId.value = id || null
 }
-const onWorkClockSelectUser = (payload) => {
-  const email = String(payload?.userEmail || '').trim()
-  if (email) {
-    selectedAssignedEmail.value =
-      String(selectedAssignedEmail.value || '').trim().toLowerCase() === email.toLowerCase()
-        ? null
-        : email
-    return
-  }
-  const uid = Number(payload?.userId || 0)
-  if (uid) {
-    selectedAssignedUserId.value = Number(selectedAssignedUserId.value) === uid ? null : uid
-  }
-}
+// Gene - Dec, 15, 2026: disable unused user-filter handler for hidden top Stop Clocks panel
+// const onWorkClockSelectUser = (payload) => {
+//   const email = String(payload?.userEmail || '').trim()
+//   if (email) {
+//     selectedAssignedEmail.value =
+//       String(selectedAssignedEmail.value || '').trim().toLowerCase() === email.toLowerCase()
+//         ? null
+//         : email
+//     return
+//   }
+//   const uid = Number(payload?.userId || 0)
+//   if (uid) {
+//     selectedAssignedUserId.value = Number(selectedAssignedUserId.value) === uid ? null : uid
+//   }
+// }
 
 // The legacy /job-orders/<slug> routes still resolve, so their slugs need a
 // display spelling for the "no record has the status X" message. Real statuses
