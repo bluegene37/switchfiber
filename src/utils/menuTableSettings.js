@@ -1,9 +1,15 @@
 import { menuCodeForPath, normalizeMenuName, resolveMenuCodesFromName } from '../constants/menuCatalog.js'
+// Gene - Dec, 15, 2026: reuse built-in archive sets as defaults when resolving per-table form rules
+import { getArchivedFieldSet } from './formFieldArchive.js'
 
 export const MENU_CRUD_CONFIG_PREFIX = 'MENU_CRUD_PERM'
 export const MENU_FIELD_GLOBAL_PREFIX = 'MENU_FLD_GLOB'
 export const MENU_FIELD_USER_PREFIX = 'MENU_FLD_USR'
 export const MENU_FIELD_OVERRIDE_PREFIX = 'MENU_FLD_OVR'
+// Gene - Dec, 15, 2026: store per-table form field rules (active/archived/hidden) across global, user, and override scopes
+export const MENU_FORM_GLOBAL_PREFIX = 'MENU_FRM_GLOB'
+export const MENU_FORM_USER_PREFIX = 'MENU_FRM_USR'
+export const MENU_FORM_OVERRIDE_PREFIX = 'MENU_FRM_OVR'
 export const MENU_TABLE_SETTINGS_STORAGE_KEY = 'sfa_menu_table_settings_v1'
 
 export const MENU_TABLE_CATALOG = Object.freeze([
@@ -382,27 +388,82 @@ function resolveKeyFromMenuCode(menuCode) {
   return null
 }
 
+// export function resolveMenuTableKey({ tableKey, menuCode, endpoint, routePath, menuName } = {}) {
+//   const direct = getMenuTableEntry(tableKey)
+//   if (direct) return direct.key
+//
+//   const cleanRoute = String(routePath || '').split('?')[0].split('#')[0].trim().toLowerCase()
+//   if (cleanRoute) {
+//     for (const [pattern, key] of ROUTE_RULES) {
+//       if (pattern.test(cleanRoute)) return key
+//     }
+//     const routeMenuCode = menuCodeForPath(cleanRoute)
+//     const fromRouteCode = resolveKeyFromMenuCode(routeMenuCode)
+//     if (fromRouteCode) return fromRouteCode
+//   }
+//
+//   const fromCode = resolveKeyFromMenuCode(menuCode)
+//   if (fromCode) return fromCode
+//
+//   const normEp = String(endpoint || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+//   if (normEp && ENDPOINT_TOKEN_TO_KEY.has(normEp)) {
+//     return ENDPOINT_TOKEN_TO_KEY.get(normEp)
+//   }
+//
+//   if (menuName) {
+//     const resolvedCodes = resolveMenuCodesFromName(menuName, { expandChildren: false })
+//     for (const candidateCode of resolvedCodes) {
+//       const matched = resolveKeyFromMenuCode(candidateCode)
+//       if (matched) return matched
+//     }
+//     const normMenu = normalizeMenuName(menuName)
+//     if (normMenu && ENDPOINT_TOKEN_TO_KEY.has(normMenu)) {
+//       return ENDPOINT_TOKEN_TO_KEY.get(normMenu)
+//     }
+//     for (const entry of MENU_TABLE_CATALOG) {
+//       if (normalizeMenuName(entry.label) === normMenu) return entry.key
+//       if ((entry.aliases || []).some((a) => normalizeMenuName(a) === normMenu)) return entry.key
+//     }
+//   }
+//
+//   return null
+// }
+
+// Gene - Dec, 15, 2026: prefer endpoint over route when a page mounts another table like Menus on /access_level
+function normalizeEndpointToken(endpoint) {
+  return String(endpoint || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function resolveRouteKey(routePath) {
+  const cleanRoute = String(routePath || '').split('?')[0].split('#')[0].trim().toLowerCase()
+  if (!cleanRoute) return null
+  for (const [pattern, key] of ROUTE_RULES) {
+    if (pattern.test(cleanRoute)) return key
+  }
+  const routeMenuCode = menuCodeForPath(cleanRoute)
+  return resolveKeyFromMenuCode(routeMenuCode)
+}
+
 export function resolveMenuTableKey({ tableKey, menuCode, endpoint, routePath, menuName } = {}) {
   const direct = getMenuTableEntry(tableKey)
   if (direct) return direct.key
 
-  const cleanRoute = String(routePath || '').split('?')[0].split('#')[0].trim().toLowerCase()
-  if (cleanRoute) {
-    for (const [pattern, key] of ROUTE_RULES) {
-      if (pattern.test(cleanRoute)) return key
-    }
-    const routeMenuCode = menuCodeForPath(cleanRoute)
-    const fromRouteCode = resolveKeyFromMenuCode(routeMenuCode)
-    if (fromRouteCode) return fromRouteCode
+  const normEp = normalizeEndpointToken(endpoint)
+  const endpointKey = normEp && ENDPOINT_TOKEN_TO_KEY.has(normEp) ? ENDPOINT_TOKEN_TO_KEY.get(normEp) : null
+
+  const routeKey = resolveRouteKey(routePath)
+  if (routeKey) {
+    if (!endpointKey) return routeKey
+    const routeEp = normalizeEndpointToken(getMenuTableEntry(routeKey)?.endpoint)
+    const epEntryEp = normalizeEndpointToken(getMenuTableEntry(endpointKey)?.endpoint)
+    if (routeEp && epEntryEp && routeEp === epEntryEp) return routeKey
+    return endpointKey
   }
 
   const fromCode = resolveKeyFromMenuCode(menuCode)
   if (fromCode) return fromCode
 
-  const normEp = String(endpoint || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '')
-  if (normEp && ENDPOINT_TOKEN_TO_KEY.has(normEp)) {
-    return ENDPOINT_TOKEN_TO_KEY.get(normEp)
-  }
+  if (endpointKey) return endpointKey
 
   if (menuName) {
     const resolvedCodes = resolveMenuCodesFromName(menuName, { expandChildren: false })
@@ -466,10 +527,89 @@ function isFieldRuleObject(val) {
   )
 }
 
+// function mergeParsedChunkEntry(target, key, val) {
+//   if (isFieldRuleObject(val)) {
+//     const incoming = normalizeFieldVisibilityRule(val)
+//     const prev = target[key]
+//     if (isFieldRuleObject(prev)) {
+//       const mergedHidden = [...(prev.h || []), ...incoming.h]
+//       const mergedShown = [...(prev.s || []), ...incoming.s]
+//       target[key] = normalizeFieldVisibilityRule({ h: mergedHidden, s: mergedShown })
+//     } else {
+//       target[key] = incoming
+//     }
+//     return
+//   }
+//   target[key] = val
+// }
+
+// Gene - Dec, 15, 2026: normalize and chunk per-table form field overrides (archived, unarchived, hidden, lockDefaults)
+export function normalizeFormFieldRule(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { a: [], u: [], h: [], l: false }
+  }
+  const hiddenRaw = Array.isArray(raw.h) ? raw.h : (Array.isArray(raw.hidden) ? raw.hidden : [])
+  const unarchivedRaw = Array.isArray(raw.u) ? raw.u : (Array.isArray(raw.unarchived) ? raw.unarchived : [])
+  const archivedRaw = Array.isArray(raw.a) ? raw.a : (Array.isArray(raw.archived) ? raw.archived : [])
+
+  const seen = new Set()
+  const collectUnique = (list) => {
+    const out = []
+    for (const col of list) {
+      const clean = String(col || '').trim()
+      const norm = normalizeFieldKey(clean)
+      if (!norm || seen.has(norm)) continue
+      seen.add(norm)
+      out.push(clean)
+    }
+    return out
+  }
+
+  const h = collectUnique(hiddenRaw)
+  const u = collectUnique(unarchivedRaw)
+  const a = collectUnique(archivedRaw)
+  const l = Boolean(raw.l === true || raw.l === 1 || raw.lockDefaults === true)
+  return { a, u, h, l }
+}
+
+export function hasFormRuleEntries(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+  const norm = normalizeFormFieldRule(raw)
+  return norm.a.length > 0 || norm.u.length > 0 || norm.h.length > 0 || norm.l === true
+}
+
+function isFormRuleObject(val) {
+  return Boolean(
+    val &&
+    typeof val === 'object' &&
+    !Array.isArray(val) &&
+    (
+      Array.isArray(val.a) ||
+      Array.isArray(val.u) ||
+      Array.isArray(val.archived) ||
+      Array.isArray(val.unarchived) ||
+      val.l === true ||
+      val.l === 1 ||
+      val.lockDefaults === true
+    )
+  )
+}
+
 function mergeParsedChunkEntry(target, key, val) {
+  const prev = target[key]
+  if (isFormRuleObject(val) || isFormRuleObject(prev)) {
+    const prevNorm = normalizeFormFieldRule(prev)
+    const incNorm = normalizeFormFieldRule(val)
+    target[key] = normalizeFormFieldRule({
+      a: [...prevNorm.a, ...incNorm.a],
+      u: [...prevNorm.u, ...incNorm.u],
+      h: [...prevNorm.h, ...incNorm.h],
+      l: prevNorm.l || incNorm.l
+    })
+    return
+  }
   if (isFieldRuleObject(val)) {
     const incoming = normalizeFieldVisibilityRule(val)
-    const prev = target[key]
     if (isFieldRuleObject(prev)) {
       const mergedHidden = [...(prev.h || []), ...incoming.h]
       const mergedShown = [...(prev.s || []), ...incoming.s]
@@ -573,6 +713,67 @@ function splitFieldRulePieces(key, ruleObj, maxChunkLen) {
   return pieces
 }
 
+// export function packChunkedConfigMap(mapObj = {}, prefix, maxChunkLen = 220) {
+//   const expanded = []
+//   if (mapObj && typeof mapObj === 'object') {
+//     const sortedKeys = Object.keys(mapObj).sort()
+//     for (const rawKey of sortedKeys) {
+//       const key = String(rawKey || '').trim()
+//       if (!key) continue
+//       const val = mapObj[rawKey]
+//       if (val === undefined || val === null) continue
+//       if (isFieldRuleObject(val)) {
+//         const norm = normalizeFieldVisibilityRule(val)
+//         if (norm.h.length === 0 && norm.s.length === 0) continue
+//         expanded.push(...splitFieldRulePieces(key, norm, maxChunkLen))
+//       } else if (typeof val === 'string') {
+//         if (!val.trim()) continue
+//         expanded.push([key, val.trim()])
+//       } else {
+//         expanded.push([key, val])
+//       }
+//     }
+//   }
+
+// Gene - Dec, 15, 2026: split large form field rules across ApplicationConfiguration chunks
+function splitFormRulePieces(key, ruleObj, maxChunkLen) {
+  const norm = normalizeFormFieldRule(ruleObj)
+  const compact = {}
+  if (norm.a.length > 0) compact.a = norm.a
+  if (norm.u.length > 0) compact.u = norm.u
+  if (norm.h.length > 0) compact.h = norm.h
+  if (norm.l) compact.l = 1
+  if (Object.keys(compact).length === 0) return []
+  if (JSON.stringify({ [key]: compact }).length <= maxChunkLen) {
+    return [[key, compact]]
+  }
+
+  const pieces = []
+  const packList = (propName, items) => {
+    let bucket = []
+    for (const item of items) {
+      const candidate = [...bucket, item]
+      if (bucket.length > 0 && JSON.stringify({ [key]: { [propName]: candidate } }).length > maxChunkLen) {
+        pieces.push([key, { [propName]: bucket }])
+        bucket = [item]
+      } else {
+        bucket = candidate
+      }
+    }
+    if (bucket.length > 0) {
+      pieces.push([key, { [propName]: bucket }])
+    }
+  }
+
+  packList('a', norm.a)
+  packList('u', norm.u)
+  packList('h', norm.h)
+  if (norm.l) {
+    pieces.push([key, { l: 1 }])
+  }
+  return pieces
+}
+
 export function packChunkedConfigMap(mapObj = {}, prefix, maxChunkLen = 220) {
   const expanded = []
   if (mapObj && typeof mapObj === 'object') {
@@ -582,7 +783,11 @@ export function packChunkedConfigMap(mapObj = {}, prefix, maxChunkLen = 220) {
       if (!key) continue
       const val = mapObj[rawKey]
       if (val === undefined || val === null) continue
-      if (isFieldRuleObject(val)) {
+      if (isFormRuleObject(val)) {
+        const norm = normalizeFormFieldRule(val)
+        if (!hasFormRuleEntries(norm)) continue
+        expanded.push(...splitFormRulePieces(key, norm, maxChunkLen))
+      } else if (isFieldRuleObject(val)) {
         const norm = normalizeFieldVisibilityRule(val)
         if (norm.h.length === 0 && norm.s.length === 0) continue
         expanded.push(...splitFieldRulePieces(key, norm, maxChunkLen))
@@ -846,5 +1051,187 @@ export function getDefaultColumnsForTable(tableKey, allFields = []) {
     if (byNorm.has(norm)) matched.push(byNorm.get(norm))
   }
   return matched.length > 0 ? matched : [...allFields]
+}
+
+// Gene - Dec, 15, 2026: filter configurable form fields and resolve 3-tier form field states (active, archived, hidden)
+const CONFIGURABLE_FORM_EXCLUDED_FIELDS = new Set([
+  'id',
+  'password',
+  'pass',
+  'pwd',
+  'confirmpassword',
+  'rowversion',
+  'timestamp',
+  'created',
+  'createdat',
+  'createdby',
+  'createdbyuserid',
+  'createddate',
+  'modifiedat',
+  'modifiedby',
+  'modifiedbyuserid',
+  'modifieddate',
+  'lastmodified',
+  'lastmodifiedby',
+  'updatedat',
+  'updatedby',
+  'updateddate'
+])
+
+export function getConfigurableFormFields(endpoint, rawColumns = []) {
+  const ep = String(endpoint || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+  const list = Array.isArray(rawColumns) ? rawColumns : []
+  const seen = new Set()
+  const out = []
+
+  for (const col of list) {
+    const clean = String(col || '').trim()
+    const norm = normalizeFieldKey(clean)
+    if (!norm || seen.has(norm)) continue
+    if (CONFIGURABLE_FORM_EXCLUDED_FIELDS.has(norm)) continue
+    if ((ep === 'applications' || ep === 'application') && (norm === 'applicationid' || norm === 'applicationidvalue')) continue
+    if ((ep === 'status' || ep === 'statuses') && norm === 'code') continue
+    if ((ep === 'joborders' || ep === 'joborder') && (norm === 'remarks' || norm === 'statusremarks' || norm === 'assignedteamid')) continue
+    if ((ep === 'serviceorders' || ep === 'serviceorder') && norm === 'assignedteamid') continue
+    seen.add(norm)
+    out.push(clean)
+  }
+
+  return out
+}
+
+export function buildFormFieldRuleDiff(stateByField = {}, defaultArchivedSet = new Set(), { preserveDefaultOverride = false } = {}) {
+  const defArchived = defaultArchivedSet instanceof Set ? defaultArchivedSet : new Set()
+  const a = []
+  const u = []
+  const h = []
+
+  for (const [field, state] of Object.entries(stateByField || {})) {
+    const norm = normalizeFieldKey(field)
+    if (!norm) continue
+    const isDefArchived = defArchived.has(norm)
+    if (state === 'hidden') {
+      h.push(field)
+    } else if (state === 'archived' && !isDefArchived) {
+      a.push(field)
+    } else if (state === 'active' && isDefArchived) {
+      u.push(field)
+    }
+  }
+
+  const l = Boolean(preserveDefaultOverride && a.length === 0 && u.length === 0 && h.length === 0)
+  return { a, u, h, l }
+}
+
+export function resolveEffectiveFormFieldConfig({
+  tableKey,
+  endpoint,
+  routePath,
+  menuCode,
+  userId,
+  allFields = [],
+  defaultArchivedSet = null,
+  globalMap = {},
+  userMap = {},
+  overrideMap = {}
+} = {}) {
+  const resolvedKey = resolveMenuTableKey({ tableKey, menuCode, endpoint, routePath })
+  const resolvedEndpoint = endpoint || getMenuTableEntry(resolvedKey)?.endpoint || ''
+  const baseArchived = defaultArchivedSet instanceof Set
+    ? new Set(defaultArchivedSet)
+    : new Set(getArchivedFieldSet(resolvedEndpoint))
+
+  const scopedKey = resolvedKey ? buildScopedFieldKey(userId, resolvedKey) : ''
+  const rawOverride = scopedKey && overrideMap && typeof overrideMap === 'object' ? overrideMap[scopedKey] : null
+  const rawUser = scopedKey && userMap && typeof userMap === 'object' ? userMap[scopedKey] : null
+  const rawGlobal = resolvedKey && globalMap && typeof globalMap === 'object' ? globalMap[resolvedKey] : null
+
+  let source = 'default'
+  let isLockedByAdmin = false
+  let activeRule = { a: [], u: [], h: [], l: false }
+
+  if (hasFormRuleEntries(rawOverride)) {
+    source = 'override'
+    isLockedByAdmin = true
+    activeRule = normalizeFormFieldRule(rawOverride)
+  } else if (hasFormRuleEntries(rawUser)) {
+    source = 'user'
+    activeRule = normalizeFormFieldRule(rawUser)
+  } else if (hasFormRuleEntries(rawGlobal)) {
+    source = 'global'
+    activeRule = normalizeFormFieldRule(rawGlobal)
+  }
+
+  const hiddenSet = new Set(activeRule.h.map(normalizeFieldKey).filter(Boolean))
+  const unarchivedSet = new Set(activeRule.u.map(normalizeFieldKey).filter(Boolean))
+  const archivedAddSet = new Set(activeRule.a.map(normalizeFieldKey).filter(Boolean))
+
+  const archivedSet = new Set()
+  for (const key of baseArchived) {
+    if (!unarchivedSet.has(key) && !hiddenSet.has(key)) {
+      archivedSet.add(key)
+    }
+  }
+  for (const key of archivedAddSet) {
+    if (!hiddenSet.has(key)) {
+      archivedSet.add(key)
+    }
+  }
+
+  const fields = Array.isArray(allFields) ? allFields : []
+  const stateByField = {}
+  let activeFields = []
+  let archivedFields = []
+  let hiddenFields = []
+
+  const rebuildLists = () => {
+    activeFields = []
+    archivedFields = []
+    hiddenFields = []
+    for (const col of fields) {
+      const st = stateByField[col] || 'active'
+      if (st === 'hidden') hiddenFields.push(col)
+      else if (st === 'archived') archivedFields.push(col)
+      else activeFields.push(col)
+    }
+  }
+
+  for (const col of fields) {
+    const norm = normalizeFieldKey(col)
+    if (!norm) continue
+    if (hiddenSet.has(norm)) {
+      stateByField[col] = 'hidden'
+    } else if (archivedSet.has(norm)) {
+      stateByField[col] = 'archived'
+    } else {
+      stateByField[col] = 'active'
+    }
+  }
+  rebuildLists()
+
+  if (fields.length > 0 && activeFields.length === 0) {
+    const fallbackCol = fields.find((col) => !baseArchived.has(normalizeFieldKey(col))) || fields[0]
+    const fallbackNorm = normalizeFieldKey(fallbackCol)
+    stateByField[fallbackCol] = 'active'
+    if (fallbackNorm) {
+      hiddenSet.delete(fallbackNorm)
+      archivedSet.delete(fallbackNorm)
+    }
+    rebuildLists()
+  }
+
+  return {
+    tableKey: resolvedKey,
+    source,
+    isLockedByAdmin,
+    defaultArchivedSet: baseArchived,
+    archivedSet,
+    hiddenSet,
+    unarchivedSet,
+    stateByField,
+    activeFields,
+    archivedFields,
+    hiddenFields
+  }
 }
 

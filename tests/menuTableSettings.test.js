@@ -4,21 +4,47 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// import {
+//   MENU_CRUD_CONFIG_PREFIX,
+//   MENU_FIELD_GLOBAL_PREFIX,
+//   MENU_FIELD_OVERRIDE_PREFIX,
+//   MENU_FIELD_USER_PREFIX,
+//   MENU_TABLE_CATALOG,
+//   buildCrudRuleKey,
+//   buildScopedFieldKey,
+//   decodeCrudDisabledFlags,
+//   encodeCrudDisabledFlags,
+//   getDefaultColumnsForTable,
+//   getMenuTableEntry,
+//   packChunkedConfigMap,
+//   parseChunkedConfigMap,
+//   resolveEffectiveFieldVisibility,
+//   resolveMenuTableKey,
+//   resolveTableCrudPermissions
+// } from '../src/utils/menuTableSettings.js'
+// Gene - Dec, 15, 2026: import form field configuration helpers and storage prefixes
 import {
   MENU_CRUD_CONFIG_PREFIX,
   MENU_FIELD_GLOBAL_PREFIX,
   MENU_FIELD_OVERRIDE_PREFIX,
   MENU_FIELD_USER_PREFIX,
+  MENU_FORM_GLOBAL_PREFIX,
+  MENU_FORM_OVERRIDE_PREFIX,
+  MENU_FORM_USER_PREFIX,
   MENU_TABLE_CATALOG,
   buildCrudRuleKey,
+  buildFormFieldRuleDiff,
   buildScopedFieldKey,
   decodeCrudDisabledFlags,
   encodeCrudDisabledFlags,
+  getConfigurableFormFields,
   getDefaultColumnsForTable,
   getMenuTableEntry,
+  normalizeFormFieldRule,
   packChunkedConfigMap,
   parseChunkedConfigMap,
   resolveEffectiveFieldVisibility,
+  resolveEffectiveFormFieldConfig,
   resolveMenuTableKey,
   resolveTableCrudPermissions
 } from '../src/utils/menuTableSettings.js'
@@ -68,6 +94,9 @@ describe('menuTableSettings utility — catalog, resolution, and chunked storage
     assert.equal(resolveMenuTableKey({ menuName: '(AJO1) All Job Orders' }), 'job_orders')
     assert.equal(resolveMenuTableKey({ menuName: '(AA1) All Application' }), 'applications')
     assert.equal(resolveMenuTableKey({ menuName: 'File Maintenance - Status' }), 'status')
+    // Gene - Dec, 15, 2026: verify Menus mounted on /access_level resolves to menus, not access_level
+    assert.equal(resolveMenuTableKey({ endpoint: 'Menus', routePath: '/access_level' }), 'menus')
+    assert.equal(resolveMenuTableKey({ endpoint: 'AccessLevel', routePath: '/access_level' }), 'access_level')
   })
 
   it('round-trips CRUD maps and large field lists across <=220 char ApplicationConfiguration chunks', () => {
@@ -148,6 +177,19 @@ describe('menuTableSettings utility — per-access-level CRUD permissions', () =
     assert.deepEqual(
       resolveTableCrudPermissions({ accessLevelId: 6, isSuperAdmin: true, endpoint: 'Payments', crudMap }),
       { canAdd: true, canEdit: true, canDelete: true, isSuperAdminExempt: true, tableKey: 'payments' }
+    )
+
+    // Gene - Dec, 15, 2026: verify Menus and AccessLevel resolve independently on /access_level
+    const splitCrudMap = {
+      '5:menus': 'ed'
+    }
+    assert.deepEqual(
+      resolveTableCrudPermissions({ accessLevelId: 5, endpoint: 'Menus', routePath: '/access_level', crudMap: splitCrudMap }),
+      { canAdd: true, canEdit: false, canDelete: false, isSuperAdminExempt: false, tableKey: 'menus' }
+    )
+    assert.deepEqual(
+      resolveTableCrudPermissions({ accessLevelId: 5, endpoint: 'AccessLevel', routePath: '/access_level', crudMap: splitCrudMap }),
+      { canAdd: true, canEdit: true, canDelete: true, isSuperAdminExempt: false, tableKey: 'access_level' }
     )
   })
 })
@@ -238,23 +280,171 @@ describe('menuTableSettings utility — 3-tier field visibility (Always Override
   })
 })
 
+// Gene - Dec, 15, 2026: test form field chunking, configurable field filtering, diffing, and 3-tier precedence
+describe('menuTableSettings utility — form field states (Active / Archive / Hide)', () => {
+  it('filters system and password fields out of configurable form fields', () => {
+    const userCols = ['id', 'username', 'password', 'firstName', 'lastName', 'createdBy', 'modifiedDate']
+    assert.deepEqual(getConfigurableFormFields('Users', userCols), ['username', 'firstName', 'lastName'])
+
+    const appCols = ['id', 'applicationId', 'applicationIdValue', 'firstName', 'proofOfBilling', 'modifiedBy']
+    assert.deepEqual(getConfigurableFormFields('Applications', appCols), ['firstName', 'proofOfBilling'])
+  })
+
+  it('round-trips large form field rules (a/u/h/l) across <=220 char ApplicationConfiguration chunks', () => {
+    const manyArchived = Array.from({ length: 18 }, (_, i) => `customArchivedField_${i + 1}`)
+    const manyHidden = Array.from({ length: 16 }, (_, i) => `customHiddenField_${i + 1}`)
+    const formInput = {
+      job_orders: { a: manyArchived, u: ['billingDay', 'preferredDay'], h: manyHidden, l: false },
+      [buildScopedFieldKey(12, 'billing')]: { a: ['billingStatus'], u: [], h: ['splynxId'], l: true }
+    }
+
+    const chunks = packChunkedConfigMap(formInput, MENU_FORM_GLOBAL_PREFIX, 220)
+    assert.ok(chunks.length >= 3, 'Large form field map must split across multiple chunks')
+    for (const chunk of chunks) {
+      assert.match(chunk.name, /^MENU_FRM_GLOB\d+$/)
+      assert.ok(chunk.value.length <= 220, `Form chunk ${chunk.name} exceeded 220 chars (${chunk.value.length})`)
+    }
+
+    const decoded = parseChunkedConfigMap(chunks, MENU_FORM_GLOBAL_PREFIX)
+    assert.deepEqual(decoded.job_orders, normalizeFormFieldRule({ a: manyArchived, u: ['billingDay', 'preferredDay'], h: manyHidden }))
+    assert.deepEqual(decoded['12:billing'], { a: ['billingStatus'], u: [], h: ['splynxId'], l: true })
+    assert.ok(MENU_FORM_USER_PREFIX && MENU_FORM_OVERRIDE_PREFIX)
+  })
+
+  it('resolves Always Override > Per User > Global > Built-in Defaults and allows unarchiving or archiving on any table', () => {
+    const joFields = ['firstName', 'lastName', 'planId', 'billingDay', 'preferredDay', 'remarksField']
+    const globalMap = {
+      job_orders: { a: ['remarksField'], u: ['billingDay'], h: ['preferredDay'] },
+      plans: { a: ['description'], h: [] }
+    }
+    const userMap = {
+      '12:job_orders': { a: [], u: [], h: [], l: true },
+      '15:plans': { a: [], u: [], h: ['amount'] }
+    }
+    const overrideMap = {
+      '99:job_orders': { a: ['planId'], u: ['billingDay'], h: ['lastName'] }
+    }
+
+    // 1. Default built-in archived behavior for JobOrders when nothing configured
+    const defJo = resolveEffectiveFormFieldConfig({
+      endpoint: 'JobOrders',
+      userId: 7,
+      allFields: joFields
+    })
+    assert.equal(defJo.source, 'default')
+    assert.equal(defJo.isLockedByAdmin, false)
+    assert.equal(defJo.stateByField.billingDay, 'archived')
+    assert.equal(defJo.stateByField.preferredDay, 'archived')
+    assert.equal(defJo.stateByField.planId, 'active')
+
+    // 2. Global rule unarchives billingDay, archives remarksField, hides preferredDay
+    const globJo = resolveEffectiveFormFieldConfig({
+      endpoint: 'JobOrders',
+      userId: 7,
+      allFields: joFields,
+      globalMap,
+      userMap,
+      overrideMap
+    })
+    assert.equal(globJo.source, 'global')
+    assert.equal(globJo.stateByField.billingDay, 'active')
+    assert.equal(globJo.stateByField.remarksField, 'archived')
+    assert.equal(globJo.stateByField.preferredDay, 'hidden')
+
+    // 3. Per-user lockDefaults (l: true) resets user 12 back to built-in defaults over Global
+    const usrJo = resolveEffectiveFormFieldConfig({
+      endpoint: 'JobOrders',
+      userId: 12,
+      allFields: joFields,
+      globalMap,
+      userMap,
+      overrideMap
+    })
+    assert.equal(usrJo.source, 'user')
+    assert.equal(usrJo.stateByField.billingDay, 'archived')
+    assert.equal(usrJo.stateByField.preferredDay, 'archived')
+    assert.equal(usrJo.stateByField.remarksField, 'active')
+
+    // 4. Always Override locks editing and wins over everything
+    const ovrJo = resolveEffectiveFormFieldConfig({
+      endpoint: 'JobOrders',
+      userId: 99,
+      allFields: joFields,
+      globalMap,
+      userMap,
+      overrideMap
+    })
+    assert.equal(ovrJo.source, 'override')
+    assert.equal(ovrJo.isLockedByAdmin, true)
+    assert.equal(ovrJo.stateByField.planId, 'archived')
+    assert.equal(ovrJo.stateByField.billingDay, 'active')
+    assert.equal(ovrJo.stateByField.lastName, 'hidden')
+
+    // 5. Archiving works on non-AppSheet tables like Plans and never leaves 0 active fields
+    const plansRes = resolveEffectiveFormFieldConfig({
+      endpoint: 'Plans',
+      userId: 15,
+      allFields: ['name', 'description', 'amount'],
+      globalMap,
+      userMap
+    })
+    assert.equal(plansRes.source, 'user')
+    assert.equal(plansRes.stateByField.amount, 'hidden')
+    assert.equal(plansRes.stateByField.name, 'active')
+
+    const nonEmptyGuard = resolveEffectiveFormFieldConfig({
+      endpoint: 'Plans',
+      userId: 1,
+      allFields: ['name', 'amount'],
+      globalMap: { plans: { a: ['name'], h: ['amount'] } }
+    })
+    assert.equal(nonEmptyGuard.activeFields.length, 1)
+    assert.equal(nonEmptyGuard.activeFields[0], 'name')
+
+    // 6. Diff builder records only deltas from built-in defaults plus lockDefaults when requested
+    const diff = buildFormFieldRuleDiff(
+      { firstName: 'active', billingDay: 'active', preferredDay: 'archived', remarksField: 'hidden' },
+      defJo.defaultArchivedSet
+    )
+    assert.deepEqual(diff, { a: [], u: ['billingDay'], h: ['remarksField'], l: false })
+
+    const lockDiff = buildFormFieldRuleDiff(
+      defJo.stateByField,
+      defJo.defaultArchivedSet,
+      { preserveDefaultOverride: true }
+    )
+    assert.deepEqual(lockDiff, { a: [], u: [], h: [], l: true })
+  })
+})
+
 describe('Menu Settings & CRUD/Field Visibility UI wiring', () => {
   it('mounts MenuSettingsPanel inside Settings.vue under Menu Settings navigation', () => {
     const panelSrc = read('src/components/MenuSettingsPanel.vue')
     const settingsSrc = read('src/views/Settings.vue')
 
-    assert.ok(panelSrc.includes('Table Permissions (A/E/D)'))
-    assert.ok(panelSrc.includes('Field Visibility (Hide / Show)'))
+    // assert.ok(panelSrc.includes('Table Permissions (A/E/D)'))
+    // Gene - Dec, 15, 2026: check active template for A/U/D tab and Update column header
+    const panelTpl = activeTemplateFromVue(panelSrc)
+    assert.ok(panelTpl.includes('Table Permissions (A/U/D)'))
+    assert.ok(panelTpl.includes('>Update<'))
+    // assert.ok(panelSrc.includes('Field Visibility (Hide / Show)'))
+    // Gene - Dec, 15, 2026: verify separate Table Columns and Form Fields tabs and persistence actions
+    assert.ok(panelTpl.includes('Table Columns (Hide / Show)'))
+    assert.ok(panelTpl.includes('Form Fields (Active / Archive / Hide)'))
     assert.ok(panelSrc.includes('Always Override (Specific User)'))
     assert.ok(panelSrc.includes('saveCrudPermissionsBatch'))
     assert.ok(panelSrc.includes('saveFieldVisibility'))
+    assert.ok(panelSrc.includes('saveFormFieldConfig'))
+    assert.ok(panelSrc.includes('clearFormFieldConfig'))
 
     assert.ok(settingsSrc.includes("activeSection = 'menu-settings'"))
     assert.ok(settingsSrc.includes('<MenuSettingsPanel'))
   })
 
-  it('wires per-menu CRUD gating, inline A/E/D pills, and field visibility in DynamicApiTable and views', () => {
+  it('wires per-menu CRUD gating, inline A/U/D pills, and field visibility in DynamicApiTable and views', () => {
     const tableSrc = read('src/components/DynamicApiTable.vue')
+    const tableTpl = activeTemplateFromVue(tableSrc)
+    const popoverSrc = read('src/components/FormFieldsPopover.vue')
     const appListTpl = activeTemplateFromVue(read('src/views/ApplicationList.vue'))
     const soListTpl = activeTemplateFromVue(read('src/views/ServiceOrderList.vue'))
     const accMgmtTpl = activeTemplateFromVue(read('src/views/AccessLevelManagement.vue'))
@@ -265,7 +455,17 @@ describe('Menu Settings & CRUD/Field Visibility UI wiring', () => {
     assert.ok(tableSrc.includes('effectiveCanEdit'))
     assert.ok(tableSrc.includes('effectiveCanDelete'))
     assert.ok(tableSrc.includes('sfa-tracker-menu-crud-pills'))
+    // Gene - Dec, 15, 2026: verify inline pills label Edit as U / Update
+    assert.ok(tableTpl.includes('Add Update Delete'))
+    assert.ok(tableSrc.includes("short: 'U', label: 'Update'"))
     assert.ok(tableSrc.includes('rawFieldVisibility'))
+    // Gene - Dec, 15, 2026: verify FormFieldsPopover and decoupled form field controls in DynamicApiTable
+    assert.ok(tableSrc.includes('effectiveFormFields'))
+    assert.ok(tableSrc.includes('effectiveArchivedFieldSet'))
+    assert.ok(tableTpl.includes('<FormFieldsPopover'))
+    assert.ok(popoverSrc.includes('saveFormFieldConfig'))
+    assert.ok(popoverSrc.includes('clearFormFieldConfig'))
+    assert.ok(popoverSrc.includes('buildFormFieldRuleDiff'))
     assert.ok(tableSrc.includes('Locked by Admin'))
     assert.ok(tableSrc.includes('!readOnly && !slotProps.data?.isClientMenu'))
 

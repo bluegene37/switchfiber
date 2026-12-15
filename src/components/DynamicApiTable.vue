@@ -1380,6 +1380,7 @@
             </div>
 
             <!-- Inline Add / Edit / Delete permission pills per linked Menu row -->
+            <!--
             <div
               v-if="isMenuEndpoint && selectedAccessLevel && isMenuLinked(slotProps.data) === true && getMenuRowTableKey(slotProps.data)"
               class="d-inline-flex align-items-center gap-0.5 me-1 sfa-tracker-menu-crud-pills"
@@ -1395,6 +1396,29 @@
                 :class="getMenuRowCrudPerm(slotProps.data, act.key) ? 'bg-success bg-opacity-15 text-success border-success border-opacity-25' : 'bg-danger bg-opacity-10 text-danger border-danger border-opacity-25 text-decoration-line-through'"
                 :disabled="isSuperAdminAccessLevelProtected() || savingMenuCrudKey === getMenuRowCrudBusyKey(slotProps.data, act.key)"
                 v-tooltip.top="isSuperAdminAccessLevelProtected() ? 'Super Admin always has full A/E/D access' : `${act.label}: ${getMenuRowCrudPerm(slotProps.data, act.key) ? 'Allowed' : 'Disabled'} (click to toggle)`"
+                :aria-label="`${act.label} on ${slotProps.data?.name || 'menu'}: ${getMenuRowCrudPerm(slotProps.data, act.key) ? 'Allowed' : 'Disabled'}`"
+                @click="toggleMenuRowCrudPerm(slotProps.data, act.key)"
+              >
+                {{ act.short }}
+              </button>
+            </div>
+            -->
+            <!-- Gene - Dec, 15, 2026: label inline CRUD pills as Add / Update / Delete (A/U/D) -->
+            <div
+              v-if="isMenuEndpoint && selectedAccessLevel && isMenuLinked(slotProps.data) === true && getMenuRowTableKey(slotProps.data)"
+              class="d-inline-flex align-items-center gap-0.5 me-1 sfa-tracker-menu-crud-pills"
+              role="group"
+              aria-label="Menu table Add Update Delete permissions"
+            >
+              <button
+                v-for="act in MENU_CRUD_PILLS"
+                :key="act.key"
+                type="button"
+                class="btn btn-sm px-1.5 py-0 border fw-bold"
+                style="font-size: 0.65rem; line-height: 1.45; min-width: 20px;"
+                :class="getMenuRowCrudPerm(slotProps.data, act.key) ? 'bg-success bg-opacity-15 text-success border-success border-opacity-25' : 'bg-danger bg-opacity-10 text-danger border-danger border-opacity-25 text-decoration-line-through'"
+                :disabled="isSuperAdminAccessLevelProtected() || savingMenuCrudKey === getMenuRowCrudBusyKey(slotProps.data, act.key)"
+                v-tooltip.top="isSuperAdminAccessLevelProtected() ? 'Super Admin always has full A/U/D access' : `${act.label}: ${getMenuRowCrudPerm(slotProps.data, act.key) ? 'Allowed' : 'Disabled'} (click to toggle)`"
                 :aria-label="`${act.label} on ${slotProps.data?.name || 'menu'}: ${getMenuRowCrudPerm(slotProps.data, act.key) ? 'Allowed' : 'Disabled'}`"
                 @click="toggleMenuRowCrudPerm(slotProps.data, act.key)"
               >
@@ -1712,6 +1736,15 @@
           class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1 small fw-normal text-nowrap"
           aria-live="polite"
         >{{ fieldSearchSummary('create') }}</span>
+        <!-- Gene - Dec, 15, 2026: quick inline customizer to show, archive, or hide form fields -->
+        <FormFieldsPopover
+          v-if="effectiveFormFields.tableKey && rawFormCandidates.length > 0"
+          :endpoint="endpoint"
+          :route-path="route.path"
+          :fields="rawFormCandidates"
+          :required-fields="createRequiredFieldList"
+          :format-label="formatLabel"
+        />
       </div>
 
       <!-- Gene - Dec, 2, 2026: Lock horizontal overflow in Create modal body -->
@@ -1793,7 +1826,9 @@
                 <div v-if="isSectionCollapsible(sec)" class="col-12">
                   <div class="sfa-archive-banner d-flex align-items-center gap-2 rounded-3 border px-3 py-2 small text-secondary">
                     <i class="pi pi-lock flex-shrink-0"></i>
-                    <span>Unused in AppSheet. Archived fields are disabled and excluded from required checks.</span>
+                    <!-- <span>Unused in AppSheet. Archived fields are disabled and excluded from required checks.</span> -->
+                    <!-- Gene - Dec, 15, 2026: explain how users can unarchive fields from Form Fields or Settings -->
+                    <span>Archived fields are disabled and excluded from required checks. Use Form Fields or Settings to restore them.</span>
                   </div>
                 </div>
             <!-- Applications store no coordinates: the map pins the address on open and feeds Use Pin Address -->
@@ -4841,6 +4876,15 @@
           class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1 small fw-normal text-nowrap"
           aria-live="polite"
         >{{ fieldSearchSummary('view') }}</span>
+        <!-- Gene - Dec, 15, 2026: quick inline customizer to show, archive, or hide form fields in View Details -->
+        <FormFieldsPopover
+          v-if="effectiveFormFields.tableKey && rawFormCandidates.length > 0"
+          :endpoint="endpoint"
+          :route-path="route.path"
+          :fields="rawFormCandidates"
+          :required-fields="createRequiredFieldList"
+          :format-label="formatLabel"
+        />
       </div>
 
       <!-- Gene - Dec, 2, 2026: Lock horizontal overflow in View modal body -->
@@ -5098,8 +5142,14 @@
               <i :class="sec.icon"></i> {{ sec.title }}
             </h6>
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+              <!--
               <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1 small fw-normal">
                 Unused in AppSheet
+              </span>
+              -->
+              <!-- Gene - Dec, 15, 2026: generalize collapsed badge since any table can archive fields -->
+              <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1 small fw-normal">
+                Archived
               </span>
               <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1 small fw-normal">
                 {{ sectionFieldCountLabel('view', sec) }}
@@ -5865,6 +5915,15 @@
           class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1 small fw-normal text-nowrap"
           aria-live="polite"
         >{{ fieldSearchSummary('edit') }}</span>
+        <!-- Gene - Dec, 15, 2026: quick inline customizer to show, archive, or hide form fields in Edit dialog -->
+        <FormFieldsPopover
+          v-if="effectiveFormFields.tableKey && rawFormCandidates.length > 0"
+          :endpoint="endpoint"
+          :route-path="route.path"
+          :fields="rawFormCandidates"
+          :required-fields="createRequiredFieldList"
+          :format-label="formatLabel"
+        />
       </div>
 
       <!-- Gene - Dec, 2, 2026: Lock horizontal overflow in Edit modal body -->
@@ -5942,7 +6001,9 @@
                 <div v-if="isSectionCollapsible(sec)" class="col-12">
                   <div class="sfa-archive-banner d-flex align-items-center gap-2 rounded-3 border px-3 py-2 small text-secondary">
                     <i class="pi pi-lock flex-shrink-0"></i>
-                    <span>Unused in AppSheet. Archived fields are disabled here, and existing record values are preserved automatically when saving.</span>
+                    <!-- <span>Unused in AppSheet. Archived fields are disabled here, and existing record values are preserved automatically when saving.</span> -->
+                    <!-- Gene - Dec, 15, 2026: explain how users can unarchive fields from Form Fields or Settings -->
+                    <span>Archived fields are disabled here, and existing record values are preserved automatically when saving. Use Form Fields or Settings to restore them.</span>
                   </div>
                 </div>
             <!-- Applications store no coordinates: the map pins the address on open and feeds Use Pin Address -->
@@ -9400,10 +9461,18 @@ import AssignedEmailFieldHint from './AssignedEmailFieldHint.vue'
 // Gene - Dec, 5, 2026: also import findDuplicateEmailGroup for inline Assigned Email field warnings
 import { findDuplicateUserEmails, findDuplicateEmailGroup } from '../utils/userEmailDuplicates'
 import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
+// import {
+//   resolveMenuTableKey,
+//   normalizeFieldKey,
+//   decodeCrudDisabledFlags
+// } from '../utils/menuTableSettings'
+// Gene - Dec, 15, 2026: import FormFieldsPopover and getConfigurableFormFields for per-form field visibility and archiving
+import FormFieldsPopover from './FormFieldsPopover.vue'
 import {
   resolveMenuTableKey,
   normalizeFieldKey,
-  decodeCrudDisabledFlags
+  decodeCrudDisabledFlags,
+  getConfigurableFormFields
 } from '../utils/menuTableSettings'
 import { WorkClockService } from '../services/workClocks'
 // import {
@@ -12753,14 +12822,42 @@ function isFieldDisabledInEdit(col) {
 }
 */
 // Gene - Nov, 28, 2026: Mark archived fields (unused in AppSheet) disabled in both Create and Edit dialogs while keeping existing Edit rules intact
+// function isArchivedField(col) {
+//   return isArchivedFormField(props.endpoint, col)
+// }
+//
+// function isFieldDisabledInCreate(col) {
+//   if (!col) return false
+//   if (isReadOnlyField(col)) return true
+//   if (isArchivedFormField(props.endpoint, col)) return true
+//   return false
+// }
+//
+// // Determine whether a field should be disabled / read-only in the Edit dialog
+// function isFieldDisabledInEdit(col) {
+//   if (!col) return false
+//   if (isReadOnlyField(col)) return true
+//   if (isArchivedFormField(props.endpoint, col)) return true
+//   // A Job Order belongs to the application it was raised from and to the
+//   // subscriber account it opened; re-pointing either on Update would orphan
+//   // the original record.
+//   if (isJobOrderEndpoint.value && ['applicationid', 'applicationidvalue', 'accountno'].includes(normalizeColKey(col))) return true
+//   if (isPaymentEndpoint.value) {
+//     const key = normalizeColKey(col)
+//     return !PAYMENT_EDITABLE_COLUMNS.has(key)
+//   }
+//   return false
+// }
+
+// Gene - Dec, 15, 2026: read runtime effectiveArchivedFieldSet so custom unarchived/archived fields behave properly
 function isArchivedField(col) {
-  return isArchivedFormField(props.endpoint, col)
+  return isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)
 }
 
 function isFieldDisabledInCreate(col) {
   if (!col) return false
   if (isReadOnlyField(col)) return true
-  if (isArchivedFormField(props.endpoint, col)) return true
+  if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return true
   return false
 }
 
@@ -12768,7 +12865,7 @@ function isFieldDisabledInCreate(col) {
 function isFieldDisabledInEdit(col) {
   if (!col) return false
   if (isReadOnlyField(col)) return true
-  if (isArchivedFormField(props.endpoint, col)) return true
+  if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return true
   // A Job Order belongs to the application it was raised from and to the
   // subscriber account it opened; re-pointing either on Update would orphan
   // the original record.
@@ -15023,16 +15120,33 @@ const formColumns = computed(() => {
     .filter(col => !isHiddenJobOrderFormField(col))
     .filter(col => !isHiddenWorkFormField(col))
 
-  const hiddenSet = rawFieldVisibility.value?.hiddenSet
+  // const hiddenSet = rawFieldVisibility.value?.hiddenSet
+  // let list = rawList
+  // if (hiddenSet && hiddenSet.size > 0) {
+  //   const requiredForCreate = new Set(resolveRequiredFields(props.endpoint, rawList, 'create'))
+  //   list = rawList.filter(col => requiredForCreate.has(col) || !hiddenSet.has(normalizeColKey(col)))
+  // }
+  //
+  // // If username field exists, inject email immediately after username for 2-column alignment
+  // const usernameIndex = list.findIndex(c => c.toLowerCase() === 'username')
+  // if (usernameIndex !== -1 && !list.some(c => c.toLowerCase() === 'email' || c.toLowerCase() === 'useremail')) {
+  //   list.splice(usernameIndex + 1, 0, 'email')
+  // }
+  // Gene - Dec, 15, 2026: filter Create/Edit form fields using dedicated form field rules instead of table column visibility
+  const formHiddenSet = effectiveFormFields.value?.hiddenSet
   let list = rawList
-  if (hiddenSet && hiddenSet.size > 0) {
-    const requiredForCreate = new Set(resolveRequiredFields(props.endpoint, rawList, 'create'))
-    list = rawList.filter(col => requiredForCreate.has(col) || !hiddenSet.has(normalizeColKey(col)))
+  if (formHiddenSet && formHiddenSet.size > 0) {
+    const filtered = rawList.filter(col => !formHiddenSet.has(normalizeColKey(col)))
+    list = filtered.length > 0 ? filtered : rawList.slice(0, 1)
   }
 
   // If username field exists, inject email immediately after username for 2-column alignment
   const usernameIndex = list.findIndex(c => c.toLowerCase() === 'username')
-  if (usernameIndex !== -1 && !list.some(c => c.toLowerCase() === 'email' || c.toLowerCase() === 'useremail')) {
+  if (
+    usernameIndex !== -1 &&
+    !list.some(c => c.toLowerCase() === 'email' || c.toLowerCase() === 'useremail') &&
+    !formHiddenSet?.has('email')
+  ) {
     list.splice(usernameIndex + 1, 0, 'email')
   }
 
@@ -15062,6 +15176,34 @@ const formColumns = computed(() => {
 
   return list
 })
+
+// Gene - Dec, 15, 2026: resolve per-table form field rules (active, archived, hidden) independently from table columns
+const rawFormCandidates = computed(() => {
+  const rawList = allRawColumns.value
+    .filter(col => !isAuditField(col))
+    .filter(col => !isHiddenJobOrderFormField(col))
+    .filter(col => !isHiddenWorkFormField(col))
+  const list = getConfigurableFormFields(props.endpoint, rawList)
+  const usernameIdx = list.findIndex(c => c.toLowerCase() === 'username')
+  if (usernameIdx !== -1 && !list.some(c => c.toLowerCase() === 'email' || c.toLowerCase() === 'useremail')) {
+    list.splice(usernameIdx + 1, 0, 'email')
+  }
+  return list
+})
+
+const effectiveFormFields = computed(() =>
+  menuTableSettingsStore.getFormFieldConfig({
+    endpoint: props.endpoint,
+    routePath: route.path,
+    allFields: rawFormCandidates.value
+  })
+)
+
+const effectiveArchivedFieldSet = computed(() => effectiveFormFields.value.archivedSet)
+
+const createRequiredFieldList = computed(() =>
+  resolveRequiredFields(props.endpoint, rawFormCandidates.value, 'create')
+)
 
 const SECTION_META = {
   profile: { icon: 'pi pi-user', badgeClass: 'text-primary' },
@@ -16576,12 +16718,30 @@ const canPinField = (col) => {
 }
 */
 // Gene - Nov, 28, 2026: Skip archived fields in pinnedFormColumns and disallow pinning archived fields into Quick Fields
+// const pinnedFormColumns = computed(() => {
+//   const cols = formColumns.value || []
+//   const out = []
+//   pinnedFields.value.forEach(p => {
+//     const match = cols.find(c => String(c).toLowerCase() === String(p).toLowerCase())
+//     if (match && !isArchivedFormField(props.endpoint, match) && !out.includes(match)) out.push(match)
+//   })
+//   return out
+// })
+// const isPinned = (col) => pinnedFormColumns.value.includes(col)
+// // The two stacked composites render their own labels and two inputs each, so
+// // they cannot be pinned as a unit.
+// const canPinField = (col) => {
+//   if (isArchivedFormField(props.endpoint, col)) return false
+//   const key = normalizeColKey(col)
+//   return key !== 'barangay1' && key !== 'visitwithother'
+// }
+// Gene - Dec, 15, 2026: evaluate quick field pins against runtime archived field rules
 const pinnedFormColumns = computed(() => {
   const cols = formColumns.value || []
   const out = []
   pinnedFields.value.forEach(p => {
     const match = cols.find(c => String(c).toLowerCase() === String(p).toLowerCase())
-    if (match && !isArchivedFormField(props.endpoint, match) && !out.includes(match)) out.push(match)
+    if (match && !isArchivedFormField(props.endpoint, match, effectiveArchivedFieldSet.value) && !out.includes(match)) out.push(match)
   })
   return out
 })
@@ -16589,7 +16749,7 @@ const isPinned = (col) => pinnedFormColumns.value.includes(col)
 // The two stacked composites render their own labels and two inputs each, so
 // they cannot be pinned as a unit.
 const canPinField = (col) => {
-  if (isArchivedFormField(props.endpoint, col)) return false
+  if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return false
   const key = normalizeColKey(col)
   return key !== 'barangay1' && key !== 'visitwithother'
 }
@@ -16776,21 +16936,127 @@ const baseFormSections = computed(() => {
     return buildServiceOrderSections(formColumns.value)
   }
   */
-  // Gene - Nov, 28, 2026: Move fields unused in AppSheet into a bottom collapsible Archive section for Applications, Job Orders, and Service Orders
+//   // Gene - Nov, 28, 2026: Move fields unused in AppSheet into a bottom collapsible Archive section for Applications, Job Orders, and Service Orders
+//   if (isApplicationEndpoint.value) {
+//     return partitionArchivedFormSections(buildApplicationSections(formColumns.value), props.endpoint)
+//   }
+//   if (isBillingEndpoint.value) {
+//     return buildBillingSections(formColumns.value)
+//   }
+//   if (isJobOrderEndpoint.value) {
+//     return partitionArchivedFormSections(buildJobOrderSections(formColumns.value), props.endpoint)
+//   }
+//   if (isLcpNapEndpoint.value) {
+//     return buildLcpNapSections(formColumns.value)
+//   }
+//   if (isServiceOrderEndpoint.value) {
+//     return partitionArchivedFormSections(buildServiceOrderSections(formColumns.value), props.endpoint)
+//   }
+//   if (isPlanEndpoint.value) {
+//     return buildPlanSections(formColumns.value)
+//   }
+//   if (isRouterEndpoint.value) {
+//     return buildRouterSections(formColumns.value)
+//   }
+//   if (isInvoiceEndpoint.value) {
+//     return buildInvoiceSections(formColumns.value)
+//   }
+//   if (isUserEndpoint.value) {
+//     return buildUserSections(formColumns.value)
+//   }
+//   if (isMenuEndpoint.value) {
+//     return buildMenuSections(formColumns.value)
+//   }
+//   if (isAccessLevelEndpoint.value) {
+//     return buildAccessLevelSections(formColumns.value)
+//   }
+//   if (isDiscountTypeEndpoint.value) {
+//     return buildDiscountTypeSections(formColumns.value)
+//   }
+//   if (isDiscountEndpoint.value) {
+//     return buildDiscountSections(formColumns.value)
+//   }
+//   if (isPaymentEndpoint.value) {
+//     return buildPaymentSections(formColumns.value)
+//   }
+//   // Gene - Nov 5, 2026: Form section builders for PaymentMethods and PaymentTypes under Transaction
+//   if (isPaymentMethodEndpoint.value) {
+//     return buildPaymentMethodSections(formColumns.value)
+//   }
+//   if (isPaymentTypeEndpoint.value) {
+//     return buildPaymentTypeSections(formColumns.value)
+//   }
+//   // Gene - Nov, 25, 2026: Use dedicated section builder for Status Create/Edit forms
+//   if (isStatusEndpoint.value) {
+//     return buildStatusSections(formColumns.value)
+//   }
+//   // Gene - Oct, 16, 2026: Use dedicated section builders for Promotions and Inventory endpoints
+//   if (isPromotionEndpoint.value) {
+//     return buildPromotionSections(formColumns.value)
+//   }
+//   if (isInventoryCategoryEndpoint.value) {
+//     return buildInventoryCategorySections(formColumns.value)
+//   }
+//   if (isInventoryItemEndpoint.value) {
+//     return buildInventoryItemSections(formColumns.value)
+//   }
+//   if (isInventoryLogEndpoint.value) {
+//     return buildInventoryLogSections(formColumns.value)
+//   }
+//
+//   const groups = {
+//     profile: [],
+//     plan: [],
+//     infra: [],
+//     network: [],
+//     ops: []
+//   }
+//
+//   formColumns.value.forEach(col => {
+//     const sec = getColumnSection(col)
+//     if (sec !== 'audit' && groups[sec]) {
+//       groups[sec].push(col)
+//     }
+//   })
+//
+//   // Ensure coordinate fields appear before address fields within groups
+//   Object.keys(groups).forEach(key => {
+//     groups[key].sort((a, b) => {
+//       const aIsCoord = getFieldType(a) === 'coordinates'
+//       const bIsCoord = getFieldType(b) === 'coordinates'
+//       if (aIsCoord && !bIsCoord) return -1
+//       if (!aIsCoord && bIsCoord) return 1
+//       return 0
+//     })
+//   })
+//
+//   return Object.keys(groups)
+//     .filter(key => groups[key].length > 0)
+//     .map(key => ({
+//       key,
+//       title: getSectionTitle(key),
+//       icon: SECTION_META[key]?.icon || 'pi pi-file',
+//       badgeClass: SECTION_META[key]?.badgeClass || 'text-secondary',
+//       columns: groups[key]
+//     }))
+
+  // Gene - Dec, 15, 2026: partition archived fields dynamically across every endpoint in Create/Edit forms
   if (isApplicationEndpoint.value) {
-    return partitionArchivedFormSections(buildApplicationSections(formColumns.value), props.endpoint)
+    return partitionArchivedFormSections(buildApplicationSections(formColumns.value), props.endpoint, effectiveArchivedFieldSet.value)
   }
+  if (isJobOrderEndpoint.value) {
+    return partitionArchivedFormSections(buildJobOrderSections(formColumns.value), props.endpoint, effectiveArchivedFieldSet.value)
+  }
+  if (isServiceOrderEndpoint.value) {
+    return partitionArchivedFormSections(buildServiceOrderSections(formColumns.value), props.endpoint, effectiveArchivedFieldSet.value)
+  }
+
+  const buildRemainingSections = () => {
   if (isBillingEndpoint.value) {
     return buildBillingSections(formColumns.value)
   }
-  if (isJobOrderEndpoint.value) {
-    return partitionArchivedFormSections(buildJobOrderSections(formColumns.value), props.endpoint)
-  }
   if (isLcpNapEndpoint.value) {
     return buildLcpNapSections(formColumns.value)
-  }
-  if (isServiceOrderEndpoint.value) {
-    return partitionArchivedFormSections(buildServiceOrderSections(formColumns.value), props.endpoint)
   }
   if (isPlanEndpoint.value) {
     return buildPlanSections(formColumns.value)
@@ -16819,18 +17085,15 @@ const baseFormSections = computed(() => {
   if (isPaymentEndpoint.value) {
     return buildPaymentSections(formColumns.value)
   }
-  // Gene - Nov 5, 2026: Form section builders for PaymentMethods and PaymentTypes under Transaction
   if (isPaymentMethodEndpoint.value) {
     return buildPaymentMethodSections(formColumns.value)
   }
   if (isPaymentTypeEndpoint.value) {
     return buildPaymentTypeSections(formColumns.value)
   }
-  // Gene - Nov, 25, 2026: Use dedicated section builder for Status Create/Edit forms
   if (isStatusEndpoint.value) {
     return buildStatusSections(formColumns.value)
   }
-  // Gene - Oct, 16, 2026: Use dedicated section builders for Promotions and Inventory endpoints
   if (isPromotionEndpoint.value) {
     return buildPromotionSections(formColumns.value)
   }
@@ -16844,41 +17107,43 @@ const baseFormSections = computed(() => {
     return buildInventoryLogSections(formColumns.value)
   }
 
-  const groups = {
-    profile: [],
-    plan: [],
-    infra: [],
-    network: [],
-    ops: []
+    const groups = {
+      profile: [],
+      plan: [],
+      infra: [],
+      network: [],
+      ops: []
+    }
+
+    formColumns.value.forEach(col => {
+      const sec = getColumnSection(col)
+      if (sec !== 'audit' && groups[sec]) {
+        groups[sec].push(col)
+      }
+    })
+
+    Object.keys(groups).forEach(key => {
+      groups[key].sort((a, b) => {
+        const aIsCoord = getFieldType(a) === 'coordinates'
+        const bIsCoord = getFieldType(b) === 'coordinates'
+        if (aIsCoord && !bIsCoord) return -1
+        if (!aIsCoord && bIsCoord) return 1
+        return 0
+      })
+    })
+
+    return Object.keys(groups)
+      .filter(key => groups[key].length > 0)
+      .map(key => ({
+        key,
+        title: getSectionTitle(key),
+        icon: SECTION_META[key]?.icon || 'pi pi-file',
+        badgeClass: SECTION_META[key]?.badgeClass || 'text-secondary',
+        columns: groups[key]
+      }))
   }
 
-  formColumns.value.forEach(col => {
-    const sec = getColumnSection(col)
-    if (sec !== 'audit' && groups[sec]) {
-      groups[sec].push(col)
-    }
-  })
-
-  // Ensure coordinate fields appear before address fields within groups
-  Object.keys(groups).forEach(key => {
-    groups[key].sort((a, b) => {
-      const aIsCoord = getFieldType(a) === 'coordinates'
-      const bIsCoord = getFieldType(b) === 'coordinates'
-      if (aIsCoord && !bIsCoord) return -1
-      if (!aIsCoord && bIsCoord) return 1
-      return 0
-    })
-  })
-
-  return Object.keys(groups)
-    .filter(key => groups[key].length > 0)
-    .map(key => ({
-      key,
-      title: getSectionTitle(key),
-      icon: SECTION_META[key]?.icon || 'pi pi-file',
-      badgeClass: SECTION_META[key]?.badgeClass || 'text-secondary',
-      columns: groups[key]
-    }))
+  return partitionArchivedFormSections(buildRemainingSections(), props.endpoint, effectiveArchivedFieldSet.value)
 })
 
 // Columns for View Details Modal ONLY (displays all record columns including server-side audit fields in audit section)
@@ -16898,9 +17163,15 @@ const viewFormColumns = computed(() => {
   // Gene - Nov, 14, 2026: Deduplicate redundant fields and exclude hidden Job Order form fields (Remarks, Status Remarks) from View Details modal
   keys = deduplicateColumns(keys).filter(col => !isHiddenJobOrderFormField(col))
 
-  const hiddenSet = rawFieldVisibility.value?.hiddenSet
-  if (hiddenSet && hiddenSet.size > 0) {
-    keys = keys.filter(col => normalizeColKey(col) === 'id' || !hiddenSet.has(normalizeColKey(col)))
+  // const hiddenSet = rawFieldVisibility.value?.hiddenSet
+  // if (hiddenSet && hiddenSet.size > 0) {
+  //   keys = keys.filter(col => normalizeColKey(col) === 'id' || !hiddenSet.has(normalizeColKey(col)))
+  // }
+  // Gene - Dec, 15, 2026: filter View Details fields using dedicated form field rules
+  const formHiddenSet = effectiveFormFields.value?.hiddenSet
+  if (formHiddenSet && formHiddenSet.size > 0) {
+    const filteredKeys = keys.filter(col => normalizeColKey(col) === 'id' || !formHiddenSet.has(normalizeColKey(col)))
+    if (filteredKeys.length > 0) keys = filteredKeys
   }
 
   const idIndex = keys.findIndex(k => k.toLowerCase() === 'id')
@@ -16933,25 +17204,135 @@ const viewFormSections = computed(() => {
     return buildServiceOrderSections(viewFormColumns.value, { includeAudit: true })
   }
   */
-  // Gene - Nov, 28, 2026: Mirror AppSheet active vs bottom collapsible Archive sections in View Details modal
+//   // Gene - Nov, 28, 2026: Mirror AppSheet active vs bottom collapsible Archive sections in View Details modal
+//   if (isApplicationEndpoint.value) {
+//     return partitionArchivedFormSections(buildApplicationSections(viewFormColumns.value, { includeAudit: true }), props.endpoint)
+//   }
+//   if (isBillingEndpoint.value) {
+//     return buildBillingSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   // Gene - Nov, 25, 2026: Organize flattened RadiusUser (Subscribers) records into structured sections in View Details modal
+//   if (isRadiusUserEndpoint.value) {
+//     return buildRadiusUserSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isJobOrderEndpoint.value) {
+//     return partitionArchivedFormSections(buildJobOrderSections(viewFormColumns.value, { includeAudit: true }), props.endpoint)
+//   }
+//   if (isLcpNapEndpoint.value) {
+//     return buildLcpNapSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isServiceOrderEndpoint.value) {
+//     return partitionArchivedFormSections(buildServiceOrderSections(viewFormColumns.value, { includeAudit: true }), props.endpoint)
+//   }
+//   if (isPlanEndpoint.value) {
+//     return buildPlanSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isRouterEndpoint.value) {
+//     return buildRouterSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isInvoiceEndpoint.value) {
+//     return buildInvoiceSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isUserEndpoint.value) {
+//     return buildUserSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isMenuEndpoint.value) {
+//     return buildMenuSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isAccessLevelEndpoint.value) {
+//     return buildAccessLevelSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isDiscountTypeEndpoint.value) {
+//     return buildDiscountTypeSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isDiscountEndpoint.value) {
+//     return buildDiscountSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isPaymentEndpoint.value) {
+//     return buildPaymentSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   // Gene - Nov 5, 2026: View modal section builders for PaymentMethods and PaymentTypes
+//   if (isPaymentMethodEndpoint.value) {
+//     return buildPaymentMethodSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isPaymentTypeEndpoint.value) {
+//     return buildPaymentTypeSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   // Gene - Nov, 25, 2026: Use dedicated section builder for Status View Details modal (audit includes id and code)
+//   if (isStatusEndpoint.value) {
+//     return buildStatusSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   // Gene - Oct, 16, 2026: Use dedicated section builders for Promotions and Inventory endpoints in View modal
+//   if (isPromotionEndpoint.value) {
+//     return buildPromotionSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isInventoryCategoryEndpoint.value) {
+//     return buildInventoryCategorySections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isInventoryItemEndpoint.value) {
+//     return buildInventoryItemSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//   if (isInventoryLogEndpoint.value) {
+//     return buildInventoryLogSections(viewFormColumns.value, { includeAudit: true })
+//   }
+//
+//   const groups = {
+//     profile: [],
+//     plan: [],
+//     infra: [],
+//     network: [],
+//     ops: [],
+//     audit: []
+//   }
+//
+//   viewFormColumns.value.forEach(col => {
+//     const sec = getColumnSection(col)
+//     if (groups[sec]) {
+//       groups[sec].push(col)
+//     }
+//   })
+//
+//   // Ensure coordinate fields appear before address fields within groups
+//   Object.keys(groups).forEach(key => {
+//     groups[key].sort((a, b) => {
+//       const aIsCoord = getFieldType(a) === 'coordinates'
+//       const bIsCoord = getFieldType(b) === 'coordinates'
+//       if (aIsCoord && !bIsCoord) return -1
+//       if (!aIsCoord && bIsCoord) return 1
+//       return 0
+//     })
+//   })
+//
+//   return Object.keys(groups)
+//     .filter(key => groups[key].length > 0)
+//     .map(key => ({
+//       key,
+//       title: getSectionTitle(key),
+//       icon: SECTION_META[key]?.icon || 'pi pi-file',
+//       badgeClass: SECTION_META[key]?.badgeClass || 'text-secondary',
+//       columns: groups[key]
+//     }))
+
+  // Gene - Dec, 15, 2026: partition archived fields dynamically across every endpoint in View Details modal
   if (isApplicationEndpoint.value) {
-    return partitionArchivedFormSections(buildApplicationSections(viewFormColumns.value, { includeAudit: true }), props.endpoint)
+    return partitionArchivedFormSections(buildApplicationSections(viewFormColumns.value, { includeAudit: true }), props.endpoint, effectiveArchivedFieldSet.value)
   }
+  if (isJobOrderEndpoint.value) {
+    return partitionArchivedFormSections(buildJobOrderSections(viewFormColumns.value, { includeAudit: true }), props.endpoint, effectiveArchivedFieldSet.value)
+  }
+  if (isServiceOrderEndpoint.value) {
+    return partitionArchivedFormSections(buildServiceOrderSections(viewFormColumns.value, { includeAudit: true }), props.endpoint, effectiveArchivedFieldSet.value)
+  }
+
+  const buildRemainingViewSections = () => {
   if (isBillingEndpoint.value) {
     return buildBillingSections(viewFormColumns.value, { includeAudit: true })
   }
-  // Gene - Nov, 25, 2026: Organize flattened RadiusUser (Subscribers) records into structured sections in View Details modal
   if (isRadiusUserEndpoint.value) {
     return buildRadiusUserSections(viewFormColumns.value, { includeAudit: true })
   }
-  if (isJobOrderEndpoint.value) {
-    return partitionArchivedFormSections(buildJobOrderSections(viewFormColumns.value, { includeAudit: true }), props.endpoint)
-  }
   if (isLcpNapEndpoint.value) {
     return buildLcpNapSections(viewFormColumns.value, { includeAudit: true })
-  }
-  if (isServiceOrderEndpoint.value) {
-    return partitionArchivedFormSections(buildServiceOrderSections(viewFormColumns.value, { includeAudit: true }), props.endpoint)
   }
   if (isPlanEndpoint.value) {
     return buildPlanSections(viewFormColumns.value, { includeAudit: true })
@@ -16980,18 +17361,15 @@ const viewFormSections = computed(() => {
   if (isPaymentEndpoint.value) {
     return buildPaymentSections(viewFormColumns.value, { includeAudit: true })
   }
-  // Gene - Nov 5, 2026: View modal section builders for PaymentMethods and PaymentTypes
   if (isPaymentMethodEndpoint.value) {
     return buildPaymentMethodSections(viewFormColumns.value, { includeAudit: true })
   }
   if (isPaymentTypeEndpoint.value) {
     return buildPaymentTypeSections(viewFormColumns.value, { includeAudit: true })
   }
-  // Gene - Nov, 25, 2026: Use dedicated section builder for Status View Details modal (audit includes id and code)
   if (isStatusEndpoint.value) {
     return buildStatusSections(viewFormColumns.value, { includeAudit: true })
   }
-  // Gene - Oct, 16, 2026: Use dedicated section builders for Promotions and Inventory endpoints in View modal
   if (isPromotionEndpoint.value) {
     return buildPromotionSections(viewFormColumns.value, { includeAudit: true })
   }
@@ -17005,42 +17383,44 @@ const viewFormSections = computed(() => {
     return buildInventoryLogSections(viewFormColumns.value, { includeAudit: true })
   }
 
-  const groups = {
-    profile: [],
-    plan: [],
-    infra: [],
-    network: [],
-    ops: [],
-    audit: []
+    const groups = {
+      profile: [],
+      plan: [],
+      infra: [],
+      network: [],
+      ops: [],
+      audit: []
+    }
+
+    viewFormColumns.value.forEach(col => {
+      const sec = getColumnSection(col)
+      if (groups[sec]) {
+        groups[sec].push(col)
+      }
+    })
+
+    Object.keys(groups).forEach(key => {
+      groups[key].sort((a, b) => {
+        const aIsCoord = getFieldType(a) === 'coordinates'
+        const bIsCoord = getFieldType(b) === 'coordinates'
+        if (aIsCoord && !bIsCoord) return -1
+        if (!aIsCoord && bIsCoord) return 1
+        return 0
+      })
+    })
+
+    return Object.keys(groups)
+      .filter(key => groups[key].length > 0)
+      .map(key => ({
+        key,
+        title: getSectionTitle(key),
+        icon: SECTION_META[key]?.icon || 'pi pi-file',
+        badgeClass: SECTION_META[key]?.badgeClass || 'text-secondary',
+        columns: groups[key]
+      }))
   }
 
-  viewFormColumns.value.forEach(col => {
-    const sec = getColumnSection(col)
-    if (groups[sec]) {
-      groups[sec].push(col)
-    }
-  })
-
-  // Ensure coordinate fields appear before address fields within groups
-  Object.keys(groups).forEach(key => {
-    groups[key].sort((a, b) => {
-      const aIsCoord = getFieldType(a) === 'coordinates'
-      const bIsCoord = getFieldType(b) === 'coordinates'
-      if (aIsCoord && !bIsCoord) return -1
-      if (!aIsCoord && bIsCoord) return 1
-      return 0
-    })
-  })
-
-  return Object.keys(groups)
-    .filter(key => groups[key].length > 0)
-    .map(key => ({
-      key,
-      title: getSectionTitle(key),
-      icon: SECTION_META[key]?.icon || 'pi pi-file',
-      badgeClass: SECTION_META[key]?.badgeClass || 'text-secondary',
-      columns: groups[key]
-    }))
+  return partitionArchivedFormSections(buildRemainingViewSections(), props.endpoint, effectiveArchivedFieldSet.value)
 })
 
 // Gene - Dec, 12, 2026: share export formatting and fetch up to 500 matching rows for v2 paged tables
@@ -19737,20 +20117,35 @@ const isFieldRequired = (col, scope = 'create') => {
 const eitherOrGroups = computed(() => resolveEitherOrGroups(props.endpoint, formColumns.value))
 */
 // Gene - Nov, 28, 2026: Archived fields are disabled and never required or part of either-or validation groups
+// const isFieldRequired = (col, scope = 'create') => {
+//   if (scope === 'edit' && isFieldDisabledInEdit(col)) return false
+//   if (isReadOnlyField(col)) return false
+//   if (isArchivedFormField(props.endpoint, col)) return false
+//   if (!requiredColumns.value.has(col)) return false
+//   // A toggle always holds a boolean, so it can never be "missing".
+//   if (getFieldType(col) === 'toggle') return false
+//   return true
+// }
+//
+// // Either-or groups: at least one member of each group must be filled, but no
+// // member is individually required (Applications: proofOfBilling OR
+// // documentPicture, matching the user website's registration wizard).
+// const eitherOrGroups = computed(() => resolveEitherOrGroups(props.endpoint, filterNonArchivedColumns(props.endpoint, formColumns.value)))
+
+// Gene - Dec, 15, 2026: check runtime effectiveArchivedFieldSet for required and either-or checks
 const isFieldRequired = (col, scope = 'create') => {
   if (scope === 'edit' && isFieldDisabledInEdit(col)) return false
   if (isReadOnlyField(col)) return false
-  if (isArchivedFormField(props.endpoint, col)) return false
+  if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return false
   if (!requiredColumns.value.has(col)) return false
   // A toggle always holds a boolean, so it can never be "missing".
   if (getFieldType(col) === 'toggle') return false
   return true
 }
 
-// Either-or groups: at least one member of each group must be filled, but no
-// member is individually required (Applications: proofOfBilling OR
-// documentPicture, matching the user website's registration wizard).
-const eitherOrGroups = computed(() => resolveEitherOrGroups(props.endpoint, filterNonArchivedColumns(props.endpoint, formColumns.value)))
+const eitherOrGroups = computed(() =>
+  resolveEitherOrGroups(props.endpoint, filterNonArchivedColumns(props.endpoint, formColumns.value, effectiveArchivedFieldSet.value))
+)
 
 const eitherOrGroupFor = (col) => eitherOrGroups.value.find(group => group.includes(col)) || null
 
@@ -20034,7 +20429,9 @@ const validateRequired = (scope) => {
     }
 
     // Gene - Nov, 28, 2026: Skip format validation on disabled archived fields so legacy archived values never block saving
-    if (isArchivedFormField(props.endpoint, col)) return
+    // if (isArchivedFormField(props.endpoint, col)) return
+    // Gene - Dec, 15, 2026: skip format validation using runtime effectiveArchivedFieldSet
+    if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return
 
     // 2. Phone validation (for required phone fields or optional phone fields if populated)
     if (type === 'phone' && !isBlank(val)) {
@@ -25512,8 +25909,14 @@ const saveEdit = async () => {
       }
     })
     // Gene - Nov, 28, 2026: Also preserve stacked/paired archived columns (barangay2, userEmail) from original snapshot when disabled
+    // ;['barangay2', 'userEmail'].forEach(pairedCol => {
+    //   if (isArchivedFormField(props.endpoint, pairedCol) && editBaseSnapshot.value && editBaseSnapshot.value[pairedCol] !== undefined) {
+    //     payload[pairedCol] = editBaseSnapshot.value[pairedCol]
+    //   }
+    // })
+    // Gene - Dec, 15, 2026: preserve paired archived fields using runtime effectiveArchivedFieldSet
     ;['barangay2', 'userEmail'].forEach(pairedCol => {
-      if (isArchivedFormField(props.endpoint, pairedCol) && editBaseSnapshot.value && editBaseSnapshot.value[pairedCol] !== undefined) {
+      if (isArchivedFormField(props.endpoint, pairedCol, effectiveArchivedFieldSet.value) && editBaseSnapshot.value && editBaseSnapshot.value[pairedCol] !== undefined) {
         payload[pairedCol] = editBaseSnapshot.value[pairedCol]
       }
     })
@@ -28500,9 +28903,15 @@ const isMenuLinked = (menuRow) => {
  */
 const writeWithRouteCasingFallback = CrudService.requestWithRouteFallback
 
+// const MENU_CRUD_PILLS = [
+//   { key: 'add', short: 'A', label: 'Add' },
+//   { key: 'edit', short: 'E', label: 'Edit' },
+//   { key: 'delete', short: 'D', label: 'Delete' }
+// ]
+// Gene - Dec, 15, 2026: show U / Update on the inline permission pill while keeping edit as the stored key
 const MENU_CRUD_PILLS = [
   { key: 'add', short: 'A', label: 'Add' },
-  { key: 'edit', short: 'E', label: 'Edit' },
+  { key: 'edit', short: 'U', label: 'Update' },
   { key: 'delete', short: 'D', label: 'Delete' }
 ]
 const savingMenuCrudKey = ref(null)
@@ -28551,10 +28960,18 @@ const toggleMenuRowCrudPerm = async (menuRow, action) => {
   savingMenuCrudKey.value = busyKey
   try {
     await menuTableSettingsStore.saveCrudPermission(accId, tableKey, next)
+    // toast.add({
+    //   severity: 'success',
+    //   summary: 'Table Permission Updated',
+    //   detail: `${menuRow.name || tableKey}: ${action.toUpperCase()} ${next[action] ? 'enabled' : 'disabled'}.`,
+    //   life: 2500
+    // })
+    // Gene - Dec, 15, 2026: display Update instead of Edit in the permission toggle toast
+    const actionLabel = (MENU_CRUD_PILLS.find((p) => p.key === action)?.label || action).toUpperCase()
     toast.add({
       severity: 'success',
       summary: 'Table Permission Updated',
-      detail: `${menuRow.name || tableKey}: ${action.toUpperCase()} ${next[action] ? 'enabled' : 'disabled'}.`,
+      detail: `${menuRow.name || tableKey}: ${actionLabel} ${next[action] ? 'enabled' : 'disabled'}.`,
       life: 2500
     })
   } catch (err) {

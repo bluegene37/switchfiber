@@ -90,27 +90,111 @@ export const ARCHIVED_FORM_FIELDS_BY_ENDPOINT = {
 
 const EMPTY_FIELD_SET = new Set()
 
-export function getArchivedFieldSet(endpoint) {
+// export function getArchivedFieldSet(endpoint) {
+//   const key = normalizeArchiveEndpoint(endpoint)
+//   return ARCHIVED_FORM_FIELDS_BY_ENDPOINT[key] || EMPTY_FIELD_SET
+// }
+//
+// export function isArchivedFormField(endpoint, col) {
+//   const archivedSet = getArchivedFieldSet(endpoint)
+//   if (!archivedSet.size || !col) return false
+//   return archivedSet.has(normalizeArchiveColKey(col))
+// }
+//
+// export function filterNonArchivedColumns(endpoint, cols = []) {
+//   const list = Array.isArray(cols) ? cols : []
+//   const archivedSet = getArchivedFieldSet(endpoint)
+//   if (!archivedSet.size) return list
+//   return list.filter(col => !archivedSet.has(normalizeArchiveColKey(col)))
+// }
+//
+// export function partitionArchivedFormSections(sections = [], endpoint) {
+//   if (!Array.isArray(sections) || sections.length === 0) return Array.isArray(sections) ? sections : []
+//   const archivedSet = getArchivedFieldSet(endpoint)
+//   if (!archivedSet.size) return sections
+//
+//   const activeSections = []
+//   const auditSections = []
+//   const archivedCols = []
+//   const seenArchived = new Set()
+//
+//   sections.forEach(sec => {
+//     if (!sec) return
+//     if (sec.key === 'audit') {
+//       auditSections.push(sec)
+//       return
+//     }
+//     if (sec.key === ARCHIVED_SECTION_KEY || sec.isArchived) {
+//       ;(sec.columns || []).forEach(col => {
+//         const key = normalizeArchiveColKey(col)
+//         if (!seenArchived.has(key)) {
+//           seenArchived.add(key)
+//           archivedCols.push(col)
+//         }
+//       })
+//       return
+//     }
+//
+//     const activeCols = []
+//     ;(sec.columns || []).forEach(col => {
+//       const key = normalizeArchiveColKey(col)
+//       if (archivedSet.has(key)) {
+//         if (!seenArchived.has(key)) {
+//           seenArchived.add(key)
+//           archivedCols.push(col)
+//         }
+//       } else {
+//         activeCols.push(col)
+//       }
+//     })
+//
+//     if (activeCols.length > 0) {
+//       activeSections.push({ ...sec, columns: activeCols })
+//     }
+//   })
+//
+//   if (archivedCols.length === 0) {
+//     return [...activeSections, ...auditSections]
+//   }
+//
+//   return [
+//     ...activeSections,
+//     {
+//       key: ARCHIVED_SECTION_KEY,
+//       title: 'Archived Fields (Unused in AppSheet)',
+//       icon: 'pi pi-box',
+//       badgeClass: 'text-secondary',
+//       isArchived: true,
+//       collapsible: true,
+//       columns: archivedCols
+//     },
+//     ...auditSections
+//   ]
+// }
+
+// Gene - Dec, 15, 2026: allow runtime archived field overrides for any endpoint
+export function getArchivedFieldSet(endpoint, customArchivedSet = null) {
+  if (customArchivedSet instanceof Set) return customArchivedSet
   const key = normalizeArchiveEndpoint(endpoint)
   return ARCHIVED_FORM_FIELDS_BY_ENDPOINT[key] || EMPTY_FIELD_SET
 }
 
-export function isArchivedFormField(endpoint, col) {
-  const archivedSet = getArchivedFieldSet(endpoint)
+export function isArchivedFormField(endpoint, col, customArchivedSet = null) {
+  const archivedSet = getArchivedFieldSet(endpoint, customArchivedSet)
   if (!archivedSet.size || !col) return false
   return archivedSet.has(normalizeArchiveColKey(col))
 }
 
-export function filterNonArchivedColumns(endpoint, cols = []) {
+export function filterNonArchivedColumns(endpoint, cols = [], customArchivedSet = null) {
   const list = Array.isArray(cols) ? cols : []
-  const archivedSet = getArchivedFieldSet(endpoint)
+  const archivedSet = getArchivedFieldSet(endpoint, customArchivedSet)
   if (!archivedSet.size) return list
   return list.filter(col => !archivedSet.has(normalizeArchiveColKey(col)))
 }
 
-export function partitionArchivedFormSections(sections = [], endpoint) {
+export function partitionArchivedFormSections(sections = [], endpoint, customArchivedSet = null) {
   if (!Array.isArray(sections) || sections.length === 0) return Array.isArray(sections) ? sections : []
-  const archivedSet = getArchivedFieldSet(endpoint)
+  const archivedSet = getArchivedFieldSet(endpoint, customArchivedSet)
   if (!archivedSet.size) return sections
 
   const activeSections = []
@@ -161,7 +245,7 @@ export function partitionArchivedFormSections(sections = [], endpoint) {
     ...activeSections,
     {
       key: ARCHIVED_SECTION_KEY,
-      title: 'Archived Fields (Unused in AppSheet)',
+      title: 'Archived Fields',
       icon: 'pi pi-box',
       badgeClass: 'text-secondary',
       isArchived: true,

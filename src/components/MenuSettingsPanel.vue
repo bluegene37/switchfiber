@@ -9,13 +9,26 @@
           </div>
           <div>
             <h5 class="fw-bold text-body mb-1">Menu Table &amp; Field Settings</h5>
+            <!--
             <p class="small text-secondary mb-0">
               Control Add/Edit/Delete per menu table by access level, and hide or show fields globally or per user.
+            </p>
+            -->
+            <!-- Gene - Dec, 15, 2026: label Edit permission as Update in menu settings description -->
+            <!--
+            <p class="small text-secondary mb-0">
+              Control Add/Update/Delete per menu table by access level, and hide or show fields globally or per user.
+            </p>
+            -->
+            <!-- Gene - Dec, 15, 2026: update subtitle to cover table columns and form field archiving/visibility -->
+            <p class="small text-secondary mb-0">
+              Control Add/Update/Delete per menu table, choose table columns, and show, archive, or hide form fields.
             </p>
           </div>
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
+          <!--
           <button
             v-if="canManageGlobalMenuSettings"
             type="button"
@@ -25,6 +38,18 @@
           >
             <i class="pi pi-shield me-1.5"></i>Table Permissions (A/E/D)
           </button>
+          -->
+          <!-- Gene - Dec, 15, 2026: rename Table Permissions tab from A/E/D to A/U/D -->
+          <button
+            v-if="canManageGlobalMenuSettings"
+            type="button"
+            class="btn btn-sm rounded-3 px-3 fw-semibold"
+            :class="activeTab === 'permissions' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            @click="activeTab = 'permissions'"
+          >
+            <i class="pi pi-shield me-1.5"></i>Table Permissions (A/U/D)
+          </button>
+          <!--
           <button
             type="button"
             class="btn btn-sm rounded-3 px-3 fw-semibold"
@@ -32,6 +57,24 @@
             @click="activeTab = 'fields'"
           >
             <i class="pi pi-eye me-1.5"></i>Field Visibility (Hide / Show)
+          </button>
+          -->
+          <!-- Gene - Dec, 15, 2026: distinguish Table Columns visibility from the new Form Fields customization tab -->
+          <button
+            type="button"
+            class="btn btn-sm rounded-3 px-3 fw-semibold"
+            :class="activeTab === 'fields' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            @click="activeTab = 'fields'"
+          >
+            <i class="pi pi-eye me-1.5"></i>Table Columns (Hide / Show)
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm rounded-3 px-3 fw-semibold sfa-tracker-menu-settings-form-fields-tab"
+            :class="activeTab === 'form-fields' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            @click="activeTab = 'form-fields'"
+          >
+            <i class="pi pi-sliders-h me-1.5"></i>Form Fields (Active / Archive / Hide)
           </button>
         </div>
       </div>
@@ -67,7 +110,9 @@
           role="status"
         >
           <i class="pi pi-lock flex-shrink-0"></i>
-          <span><strong>Super Admin</strong> always has full Add, Edit, and Delete access across all menu tables.</span>
+          <!-- <span><strong>Super Admin</strong> always has full Add, Edit, and Delete access across all menu tables.</span> -->
+          <!-- Gene - Dec, 15, 2026: use Update wording in Super Admin notice -->
+          <span><strong>Super Admin</strong> always has full Add, Update, and Delete access across all menu tables.</span>
         </div>
 
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -110,7 +155,9 @@
               <tr>
                 <th>Menu / Table</th>
                 <th class="text-center" style="width: 96px;">Add</th>
-                <th class="text-center" style="width: 96px;">Edit</th>
+                <!-- <th class="text-center" style="width: 96px;">Edit</th> -->
+                <!-- Gene - Dec, 15, 2026: rename Edit column header to Update -->
+                <th class="text-center" style="width: 96px;">Update</th>
                 <th class="text-center" style="width: 96px;">Delete</th>
                 <th class="text-center" style="width: 110px;">Mode</th>
               </tr>
@@ -132,10 +179,19 @@
                   />
                 </td>
                 <td class="text-center">
+                  <!--
                   <ToggleSwitch
                     :modelValue="getDraftCrudPerm(entry.key).edit"
                     :disabled="isSelectedLevelSuperAdmin"
                     :aria-label="`Allow Edit on ${entry.label}`"
+                    @update:modelValue="(val) => setDraftCrudPerm(entry.key, 'edit', val)"
+                  />
+                  -->
+                  <!-- Gene - Dec, 15, 2026: update aria-label to Allow Update while keeping edit key -->
+                  <ToggleSwitch
+                    :modelValue="getDraftCrudPerm(entry.key).edit"
+                    :disabled="isSelectedLevelSuperAdmin"
+                    :aria-label="`Allow Update on ${entry.label}`"
                     @update:modelValue="(val) => setDraftCrudPerm(entry.key, 'edit', val)"
                   />
                 </td>
@@ -159,7 +215,9 @@
       </div>
 
       <!-- TAB 2: Simple Field Visibility (Global / Per User / Always Override) -->
-      <div v-else class="pt-3 d-flex flex-column gap-3">
+      <!-- <div v-else class="pt-3 d-flex flex-column gap-3"> -->
+      <!-- Gene - Dec, 15, 2026: scope Tab 2 explicitly to fields so Tab 3 can manage form fields -->
+      <div v-else-if="activeTab === 'fields'" class="pt-3 d-flex flex-column gap-3">
         <div class="row g-3">
           <div class="col-12 col-md-5">
             <label class="form-label small fw-semibold text-secondary mb-1">1. Menu Table</label>
@@ -315,6 +373,225 @@
           </div>
         </div>
       </div>
+
+      <!-- TAB 3: Form Fields (Active / Archive / Hide across Global / Per User / Always Override) -->
+      <!-- Gene - Dec, 15, 2026: allow showing, archiving, and hiding form fields per table and scope -->
+      <div v-else-if="activeTab === 'form-fields'" class="pt-3 d-flex flex-column gap-3 sfa-tracker-menu-settings-form-fields-panel">
+        <div class="row g-3">
+          <div class="col-12 col-md-5">
+            <label class="form-label small fw-semibold text-secondary mb-1">1. Menu Table</label>
+            <Select
+              v-model="selectedFormTableKey"
+              :options="tableSelectOptions"
+              optionLabel="label"
+              optionValue="value"
+              filter
+              placeholder="Choose menu table..."
+              class="w-100"
+            />
+          </div>
+
+          <div class="col-12 col-md-7">
+            <label class="form-label small fw-semibold text-secondary mb-1">2. Rule Scope</label>
+            <div v-if="canManageGlobalMenuSettings" class="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedFormScope === 'global' ? 'btn-primary text-white' : 'btn-light border text-secondary'"
+                @click="selectedFormScope = 'global'"
+              >
+                Global (All Users)
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedFormScope === 'user' ? 'btn-primary text-white' : 'btn-light border text-secondary'"
+                @click="selectedFormScope = 'user'"
+              >
+                Per User
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedFormScope === 'override' ? 'btn-warning text-dark' : 'btn-light border text-secondary'"
+                @click="selectedFormScope = 'override'"
+              >
+                Always Override (Specific User)
+              </button>
+            </div>
+            <div v-else class="d-flex align-items-center gap-2 pt-1">
+              <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-3 py-1.5">
+                My Form Fields (Per User)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-if="canManageGlobalMenuSettings && (selectedFormScope === 'user' || selectedFormScope === 'override')"
+          class="row g-3 align-items-end"
+        >
+          <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold text-secondary mb-1">Target User</label>
+            <Select
+              v-model="selectedFormTargetUserId"
+              :options="userOptions"
+              optionLabel="label"
+              optionValue="value"
+              filter
+              placeholder="Select a specific user..."
+              :loading="loadingUsers"
+              class="w-100"
+            />
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="small text-secondary pb-2">
+              Precedence: <strong>Always Override &rarr; Per User &rarr; Global &rarr; Built-in Defaults</strong>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-if="isFormFieldEditingLockedByOverride"
+          class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 mb-0 small rounded-3"
+          role="status"
+        >
+          <i class="pi pi-lock flex-shrink-0"></i>
+          <span><strong>Locked by Admin Override:</strong> An administrator has set an Always Override form field rule for your account on this table.</span>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <InputText
+              v-model="formFieldSearch"
+              placeholder="Search form fields..."
+              class="p-inputtext-sm"
+              style="width: 210px;"
+            />
+            <div class="d-flex align-items-center gap-1 flex-wrap">
+              <button
+                v-for="pill in formStateFilterPills"
+                :key="pill.value"
+                type="button"
+                class="btn btn-sm rounded-pill px-2.5 py-0.5 border"
+                style="font-size: 0.72rem;"
+                :class="formStateFilter === pill.value ? 'btn-dark text-white border-dark' : 'btn-light text-secondary'"
+                @click="formStateFilter = pill.value"
+              >{{ pill.label }} ({{ pill.count }})</button>
+            </div>
+            <span class="badge bg-body-secondary text-secondary rounded-pill px-2.5 py-1">
+              Active rule source: {{ effectiveFormPreview.source }}
+            </span>
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <Button
+              label="Show All Active"
+              size="small"
+              outlined
+              severity="secondary"
+              :disabled="isFormFieldEditingLockedByOverride || needsFormUserSelection || isSaving"
+              @click="showAllDraftFormFields"
+            />
+            <Button
+              label="Reset Scope"
+              size="small"
+              outlined
+              severity="secondary"
+              :disabled="isFormFieldEditingLockedByOverride || needsFormUserSelection || isSaving"
+              @click="resetFormFieldScope"
+            />
+            <!--
+            <Button
+              label="Save Form Fields"
+              icon="pi pi-save"
+              size="small"
+              :loading="isSaving"
+              :disabled="isFormFieldEditingLockedByOverride || needsFormUserSelection || isApiDown"
+              @click="saveFormFieldSettings"
+            />
+            -->
+            <!-- Gene - Dec, 15, 2026: allow per-user form field fallback when API is offline -->
+            <Button
+              label="Save Form Fields"
+              icon="pi pi-save"
+              size="small"
+              :loading="isSaving"
+              :disabled="isFormFieldEditingLockedByOverride || needsFormUserSelection || (canManageGlobalMenuSettings && selectedFormScope !== 'user' && isApiDown)"
+              @click="saveFormFieldSettings"
+            />
+          </div>
+        </div>
+
+        <div
+          v-if="needsFormUserSelection"
+          class="p-4 text-center border rounded-3 bg-body-tertiary text-secondary small"
+        >
+          Select a user above to view and customize their form field rules.
+        </div>
+
+        <div v-else class="row g-2">
+          <div
+            v-if="filteredAvailableFormFields.length === 0"
+            class="col-12"
+          >
+            <div class="p-4 text-center border rounded-3 bg-body-tertiary text-secondary small">
+              No form fields match your current filter.
+            </div>
+          </div>
+          <div
+            v-for="field in filteredAvailableFormFields"
+            :key="field"
+            class="col-12 col-lg-6"
+          >
+            <div class="border rounded-3 px-3 py-2 d-flex align-items-center justify-content-between gap-2 bg-body-tertiary">
+              <div class="min-w-0">
+                <div class="d-flex align-items-center gap-1.5">
+                  <span class="small fw-semibold text-body text-truncate">{{ humanizeFieldLabel(field) }}</span>
+                  <span
+                    v-if="formRequiredNormSet.has(normalizeFieldKey(field))"
+                    class="badge bg-info bg-opacity-15 text-info-emphasis rounded-pill px-1.5 py-0"
+                    style="font-size: 0.62rem;"
+                  >Required</span>
+                  <span
+                    v-if="effectiveFormPreview.defaultArchivedSet.has(normalizeFieldKey(field))"
+                    class="badge bg-warning bg-opacity-15 text-warning-emphasis rounded-pill px-1.5 py-0"
+                    style="font-size: 0.62rem;"
+                  >Default Archived</span>
+                </div>
+                <div class="font-monospace text-secondary text-truncate" style="font-size: 0.7rem;">{{ field }}</div>
+              </div>
+
+              <div class="btn-group btn-group-sm flex-shrink-0" role="group" :aria-label="`Form field state for ${humanizeFieldLabel(field)}`">
+                <button
+                  type="button"
+                  class="btn px-2 py-1 border"
+                  style="font-size: 0.72rem;"
+                  :class="getDraftFormFieldState(field) === 'active' ? 'bg-success bg-opacity-15 text-success border-success border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
+                  :disabled="isFormFieldEditingLockedByOverride"
+                  @click="setDraftFormFieldState(field, 'active')"
+                >Active</button>
+                <button
+                  type="button"
+                  class="btn px-2 py-1 border"
+                  style="font-size: 0.72rem;"
+                  :class="getDraftFormFieldState(field) === 'archived' ? 'bg-warning bg-opacity-20 text-warning-emphasis border-warning border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
+                  :disabled="isFormFieldEditingLockedByOverride"
+                  @click="setDraftFormFieldState(field, 'archived')"
+                >Archive</button>
+                <button
+                  type="button"
+                  class="btn px-2 py-1 border"
+                  style="font-size: 0.72rem;"
+                  :class="getDraftFormFieldState(field) === 'hidden' ? 'bg-danger bg-opacity-15 text-danger border-danger border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
+                  :disabled="isFormFieldEditingLockedByOverride"
+                  @click="setDraftFormFieldState(field, 'hidden')"
+                >Hide</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -327,6 +604,8 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { EndpointColumns } from '../models/columns'
+// Gene - Dec, 15, 2026: import required field resolver and form field helpers for Tab 3
+import { resolveRequiredFields } from '../models/requiredFields'
 import { AccessLevelService } from '../services/accessLevels'
 import { UserService } from '../services/users'
 import { useAuthStore } from '../stores/auth'
@@ -334,12 +613,23 @@ import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 import { usePermissions, isApiDown } from '../composables/usePermissions'
 import { isSuperAdminAccessLevel } from '../constants/accessLevelCatalog'
 import { isSuperAdminName } from '../constants/menuCatalog'
+// import {
+//   MENU_TABLE_CATALOG,
+//   decodeCrudDisabledFlags,
+//   getDefaultColumnsForTable,
+//   getMenuTableEntry,
+//   normalizeFieldKey
+// } from '../utils/menuTableSettings'
 import {
   MENU_TABLE_CATALOG,
+  buildFormFieldRuleDiff,
   decodeCrudDisabledFlags,
+  getConfigurableFormFields,
   getDefaultColumnsForTable,
   getMenuTableEntry,
-  normalizeFieldKey
+  hasFormRuleEntries,
+  normalizeFieldKey,
+  resolveEffectiveFormFieldConfig
 } from '../utils/menuTableSettings'
 
 const TEAM_FALLBACK_FIELDS = ['id', 'name', 'teamType', 'description', 'isActive']
@@ -451,10 +741,17 @@ const saveCrudPermissions = async () => {
   if (!selectedAccessLevelId.value || isSelectedLevelSuperAdmin.value) return
   try {
     await menuTableSettingsStore.saveCrudPermissionsBatch(selectedAccessLevelId.value, draftCrudByKey.value)
+    // toast.add({
+    //   severity: 'success',
+    //   summary: 'Permissions Saved',
+    //   detail: 'Table Add / Edit / Delete permissions updated.',
+    //   life: 3000
+    // })
+    // Gene - Dec, 15, 2026: use Update wording in saved permissions toast
     toast.add({
       severity: 'success',
       summary: 'Permissions Saved',
-      detail: 'Table Add / Edit / Delete permissions updated.',
+      detail: 'Table Add / Update / Delete permissions updated.',
       life: 3000
     })
   } catch (err) {
@@ -708,6 +1005,239 @@ const resetScopeFields = async () => {
       severity: 'error',
       summary: 'Reset Failed',
       detail: err?.message || 'Unable to reset scope.',
+      life: 4000
+    })
+  }
+}
+
+// --- TAB 3: Form Fields (Active / Archive / Hide across Global / Per User / Always Override) ---
+// Gene - Dec, 15, 2026: state and persistence handlers for per-table form field customization
+const selectedFormTableKey = ref('applications')
+const selectedFormScope = ref(canManageGlobalMenuSettings.value ? 'global' : 'user')
+const selectedFormTargetUserId = ref(authStore.user?.id ? String(authStore.user.id) : '')
+const formFieldSearch = ref('')
+const formStateFilter = ref('all')
+const draftFormFieldState = ref({})
+
+watch(canManageGlobalMenuSettings, (isAdmin) => {
+  if (!isAdmin) {
+    selectedFormScope.value = 'user'
+    selectedFormTargetUserId.value = authStore.user?.id ? String(authStore.user.id) : ''
+  }
+})
+
+const selectedFormTableEntry = computed(() => getMenuTableEntry(selectedFormTableKey.value) || MENU_TABLE_CATALOG[0])
+
+const availableFormFields = computed(() => {
+  const ep = selectedFormTableEntry.value?.endpoint
+  const raw = EndpointColumns[ep] || (ep === 'Teams' ? TEAM_FALLBACK_FIELDS : ['name', 'description'])
+  return getConfigurableFormFields(ep, raw)
+})
+
+const formRequiredNormSet = computed(() =>
+  new Set(resolveRequiredFields(selectedFormTableEntry.value?.endpoint, availableFormFields.value, 'create').map(normalizeFieldKey))
+)
+
+const effectiveFormTargetUserId = computed(() => {
+  if (!canManageGlobalMenuSettings.value) {
+    return authStore.user?.id ? String(authStore.user.id) : ''
+  }
+  if (selectedFormScope.value === 'global') return null
+  return selectedFormTargetUserId.value ? String(selectedFormTargetUserId.value) : ''
+})
+
+const needsFormUserSelection = computed(() =>
+  (selectedFormScope.value === 'user' || selectedFormScope.value === 'override') && !effectiveFormTargetUserId.value
+)
+
+const effectiveFormPreview = computed(() =>
+  menuTableSettingsStore.getFormFieldConfig({
+    tableKey: selectedFormTableKey.value,
+    endpoint: selectedFormTableEntry.value?.endpoint,
+    userId: effectiveFormTargetUserId.value,
+    allFields: availableFormFields.value
+  })
+)
+
+const isFormFieldEditingLockedByOverride = computed(() =>
+  !canManageGlobalMenuSettings.value && effectiveFormPreview.value.isLockedByAdmin
+)
+
+const syncDraftFormFieldsFromStore = () => {
+  const fields = availableFormFields.value
+  const scope = canManageGlobalMenuSettings.value ? selectedFormScope.value : 'user'
+  const uid = effectiveFormTargetUserId.value
+
+  if (scope === 'global') {
+    const resolved = resolveEffectiveFormFieldConfig({
+      tableKey: selectedFormTableKey.value,
+      endpoint: selectedFormTableEntry.value?.endpoint,
+      allFields: fields,
+      defaultArchivedSet: effectiveFormPreview.value.defaultArchivedSet,
+      globalMap: menuTableSettingsStore.formGlobalMap,
+      userMap: {},
+      overrideMap: {}
+    })
+    draftFormFieldState.value = { ...resolved.stateByField }
+    return
+  }
+
+  if (scope === 'override' && uid) {
+    const explicitRule = menuTableSettingsStore.formOverrideMap[`${uid}:${selectedFormTableKey.value}`]
+    if (hasFormRuleEntries(explicitRule)) {
+      const resolved = resolveEffectiveFormFieldConfig({
+        tableKey: selectedFormTableKey.value,
+        endpoint: selectedFormTableEntry.value?.endpoint,
+        userId: uid,
+        allFields: fields,
+        defaultArchivedSet: effectiveFormPreview.value.defaultArchivedSet,
+        globalMap: {},
+        userMap: {},
+        overrideMap: menuTableSettingsStore.formOverrideMap
+      })
+      draftFormFieldState.value = { ...resolved.stateByField }
+      return
+    }
+    draftFormFieldState.value = { ...effectiveFormPreview.value.stateByField }
+    return
+  }
+
+  if (uid) {
+    draftFormFieldState.value = { ...effectiveFormPreview.value.stateByField }
+    return
+  }
+
+  draftFormFieldState.value = {}
+}
+
+watch(
+  [
+    selectedFormTableKey,
+    selectedFormScope,
+    selectedFormTargetUserId,
+    availableFormFields,
+    () => menuTableSettingsStore.formGlobalMap,
+    () => menuTableSettingsStore.formUserMap,
+    () => menuTableSettingsStore.formOverrideMap
+  ],
+  syncDraftFormFieldsFromStore,
+  { immediate: true }
+)
+
+const getDraftFormFieldState = (field) => draftFormFieldState.value[field] || 'active'
+
+const formStateSummary = computed(() => {
+  let active = 0
+  let archived = 0
+  let hidden = 0
+  for (const field of availableFormFields.value) {
+    const st = getDraftFormFieldState(field)
+    if (st === 'hidden') hidden += 1
+    else if (st === 'archived') archived += 1
+    else active += 1
+  }
+  return { all: availableFormFields.value.length, active, archived, hidden }
+})
+
+const formStateFilterPills = computed(() => [
+  { value: 'all', label: 'All', count: formStateSummary.value.all },
+  { value: 'active', label: 'Active', count: formStateSummary.value.active },
+  { value: 'archived', label: 'Archived', count: formStateSummary.value.archived },
+  { value: 'hidden', label: 'Hidden', count: formStateSummary.value.hidden }
+])
+
+const filteredAvailableFormFields = computed(() => {
+  const q = formFieldSearch.value.trim().toLowerCase()
+  return availableFormFields.value.filter((f) => {
+    if (formStateFilter.value !== 'all' && getDraftFormFieldState(f) !== formStateFilter.value) return false
+    if (!q) return true
+    return f.toLowerCase().includes(q) || humanizeFieldLabel(f).toLowerCase().includes(q)
+  })
+})
+
+const setDraftFormFieldState = (field, state) => {
+  if (isFormFieldEditingLockedByOverride.value) return
+  const next = { ...draftFormFieldState.value, [field]: state }
+  const activeCount = availableFormFields.value.filter((f) => (next[f] || 'active') === 'active').length
+  if (activeCount === 0) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Active Field Required',
+      detail: 'At least one form field must stay active.',
+      life: 2500
+    })
+    return
+  }
+  draftFormFieldState.value = next
+}
+
+const showAllDraftFormFields = () => {
+  const next = {}
+  for (const f of availableFormFields.value) {
+    next[f] = 'active'
+  }
+  draftFormFieldState.value = next
+}
+
+const saveFormFieldSettings = async () => {
+  if (isFormFieldEditingLockedByOverride.value || needsFormUserSelection.value) return
+  const targetScope = canManageGlobalMenuSettings.value ? selectedFormScope.value : 'user'
+  const preserveDefaultOverride =
+    targetScope === 'override' ||
+    (targetScope === 'user' && hasFormRuleEntries(menuTableSettingsStore.formGlobalMap[selectedFormTableKey.value]))
+
+  const diff = buildFormFieldRuleDiff(draftFormFieldState.value, effectiveFormPreview.value.defaultArchivedSet, {
+    preserveDefaultOverride
+  })
+
+  try {
+    await menuTableSettingsStore.saveFormFieldConfig({
+      scope: targetScope,
+      tableKey: selectedFormTableKey.value,
+      endpoint: selectedFormTableEntry.value?.endpoint,
+      userId: effectiveFormTargetUserId.value,
+      archived: diff.a,
+      unarchived: diff.u,
+      hidden: diff.h,
+      lockDefaults: diff.l
+    })
+    toast.add({
+      severity: 'success',
+      summary: 'Form Fields Saved',
+      detail: `Saved form field layout for ${selectedFormTableEntry.value.label}.`,
+      life: 3000
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Save Failed',
+      detail: err?.message || 'Unable to save form field settings.',
+      life: 4000
+    })
+  }
+}
+
+const resetFormFieldScope = async () => {
+  if (isFormFieldEditingLockedByOverride.value || needsFormUserSelection.value) return
+  const targetScope = canManageGlobalMenuSettings.value ? selectedFormScope.value : 'user'
+  try {
+    await menuTableSettingsStore.clearFormFieldConfig({
+      scope: targetScope,
+      tableKey: selectedFormTableKey.value,
+      endpoint: selectedFormTableEntry.value?.endpoint,
+      userId: effectiveFormTargetUserId.value
+    })
+    toast.add({
+      severity: 'info',
+      summary: 'Form Scope Reset',
+      detail: `Cleared custom ${targetScope} form field rules for ${selectedFormTableEntry.value.label}.`,
+      life: 2800
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Reset Failed',
+      detail: err?.message || 'Unable to reset form field scope.',
       life: 4000
     })
   }

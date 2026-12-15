@@ -257,13 +257,41 @@ test('partitionArchivedFormSections leaves unrelated endpoints unchanged', () =>
   assert.equal(partitionArchivedFormSections(sample, 'Payments'), sample)
 })
 
+// Gene - Dec, 15, 2026: verify customArchivedSet overrides work across default-archived and non-archived endpoints
+test('customArchivedSet overrides unarchive built-in fields and archive fields on any endpoint', () => {
+  const joCols = EndpointColumns.JobOrders.filter(
+    c => !['id', 'timestamp', 'created', 'createdBy', 'lastModified', 'lastModifiedBy', 'modifiedBy', 'modifiedDate', 'rowVersion', 'remarks', 'statusRemarks'].includes(c)
+  )
+  const { buildJobOrderSections } = loadFormSectionBuilders()
+  const customJoArchived = new Set(getArchivedFieldSet('JobOrders'))
+  customJoArchived.delete('billingday')
+
+  assert.equal(isArchivedFormField('JobOrders', 'billingDay', customJoArchived), false)
+  assert.equal(filterNonArchivedColumns('JobOrders', joCols, customJoArchived).includes('billingDay'), true)
+  const unarchivedJo = partitionArchivedFormSections(buildJobOrderSections(joCols), 'JobOrders', customJoArchived)
+  const joArchiveSec = unarchivedJo.find(s => s.key === ARCHIVED_SECTION_KEY)
+  assert.equal(joArchiveSec.columns.includes('billingDay'), false)
+  assert.equal(unarchivedJo.filter(s => !s.isArchived).flatMap(s => s.columns).includes('billingDay'), true)
+
+  const billingSample = [{ key: 'plan', title: 'Plan', columns: ['plan', 'billingDay', 'billingStatus'] }]
+  const customBillingArchived = new Set(['billingday'])
+  const partitionedBilling = partitionArchivedFormSections(billingSample, 'BillingDetails', customBillingArchived)
+  assert.deepEqual(partitionedBilling[0].columns, ['plan', 'billingStatus'])
+  assert.equal(partitionedBilling[1].key, ARCHIVED_SECTION_KEY)
+  assert.deepEqual(partitionedBilling[1].columns, ['billingDay'])
+})
+
 test('DynamicApiTable.vue wires formFieldArchive, disabled Create/Edit states, collapsible headers, and clean Quick Fields', () => {
   assert.ok(activeScript.includes("from '../utils/formFieldArchive'"))
   assert.ok(activeScript.includes('function isArchivedField(col)'))
   assert.ok(activeScript.includes('function isFieldDisabledInCreate(col)'))
-  assert.ok(activeScript.includes('if (isArchivedFormField(props.endpoint, col)) return true'))
-  assert.ok(activeScript.includes('if (isArchivedFormField(props.endpoint, col)) return false'))
-  assert.ok(activeScript.includes('filterNonArchivedColumns(props.endpoint, formColumns.value)'))
+  // assert.ok(activeScript.includes('if (isArchivedFormField(props.endpoint, col)) return true'))
+  // assert.ok(activeScript.includes('if (isArchivedFormField(props.endpoint, col)) return false'))
+  // assert.ok(activeScript.includes('filterNonArchivedColumns(props.endpoint, formColumns.value)'))
+  // Gene - Dec, 15, 2026: verify DynamicApiTable passes runtime effectiveArchivedFieldSet to archive helpers
+  assert.ok(activeScript.includes('if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return true'))
+  assert.ok(activeScript.includes('if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return false'))
+  assert.ok(activeScript.includes('filterNonArchivedColumns(props.endpoint, formColumns.value, effectiveArchivedFieldSet.value)'))
   assert.ok(activeScript.includes('partitionArchivedFormSections(buildApplicationSections('))
   assert.ok(activeScript.includes('partitionArchivedFormSections(buildJobOrderSections('))
   assert.ok(activeScript.includes('partitionArchivedFormSections(buildServiceOrderSections('))
