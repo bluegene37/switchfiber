@@ -36,10 +36,14 @@ import {
   MENU_FORM_GLOBAL_PREFIX,
   MENU_FORM_OVERRIDE_PREFIX,
   MENU_FORM_USER_PREFIX,
+  // MENU_TABLE_SETTINGS_STORAGE_KEY,
+  // Gene - Dec, 15, 2026: import local fallback storage key and field rule check for store persistence
+  MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY,
   MENU_TABLE_SETTINGS_STORAGE_KEY,
   buildCrudRuleKey,
   buildScopedFieldKey,
   encodeCrudDisabledFlags,
+  hasFieldRuleEntries,
   hasFormRuleEntries,
   normalizeFieldVisibilityRule,
   normalizeFormFieldRule,
@@ -108,6 +112,38 @@ const writeCachedSettings = (snapshot) => {
   if (typeof localStorage === 'undefined') return
   try {
     localStorage.setItem(MENU_TABLE_SETTINGS_STORAGE_KEY, JSON.stringify(snapshot || {}))
+  } catch {
+    // ignore storage errors in private mode
+  }
+}
+
+// Gene - Dec, 15, 2026: persist per-user local fallbacks in localStorage so non-admin saves survive reloads
+const readLocalFallbackStorage = () => {
+  if (typeof localStorage === 'undefined') return { user: null, formUser: null }
+  try {
+    const raw = localStorage.getItem(MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY)
+    if (!raw) return { user: null, formUser: null }
+    const parsed = JSON.parse(raw)
+    return {
+      user: parsed?.user && typeof parsed.user === 'object' ? parsed.user : null,
+      formUser: parsed?.formUser && typeof parsed.formUser === 'object' ? parsed.formUser : null
+    }
+  } catch {
+    return { user: null, formUser: null }
+  }
+}
+
+const writeLocalFallbackStorage = (userMap, formUserMap) => {
+  if (typeof localStorage === 'undefined') return
+  try {
+    if (!userMap && !formUserMap) {
+      localStorage.removeItem(MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(
+      MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY,
+      JSON.stringify({ user: userMap || null, formUser: formUserMap || null })
+    )
   } catch {
     // ignore storage errors in private mode
   }
@@ -190,10 +226,33 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
     formUser: null,
     formOverride: null
   })
-  const localUserFallback = ref(null)
-  const localFormUserFallback = ref(null)
+  // const localUserFallback = ref(null)
+  // const localFormUserFallback = ref(null)
+  // const isSaving = ref(false)
+  // const lastError = ref(null)
+  // Gene - Dec, 15, 2026: restore persisted user fallback maps and track local-only save state
+  const initialLocalFallback = readLocalFallbackStorage()
+  const localUserFallback = ref(initialLocalFallback.user)
+  const localFormUserFallback = ref(initialLocalFallback.formUser)
   const isSaving = ref(false)
   const lastError = ref(null)
+  const lastSaveWasLocalOnly = ref(false)
+
+  watch(
+    () => authStore.user?.id,
+    () => {
+      optimisticByScope.value = {
+        crud: null,
+        global: null,
+        user: null,
+        override: null,
+        formGlobal: null,
+        formUser: null,
+        formOverride: null
+      }
+      lastSaveWasLocalOnly.value = false
+    }
+  )
 
   const serverCrudMap = computed(() => parseChunkedConfigMap(appConfigStore.configs, MENU_CRUD_CONFIG_PREFIX))
   const serverGlobalMap = computed(() => parseChunkedConfigMap(appConfigStore.configs, MENU_FIELD_GLOBAL_PREFIX))
@@ -362,6 +421,8 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
     tableKey,
     menuCode,
     allFields = [],
+    // Gene - Dec, 15, 2026: pass requiredFields so active required fields cannot be hidden or archived
+    requiredFields = [],
     defaultArchivedSet = null,
     userId
   } = {}) => {
@@ -373,6 +434,7 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
       menuCode,
       userId: effectiveUserId,
       allFields,
+      requiredFields,
       defaultArchivedSet,
       globalMap: formGlobalMap.value,
       userMap: formUserMap.value,
@@ -397,6 +459,8 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
   const persistChunkedPrefix = async (prefix, mapObj, scopeKey, { allowLocalFallback = false } = {}) => {
     isSaving.value = true
     lastError.value = null
+    // Gene - Dec, 15, 2026: reset local-only flag before each persist attempt
+    lastSaveWasLocalOnly.value = false
     const prevCached = { ...cachedState.value }
     optimisticByScope.value = { ...optimisticByScope.value, [scopeKey]: mapObj }
     snapshotCacheFromCurrent({ [scopeKey]: mapObj })
@@ -451,10 +515,18 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
 //       }
 
       // Gene - Dec, 15, 2026: support local user fallback for formUser alongside table column user scope
+      // if (scopeKey === 'user') {
+      //   localUserFallback.value = null
+      // } else if (scopeKey === 'formUser') {
+      //   localFormUserFallback.value = null
+      // }
+      // Gene - Dec, 15, 2026: clear stored local fallback after server save succeeds
       if (scopeKey === 'user') {
         localUserFallback.value = null
+        writeLocalFallbackStorage(null, localFormUserFallback.value)
       } else if (scopeKey === 'formUser') {
         localFormUserFallback.value = null
+        writeLocalFallbackStorage(localUserFallback.value, null)
       }
       optimisticByScope.value = { ...optimisticByScope.value, [scopeKey]: null }
       if (typeof window !== 'undefined') {
@@ -464,11 +536,19 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
     } catch (err) {
       optimisticByScope.value = { ...optimisticByScope.value, [scopeKey]: null }
       if (allowLocalFallback && (scopeKey === 'user' || scopeKey === 'formUser')) {
+        // if (scopeKey === 'formUser') {
+        //   localFormUserFallback.value = mapObj
+        // } else {
+        //   localUserFallback.value = mapObj
+        // }
+        // Gene - Dec, 15, 2026: persist local fallback to localStorage and mark save as local-only
         if (scopeKey === 'formUser') {
           localFormUserFallback.value = mapObj
         } else {
           localUserFallback.value = mapObj
         }
+        writeLocalFallbackStorage(localUserFallback.value, localFormUserFallback.value)
+        lastSaveWasLocalOnly.value = true
         snapshotCacheFromCurrent({ [scopeKey]: mapObj })
         lastError.value = null
         if (typeof window !== 'undefined') {
@@ -532,7 +612,9 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
     }
   }
 
-  const saveFieldVisibility = async ({ scope = 'global', tableKey, endpoint, routePath, userId, hidden = [], shown = [] } = {}) => {
+  // const saveFieldVisibility = async ({ scope = 'global', tableKey, endpoint, routePath, userId, hidden = [], shown = [] } = {}) => {
+  // Gene - Dec, 15, 2026: support lockDefaults on table column saves so defaults can override global rules
+  const saveFieldVisibility = async ({ scope = 'global', tableKey, endpoint, routePath, userId, hidden = [], shown = [], lockDefaults = false } = {}) => {
     const resolvedKey = resolveMenuTableKey({ tableKey, endpoint, routePath })
     if (!resolvedKey) throw new Error('Menu table key is required.')
 
@@ -544,13 +626,23 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
 
     if (!mapEntryKey) throw new Error('User ID is required for user-scoped field visibility.')
 
-    const normalized = normalizeFieldVisibilityRule({ hidden, shown })
-    if (normalized.h.length === 0 && normalized.s.length === 0) {
+    // const normalized = normalizeFieldVisibilityRule({ hidden, shown })
+    // if (normalized.h.length === 0 && normalized.s.length === 0) {
+    //   delete nextMap[mapEntryKey]
+    // } else {
+    //   const compact = {}
+    //   if (normalized.h.length > 0) compact.h = normalized.h
+    //   if (normalized.s.length > 0) compact.s = normalized.s
+    //   nextMap[mapEntryKey] = compact
+    // }
+    const normalized = normalizeFieldVisibilityRule({ hidden, shown, lockDefaults })
+    if (!hasFieldRuleEntries(normalized)) {
       delete nextMap[mapEntryKey]
     } else {
       const compact = {}
       if (normalized.h.length > 0) compact.h = normalized.h
       if (normalized.s.length > 0) compact.s = normalized.s
+      if (normalized.d) compact.d = 1
       nextMap[mapEntryKey] = compact
     }
 
@@ -565,7 +657,8 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
       routePath,
       userId,
       hidden: [],
-      shown: []
+      shown: [],
+      lockDefaults: false
     })
   }
 
@@ -670,6 +763,8 @@ export const useMenuTableSettingsStore = defineStore('menuTableSettings', () => 
     formOverrideMap,
     isSaving,
     lastError,
+    // Gene - Dec, 15, 2026: expose local-only fallback flag for accurate save toasts
+    lastSaveWasLocalOnly,
     ensureLoaded,
     getCrudPermissions,
     getFieldVisibility,

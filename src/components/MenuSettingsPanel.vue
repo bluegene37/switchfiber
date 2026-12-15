@@ -40,11 +40,21 @@
           </button>
           -->
           <!-- Gene - Dec, 15, 2026: rename Table Permissions tab from A/E/D to A/U/D -->
-          <button
+          <!-- <button
             v-if="canManageGlobalMenuSettings"
             type="button"
             class="btn btn-sm rounded-3 px-3 fw-semibold"
             :class="activeTab === 'permissions' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            @click="activeTab = 'permissions'"
+          >
+            <i class="pi pi-shield me-1.5"></i>Table Permissions (A/U/D)
+          </button> -->
+          <!-- Gene - Dec, 15, 2026: add bg-body-tertiary to inactive tab buttons for dark mode contrast -->
+          <button
+            v-if="canManageGlobalMenuSettings"
+            type="button"
+            class="btn btn-sm rounded-3 px-3 fw-semibold"
+            :class="activeTab === 'permissions' ? 'btn-primary text-white shadow-xs' : 'btn-light bg-body-tertiary border text-secondary'"
             @click="activeTab = 'permissions'"
           >
             <i class="pi pi-shield me-1.5"></i>Table Permissions (A/U/D)
@@ -63,7 +73,7 @@
           <button
             type="button"
             class="btn btn-sm rounded-3 px-3 fw-semibold"
-            :class="activeTab === 'fields' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            :class="activeTab === 'fields' ? 'btn-primary text-white shadow-xs' : 'btn-light bg-body-tertiary border text-secondary'"
             @click="activeTab = 'fields'"
           >
             <i class="pi pi-eye me-1.5"></i>Table Columns (Hide / Show)
@@ -71,7 +81,7 @@
           <button
             type="button"
             class="btn btn-sm rounded-3 px-3 fw-semibold sfa-tracker-menu-settings-form-fields-tab"
-            :class="activeTab === 'form-fields' ? 'btn-primary text-white shadow-xs' : 'btn-light border text-secondary'"
+            :class="activeTab === 'form-fields' ? 'btn-primary text-white shadow-xs' : 'btn-light bg-body-tertiary border text-secondary'"
             @click="activeTab = 'form-fields'"
           >
             <i class="pi pi-sliders-h me-1.5"></i>Form Fields (Active / Archive / Hide)
@@ -165,7 +175,21 @@
             <tbody>
               <tr v-for="entry in filteredTableRows" :key="entry.key">
                 <td>
-                  <div class="fw-semibold text-body">{{ entry.label }}</div>
+                  <!-- <div class="fw-semibold text-body">{{ entry.label }}</div> -->
+                  <!-- Gene - Dec, 15, 2026: tag read-only and custom layout tables in Tab 1 -->
+                  <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                    <span class="fw-semibold text-body">{{ entry.label }}</span>
+                    <span
+                      v-if="READ_ONLY_TABLE_KEYS.includes(entry.key)"
+                      class="badge bg-secondary-subtle text-secondary rounded-pill px-1.5 py-0"
+                      style="font-size: 0.62rem;"
+                    >Read-only</span>
+                    <span
+                      v-if="CUSTOM_LAYOUT_TABLE_KEYS.includes(entry.key)"
+                      class="badge bg-info-subtle text-info-emphasis rounded-pill px-1.5 py-0"
+                      style="font-size: 0.62rem;"
+                    >Custom Layout</span>
+                  </div>
                   <div class="text-secondary font-monospace" style="font-size: 0.72rem;">
                     {{ entry.endpoint }} &bull; {{ entry.route }}
                   </div>
@@ -235,6 +259,8 @@
           <div class="col-12 col-md-7">
             <label class="form-label small fw-semibold text-secondary mb-1">2. Rule Scope</label>
             <div v-if="canManageGlobalMenuSettings" class="d-flex flex-wrap gap-2">
+              <!-- Gene - Dec, 15, 2026: keep scope buttons readable in dark mode -->
+              <!--
               <button
                 type="button"
                 class="btn btn-sm rounded-3 px-3 fw-semibold"
@@ -255,6 +281,31 @@
                 type="button"
                 class="btn btn-sm rounded-3 px-3 fw-semibold"
                 :class="selectedScope === 'override' ? 'btn-warning text-dark' : 'btn-light border text-secondary'"
+                @click="selectedScope = 'override'"
+              >
+                Always Override (Specific User)
+              </button>
+              -->
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedScope === 'global' ? 'btn-primary text-white' : 'btn-light bg-body-tertiary border text-secondary'"
+                @click="selectedScope = 'global'"
+              >
+                Global (All Users)
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedScope === 'user' ? 'btn-primary text-white' : 'btn-light bg-body-tertiary border text-secondary'"
+                @click="selectedScope = 'user'"
+              >
+                Per User
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedScope === 'override' ? 'btn-warning text-dark' : 'btn-light bg-body-tertiary border text-secondary'"
                 @click="selectedScope = 'override'"
               >
                 Always Override (Specific User)
@@ -334,12 +385,21 @@
               :disabled="isFieldEditingLockedByOverride || needsUserSelection || isSaving"
               @click="resetScopeFields"
             />
-            <Button
+            <!-- <Button
               label="Save Field Visibility"
               icon="pi pi-save"
               size="small"
               :loading="isSaving"
               :disabled="isFieldEditingLockedByOverride || needsUserSelection"
+              @click="saveFieldSettings"
+            /> -->
+            <!-- Gene - Dec, 15, 2026: disable non-user column saves when API is offline -->
+            <Button
+              label="Save Field Visibility"
+              icon="pi pi-save"
+              size="small"
+              :loading="isSaving"
+              :disabled="isFieldEditingLockedByOverride || needsUserSelection || (canManageGlobalMenuSettings && selectedScope !== 'user' && isApiDown)"
               @click="saveFieldSettings"
             />
           </div>
@@ -394,6 +454,8 @@
           <div class="col-12 col-md-7">
             <label class="form-label small fw-semibold text-secondary mb-1">2. Rule Scope</label>
             <div v-if="canManageGlobalMenuSettings" class="d-flex flex-wrap gap-2">
+              <!-- Gene - Dec, 15, 2026: keep Tab 3 scope buttons legible in dark mode -->
+              <!--
               <button
                 type="button"
                 class="btn btn-sm rounded-3 px-3 fw-semibold"
@@ -414,6 +476,31 @@
                 type="button"
                 class="btn btn-sm rounded-3 px-3 fw-semibold"
                 :class="selectedFormScope === 'override' ? 'btn-warning text-dark' : 'btn-light border text-secondary'"
+                @click="selectedFormScope = 'override'"
+              >
+                Always Override (Specific User)
+              </button>
+              -->
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedFormScope === 'global' ? 'btn-primary text-white' : 'btn-light bg-body-tertiary border text-secondary'"
+                @click="selectedFormScope = 'global'"
+              >
+                Global (All Users)
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedFormScope === 'user' ? 'btn-primary text-white' : 'btn-light bg-body-tertiary border text-secondary'"
+                @click="selectedFormScope = 'user'"
+              >
+                Per User
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm rounded-3 px-3 fw-semibold"
+                :class="selectedFormScope === 'override' ? 'btn-warning text-dark' : 'btn-light bg-body-tertiary border text-secondary'"
                 @click="selectedFormScope = 'override'"
               >
                 Always Override (Specific User)
@@ -469,7 +556,7 @@
               style="width: 210px;"
             />
             <div class="d-flex align-items-center gap-1 flex-wrap">
-              <button
+              <!-- <button
                 v-for="pill in formStateFilterPills"
                 :key="pill.value"
                 type="button"
@@ -481,6 +568,26 @@
             </div>
             <span class="badge bg-body-secondary text-secondary rounded-pill px-2.5 py-1">
               Active rule source: {{ effectiveFormPreview.source }}
+            </span> -->
+              <!-- Gene - Dec, 15, 2026: add dark-mode contrast on filter pills and read-only badge in Tab 3 -->
+              <button
+                v-for="pill in formStateFilterPills"
+                :key="pill.value"
+                type="button"
+                class="btn btn-sm rounded-pill px-2.5 py-0.5 border"
+                style="font-size: 0.72rem;"
+                :class="formStateFilter === pill.value ? 'btn-dark text-white border-dark' : 'btn-light bg-body-tertiary text-secondary'"
+                @click="formStateFilter = pill.value"
+              >{{ pill.label }} ({{ pill.count }})</button>
+            </div>
+            <span class="badge bg-body-secondary text-secondary rounded-pill px-2.5 py-1">
+              Active rule source: {{ effectiveFormPreview.source }}
+            </span>
+            <span
+              v-if="READ_ONLY_TABLE_KEYS.includes(selectedFormTableKey)"
+              class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1"
+            >
+              Read-only table
             </span>
           </div>
 
@@ -571,7 +678,7 @@
                   :disabled="isFormFieldEditingLockedByOverride"
                   @click="setDraftFormFieldState(field, 'active')"
                 >Active</button>
-                <button
+                <!-- <button
                   type="button"
                   class="btn px-2 py-1 border"
                   style="font-size: 0.72rem;"
@@ -585,6 +692,25 @@
                   style="font-size: 0.72rem;"
                   :class="getDraftFormFieldState(field) === 'hidden' ? 'bg-danger bg-opacity-15 text-danger border-danger border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
                   :disabled="isFormFieldEditingLockedByOverride"
+                  @click="setDraftFormFieldState(field, 'hidden')"
+                >Hide</button> -->
+                <!-- Gene - Dec, 15, 2026: lock Archive/Hide on active required fields in Tab 3 -->
+                <button
+                  type="button"
+                  class="btn px-2 py-1 border"
+                  style="font-size: 0.72rem;"
+                  :class="getDraftFormFieldState(field) === 'archived' ? 'bg-warning bg-opacity-20 text-warning-emphasis border-warning border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
+                  :disabled="isFormFieldEditingLockedByOverride || isFormFieldRequiredLocked(field)"
+                  v-tooltip.top="isFormFieldRequiredLocked(field) ? 'Required field must remain active' : null"
+                  @click="setDraftFormFieldState(field, 'archived')"
+                >Archive</button>
+                <button
+                  type="button"
+                  class="btn px-2 py-1 border"
+                  style="font-size: 0.72rem;"
+                  :class="getDraftFormFieldState(field) === 'hidden' ? 'bg-danger bg-opacity-15 text-danger border-danger border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
+                  :disabled="isFormFieldEditingLockedByOverride || isFormFieldRequiredLocked(field)"
+                  v-tooltip.top="isFormFieldRequiredLocked(field) ? 'Required field must remain active' : null"
                   @click="setDraftFormFieldState(field, 'hidden')"
                 >Hide</button>
               </div>
@@ -620,13 +746,29 @@ import { isSuperAdminName } from '../constants/menuCatalog'
 //   getMenuTableEntry,
 //   normalizeFieldKey
 // } from '../utils/menuTableSettings'
+// import {
+//   MENU_TABLE_CATALOG,
+//   buildFormFieldRuleDiff,
+//   decodeCrudDisabledFlags,
+//   getConfigurableFormFields,
+//   getDefaultColumnsForTable,
+//   getMenuTableEntry,
+//   hasFormRuleEntries,
+//   normalizeFieldKey,
+//   resolveEffectiveFormFieldConfig
+// } from '../utils/menuTableSettings'
+// Gene - Dec, 15, 2026: import custom/read-only table sets and normalized column pool helper
 import {
+  CUSTOM_LAYOUT_TABLE_KEYS,
   MENU_TABLE_CATALOG,
+  READ_ONLY_TABLE_KEYS,
   buildFormFieldRuleDiff,
   decodeCrudDisabledFlags,
+  getAvailableTableColumnsForMenu,
   getConfigurableFormFields,
   getDefaultColumnsForTable,
   getMenuTableEntry,
+  hasFieldRuleEntries,
   hasFormRuleEntries,
   normalizeFieldKey,
   resolveEffectiveFormFieldConfig
@@ -780,11 +922,22 @@ watch(canManageGlobalMenuSettings, (isAdmin) => {
   }
 })
 
+// const tableSelectOptions = computed(() =>
+//   MENU_TABLE_CATALOG.map((entry) => ({
+//     label: `${entry.label} (${entry.endpoint})`,
+//     value: entry.key
+//   }))
+// )
+// Gene - Dec, 15, 2026: exclude custom-layout screens (Status/Teams) from Tab 2/3 dropdowns and tag Read-only
 const tableSelectOptions = computed(() =>
-  MENU_TABLE_CATALOG.map((entry) => ({
-    label: `${entry.label} (${entry.endpoint})`,
-    value: entry.key
-  }))
+  MENU_TABLE_CATALOG
+    .filter((entry) => !CUSTOM_LAYOUT_TABLE_KEYS.includes(entry.key))
+    .map((entry) => ({
+      label: READ_ONLY_TABLE_KEYS.includes(entry.key)
+        ? `${entry.label} (${entry.endpoint}) [Read-only]`
+        : `${entry.label} (${entry.endpoint})`,
+      value: entry.key
+    }))
 )
 
 const userOptions = computed(() =>
@@ -801,19 +954,25 @@ const userOptions = computed(() =>
 
 const selectedTableEntry = computed(() => getMenuTableEntry(selectedFieldTableKey.value) || MENU_TABLE_CATALOG[0])
 
+// const availableFields = computed(() => {
+//   const ep = selectedTableEntry.value?.endpoint
+//   const raw = EndpointColumns[ep] || (ep === 'Teams' ? TEAM_FALLBACK_FIELDS : ['id', 'name', 'description'])
+//   const seen = new Set()
+//   const list = []
+//   for (const col of raw) {
+//     const norm = normalizeFieldKey(col)
+//     if (!norm || seen.has(norm)) continue
+//     if (norm === 'password' || norm === 'pass' || norm === 'pwd') continue
+//     seen.add(norm)
+//     list.push(col)
+//   }
+//   return list
+// })
+// Gene - Dec, 15, 2026: normalize table column pool to match live DynamicApiTable columns
 const availableFields = computed(() => {
   const ep = selectedTableEntry.value?.endpoint
   const raw = EndpointColumns[ep] || (ep === 'Teams' ? TEAM_FALLBACK_FIELDS : ['id', 'name', 'description'])
-  const seen = new Set()
-  const list = []
-  for (const col of raw) {
-    const norm = normalizeFieldKey(col)
-    if (!norm || seen.has(norm)) continue
-    if (norm === 'password' || norm === 'pass' || norm === 'pwd') continue
-    seen.add(norm)
-    list.push(col)
-  }
-  return list
+  return getAvailableTableColumnsForMenu(selectedFieldTableKey.value, raw)
 })
 
 const defaultColsForSelectedTable = computed(() =>
@@ -862,7 +1021,9 @@ const syncDraftFieldsFromStore = () => {
     }
   } else if (scope === 'override' && uid) {
     const rule = menuTableSettingsStore.overrideFieldsMap[`${uid}:${selectedFieldTableKey.value}`]
-    if (rule) {
+    // if (rule) {
+    // Gene - Dec, 15, 2026: treat lockDefaults-only column rules as active overrides
+    if (hasFieldRuleEntries(rule)) {
       const hiddenSet = new Set((rule.h || []).map(normalizeFieldKey))
       const shownSet = new Set((rule.s || []).map(normalizeFieldKey))
       for (const f of fields) {
@@ -958,9 +1119,36 @@ const saveFieldSettings = async () => {
   }
 
   const targetScope = canManageGlobalMenuSettings.value ? selectedScope.value : 'user'
-  if (targetScope === 'override' && hidden.length === 0 && shown.length === 0 && availableFields.value.length > 0) {
-    shown.push(defaultColsForSelectedTable.value[0] || availableFields.value[0])
-  }
+  // if (targetScope === 'override' && hidden.length === 0 && shown.length === 0 && availableFields.value.length > 0) {
+  //   shown.push(defaultColsForSelectedTable.value[0] || availableFields.value[0])
+  // }
+  //
+  // try {
+  //   await menuTableSettingsStore.saveFieldVisibility({
+  //     scope: targetScope,
+  //     tableKey: selectedFieldTableKey.value,
+  //     userId: effectiveTargetUserId.value,
+  //     hidden,
+  //     shown
+  //   })
+  //   toast.add({
+  //     severity: 'success',
+  //     summary: 'Field Visibility Saved',
+  //     detail: `Saved visibility settings for ${selectedTableEntry.value.label}.`,
+  //     life: 3000
+  //   })
+  // } catch (err) {
+  //   toast.add({
+  //     severity: 'error',
+  //     summary: 'Save Failed',
+  //     detail: err?.message || 'Unable to save field visibility.',
+  //     life: 4000
+  //   })
+  // }
+  // Gene - Dec, 15, 2026: pass lockDefaults so user/override defaults stick over global rules and report local fallback honestly
+  const lockDefaults =
+    targetScope === 'override' ||
+    (targetScope === 'user' && hasFieldRuleEntries(menuTableSettingsStore.globalFieldsMap[selectedFieldTableKey.value]))
 
   try {
     await menuTableSettingsStore.saveFieldVisibility({
@@ -968,8 +1156,18 @@ const saveFieldSettings = async () => {
       tableKey: selectedFieldTableKey.value,
       userId: effectiveTargetUserId.value,
       hidden,
-      shown
+      shown,
+      lockDefaults
     })
+    if (menuTableSettingsStore.lastSaveWasLocalOnly) {
+      toast.add({
+        severity: 'info',
+        summary: 'Saved Locally (This Browser)',
+        detail: `API save is restricted for this account. Saved ${selectedTableEntry.value.label} columns locally.`,
+        life: 3500
+      })
+      return
+    }
     toast.add({
       severity: 'success',
       summary: 'Field Visibility Saved',
@@ -994,6 +1192,22 @@ const resetScopeFields = async () => {
       tableKey: selectedFieldTableKey.value,
       userId: effectiveTargetUserId.value
     })
+    // toast.add({
+    //   severity: 'info',
+    //   summary: 'Scope Reset',
+    //   detail: `Cleared custom ${selectedScope.value} field overrides for ${selectedTableEntry.value.label}.`,
+    //   life: 2800
+    // })
+    // Gene - Dec, 15, 2026: distinguish local-only clear from global reset
+    if (menuTableSettingsStore.lastSaveWasLocalOnly) {
+      toast.add({
+        severity: 'info',
+        summary: 'Saved Locally (This Browser)',
+        detail: `API save is restricted for this account. Cleared ${selectedTableEntry.value.label} local column rules.`,
+        life: 3500
+      })
+      return
+    }
     toast.add({
       severity: 'info',
       summary: 'Scope Reset',
@@ -1034,8 +1248,16 @@ const availableFormFields = computed(() => {
   return getConfigurableFormFields(ep, raw)
 })
 
+// const formRequiredNormSet = computed(() =>
+//   new Set(resolveRequiredFields(selectedFormTableEntry.value?.endpoint, availableFormFields.value, 'create').map(normalizeFieldKey))
+// )
+// Gene - Dec, 15, 2026: expose required form fields list so effective preview and guards lock them
+const requiredFormFieldsList = computed(() =>
+  resolveRequiredFields(selectedFormTableEntry.value?.endpoint, availableFormFields.value, 'create')
+)
+
 const formRequiredNormSet = computed(() =>
-  new Set(resolveRequiredFields(selectedFormTableEntry.value?.endpoint, availableFormFields.value, 'create').map(normalizeFieldKey))
+  new Set(requiredFormFieldsList.value.map(normalizeFieldKey))
 )
 
 const effectiveFormTargetUserId = computed(() => {
@@ -1050,14 +1272,26 @@ const needsFormUserSelection = computed(() =>
   (selectedFormScope.value === 'user' || selectedFormScope.value === 'override') && !effectiveFormTargetUserId.value
 )
 
+// const effectiveFormPreview = computed(() =>
+//   menuTableSettingsStore.getFormFieldConfig({
+//     tableKey: selectedFormTableKey.value,
+//     endpoint: selectedFormTableEntry.value?.endpoint,
+//     userId: effectiveFormTargetUserId.value,
+//     allFields: availableFormFields.value
+//   })
+// )
 const effectiveFormPreview = computed(() =>
   menuTableSettingsStore.getFormFieldConfig({
     tableKey: selectedFormTableKey.value,
     endpoint: selectedFormTableEntry.value?.endpoint,
     userId: effectiveFormTargetUserId.value,
-    allFields: availableFormFields.value
+    allFields: availableFormFields.value,
+    requiredFields: requiredFormFieldsList.value
   })
 )
+
+const isFormFieldRequiredLocked = (field) =>
+  Boolean(effectiveFormPreview.value.lockedRequiredSet?.has(normalizeFieldKey(field)))
 
 const isFormFieldEditingLockedByOverride = computed(() =>
   !canManageGlobalMenuSettings.value && effectiveFormPreview.value.isLockedByAdmin
@@ -1073,6 +1307,8 @@ const syncDraftFormFieldsFromStore = () => {
       tableKey: selectedFormTableKey.value,
       endpoint: selectedFormTableEntry.value?.endpoint,
       allFields: fields,
+      // Gene - Dec, 15, 2026: enforce required-field lock in Tab 3 global/override draft sync
+      requiredFields: requiredFormFieldsList.value,
       defaultArchivedSet: effectiveFormPreview.value.defaultArchivedSet,
       globalMap: menuTableSettingsStore.formGlobalMap,
       userMap: {},
@@ -1090,6 +1326,7 @@ const syncDraftFormFieldsFromStore = () => {
         endpoint: selectedFormTableEntry.value?.endpoint,
         userId: uid,
         allFields: fields,
+        requiredFields: requiredFormFieldsList.value,
         defaultArchivedSet: effectiveFormPreview.value.defaultArchivedSet,
         globalMap: {},
         userMap: {},
@@ -1157,6 +1394,16 @@ const filteredAvailableFormFields = computed(() => {
 
 const setDraftFormFieldState = (field, state) => {
   if (isFormFieldEditingLockedByOverride.value) return
+  // Gene - Dec, 15, 2026: block archiving or hiding locked required fields
+  if (isFormFieldRequiredLocked(field) && state !== 'active') {
+    toast.add({
+      severity: 'warn',
+      summary: 'Required Field Locked',
+      detail: 'Active required fields must remain visible.',
+      life: 2500
+    })
+    return
+  }
   const next = { ...draftFormFieldState.value, [field]: state }
   const activeCount = availableFormFields.value.filter((f) => (next[f] || 'active') === 'active').length
   if (activeCount === 0) {
@@ -1201,6 +1448,22 @@ const saveFormFieldSettings = async () => {
       hidden: diff.h,
       lockDefaults: diff.l
     })
+    // toast.add({
+    //   severity: 'success',
+    //   summary: 'Form Fields Saved',
+    //   detail: `Saved form field layout for ${selectedFormTableEntry.value.label}.`,
+    //   life: 3000
+    // })
+    // Gene - Dec, 15, 2026: report local-only save truthfully when non-admin API save fails
+    if (menuTableSettingsStore.lastSaveWasLocalOnly) {
+      toast.add({
+        severity: 'info',
+        summary: 'Saved Locally (This Browser)',
+        detail: `API save is restricted for this account. Saved ${selectedFormTableEntry.value.label} form fields locally.`,
+        life: 3500
+      })
+      return
+    }
     toast.add({
       severity: 'success',
       summary: 'Form Fields Saved',
@@ -1227,6 +1490,21 @@ const resetFormFieldScope = async () => {
       endpoint: selectedFormTableEntry.value?.endpoint,
       userId: effectiveFormTargetUserId.value
     })
+    // toast.add({
+    //   severity: 'info',
+    //   summary: 'Form Scope Reset',
+    //   detail: `Cleared custom ${targetScope} form field rules for ${selectedFormTableEntry.value.label}.`,
+    //   life: 2800
+    // })
+    if (menuTableSettingsStore.lastSaveWasLocalOnly) {
+      toast.add({
+        severity: 'info',
+        summary: 'Saved Locally (This Browser)',
+        detail: `API save is restricted for this account. Cleared ${selectedFormTableEntry.value.label} local form rules.`,
+        life: 3500
+      })
+      return
+    }
     toast.add({
       severity: 'info',
       summary: 'Form Scope Reset',

@@ -101,6 +101,9 @@ describe('Wave 3 source wiring across Settings, Dashboards, DynamicApiTable, and
     assert.match(script, /InvoiceService\.getInvoicesPaged/)
     assert.match(script, /invoiceSummary\.value\?\.byMonth/)
     assert.match(script, /apiClient\.get\('\/Invoice'\)/)
+    // Gene - Dec, 15, 2026: ensure 0-invoice summary windows stay accepted without legacy/receivables override
+    assert.match(script, /Number\.isFinite\(Number\(v2Summary\.totalInvoices\)\)/)
+    assert.match(script, /return Number\(invoiceSummary\.value\.totalAmount\)/)
   })
 
   it('DynamicApiTable.vue sends Remove* flags, SpeedtestImageFile upload/fetch mapping, and keeps Users edit password blank', () => {

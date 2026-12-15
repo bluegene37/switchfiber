@@ -948,6 +948,23 @@ html[data-bs-theme="dark"] .bg-light,
   border-color: #383e45 !important;
 }
 
+/* Gene - Dec, 15, 2026: keep btn-light surfaces dark and legible in dark mode */
+html[data-bs-theme="dark"] .btn-light,
+.dark .btn-light {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-bs-theme="dark"] .btn-light:hover,
+html[data-bs-theme="dark"] .btn-light:focus-visible,
+.dark .btn-light:hover,
+.dark .btn-light:focus-visible {
+  background-color: #334155 !important;
+  border-color: #475569 !important;
+  color: #f8fafc !important;
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
@@ -1004,6 +1021,31 @@ html[data-bs-theme="dark"],
   --p-dialog-background: #2b3035 !important;
   --p-dialog-color: #f8f9fa !important;
   --p-popover-background: #2b3035 !important;
+
+  /* Gene - Dec, 15, 2026: override light-mode semantic subtle/border/emphasis vars in dark mode */
+  --bs-primary-bg-subtle: rgba(231, 76, 90, 0.18);
+  --bs-primary-border-subtle: rgba(231, 76, 90, 0.42);
+  --bs-primary-text-emphasis: #fda4af;
+
+  --bs-secondary-bg-subtle: #334155;
+  --bs-secondary-border-subtle: #475569;
+  --bs-secondary-text-emphasis: #e2e8f0;
+
+  --bs-danger-bg-subtle: rgba(239, 68, 68, 0.18);
+  --bs-danger-border-subtle: rgba(248, 113, 113, 0.42);
+  --bs-danger-text-emphasis: #fca5a5;
+
+  --bs-warning-bg-subtle: rgba(245, 158, 11, 0.18);
+  --bs-warning-border-subtle: rgba(251, 191, 36, 0.42);
+  --bs-warning-text-emphasis: #fde68a;
+
+  --bs-info-bg-subtle: rgba(14, 165, 233, 0.18);
+  --bs-info-border-subtle: rgba(56, 189, 248, 0.42);
+  --bs-info-text-emphasis: #7dd3fc;
+
+  --bs-success-bg-subtle: rgba(16, 185, 129, 0.18);
+  --bs-success-border-subtle: rgba(52, 211, 153, 0.42);
+  --bs-success-text-emphasis: #6ee7b7;
 }
 
 /* Explicit Dark Mode Overrides for Tables & Headers */

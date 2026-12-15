@@ -23,7 +23,9 @@ import { fileURLToPath } from 'node:url'
 //   resolveTableCrudPermissions
 // } from '../src/utils/menuTableSettings.js'
 // Gene - Dec, 15, 2026: import form field configuration helpers and storage prefixes
+// Gene - Dec, 15, 2026: import regression helpers for lockDefaults, column pools, and custom/read-only keys
 import {
+  CUSTOM_LAYOUT_TABLE_KEYS,
   MENU_CRUD_CONFIG_PREFIX,
   MENU_FIELD_GLOBAL_PREFIX,
   MENU_FIELD_OVERRIDE_PREFIX,
@@ -32,14 +34,19 @@ import {
   MENU_FORM_OVERRIDE_PREFIX,
   MENU_FORM_USER_PREFIX,
   MENU_TABLE_CATALOG,
+  MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY,
+  READ_ONLY_TABLE_KEYS,
   buildCrudRuleKey,
   buildFormFieldRuleDiff,
   buildScopedFieldKey,
   decodeCrudDisabledFlags,
   encodeCrudDisabledFlags,
+  getAvailableTableColumnsForMenu,
   getConfigurableFormFields,
   getDefaultColumnsForTable,
   getMenuTableEntry,
+  hasFieldRuleEntries,
+  normalizeFieldVisibilityRule,
   normalizeFormFieldRule,
   packChunkedConfigMap,
   parseChunkedConfigMap,
@@ -475,5 +482,105 @@ describe('Menu Settings & CRUD/Field Visibility UI wiring', () => {
     assert.ok(accMgmtTpl.includes('v-if="canAddMenu"'))
     assert.ok(statusMgrTpl.includes('v-if="effectiveCanAdd"'))
     assert.ok(teamsTpl.includes('v-if="canAddTeam"'))
+  })
+})
+
+// Gene - Dec, 15, 2026: regression checks for lockDefaults, required form locks, column pools, handler guards, and dark contrast
+describe('Critical & High fixes — lockDefaults, required form locks, pools, guards, dark CSS', () => {
+  it('omits d when false, round-trips d: 1 column lockDefaults, and overrides global hidden rules', () => {
+    const plain = normalizeFieldVisibilityRule({ h: ['city'], s: ['remarks'] })
+    assert.deepEqual(plain, { h: ['city'], s: ['remarks'] })
+    assert.equal(Object.prototype.hasOwnProperty.call(plain, 'd'), false)
+
+    const userLockRule = { '19:applications': { h: [], s: [], d: true } }
+    assert.equal(hasFieldRuleEntries(userLockRule['19:applications']), true)
+
+    const chunks = packChunkedConfigMap(userLockRule, MENU_FIELD_USER_PREFIX, 220)
+    const parsed = parseChunkedConfigMap(chunks, MENU_FIELD_USER_PREFIX)
+    assert.deepEqual(parsed['19:applications'], { h: [], s: [], d: true })
+
+    const resolved = resolveEffectiveFieldVisibility({
+      tableKey: 'applications',
+      userId: 19,
+      allColumns: ['id', 'status', 'kycRisk', 'city'],
+      defaultColumns: ['id', 'status', 'kycRisk'],
+      globalMap: { applications: { h: ['kycRisk'], s: [] } },
+      userMap: parsed,
+      overrideMap: {}
+    })
+    assert.equal(resolved.source, 'user')
+    assert.deepEqual(resolved.visibleColumns, ['id', 'status', 'kycRisk'])
+  })
+
+  it('locks active requiredFields against Archive/Hide while leaving default baseArchived fields archivable', () => {
+    const resolved = resolveEffectiveFormFieldConfig({
+      tableKey: 'plans',
+      userId: 5,
+      allFields: ['name', 'amount', 'description'],
+      requiredFields: ['name', 'amount'],
+      globalMap: { plans: { a: ['description'], u: [], h: ['name', 'amount'] } },
+      userMap: {},
+      overrideMap: {}
+    })
+    assert.equal(resolved.lockedRequiredSet.has('name'), true)
+    assert.equal(resolved.lockedRequiredSet.has('amount'), true)
+    assert.equal(resolved.hiddenSet.has('name'), false)
+    assert.equal(resolved.hiddenSet.has('amount'), false)
+    assert.equal(resolved.stateByField.name, 'active')
+    assert.equal(resolved.stateByField.amount, 'active')
+    assert.equal(resolved.stateByField.description, 'archived')
+
+    const joResolved = resolveEffectiveFormFieldConfig({
+      tableKey: 'job_orders',
+      userId: 5,
+      allFields: ['firstName', 'billingDay', 'address'],
+      requiredFields: ['firstName', 'billingDay'],
+      globalMap: {},
+      userMap: {},
+      overrideMap: {}
+    })
+    assert.equal(joResolved.lockedRequiredSet.has('firstname'), true)
+    assert.equal(joResolved.lockedRequiredSet.has('billingday'), false)
+    assert.equal(joResolved.stateByField.billingDay, 'archived')
+  })
+
+  it('normalizes Settings Tab 2 column pools and filters unpreset table audit defaults', () => {
+    assert.deepEqual([...CUSTOM_LAYOUT_TABLE_KEYS], ['status', 'teams'])
+    assert.deepEqual([...READ_ONLY_TABLE_KEYS], ['subscribers'])
+    assert.equal(typeof MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY, 'string')
+
+    const userCols = getAvailableTableColumnsForMenu('users', ['id', 'fname', 'address', 'password', 'active'])
+    assert.deepEqual(userCols, ['id', 'fname', 'active'])
+
+    const appCols = getAvailableTableColumnsForMenu('applications', ['id', 'timestamp', 'status', 'firstName'])
+    assert.deepEqual(appCols, ['id', 'timestamp', 'dateTime', 'status', 'kycRisk', 'firstName'])
+
+    const accessDefaults = getDefaultColumnsForTable('access_level', ['id', 'name', 'createdDate', 'modifiedDate', 'rowVersion'])
+    assert.deepEqual(accessDefaults, ['id', 'name'])
+
+    const joDefaults = getDefaultColumnsForTable('job_orders', ['id', 'status', 'modifiedBy', 'modifiedDate'])
+    assert.deepEqual(joDefaults, ['id', 'status', 'modifiedBy', 'modifiedDate'])
+  })
+
+  it('enforces JS permission guards, local fallback persistence, full-form lifecycle, SpeedtestImageFile create upload, and dark CSS contrast', () => {
+    const storeSrc = read('src/stores/menuTableSettings.js')
+    assert.ok(storeSrc.includes('MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY'))
+    assert.ok(storeSrc.includes('lastSaveWasLocalOnly'))
+
+    const statusSrc = read('src/components/StatusManager.vue')
+    assert.ok(statusSrc.includes('!effectiveCanEdit.value'))
+    assert.ok(statusSrc.includes('!effectiveCanAdd.value'))
+
+    const teamsSrc = read('src/views/TeamsView.vue')
+    assert.ok(teamsSrc.includes('!canAddTeam.value'))
+    assert.ok(teamsSrc.includes('!canEditTeam.value'))
+
+    const dynSrc = read('src/components/DynamicApiTable.vue')
+    assert.ok(dynSrc.includes('unfilteredFormColumns'))
+    assert.ok(dynSrc.includes("createJoForm.append('SpeedtestImageFile'"))
+
+    const cssSrc = read('src/style.css')
+    assert.ok(cssSrc.includes('html[data-bs-theme="dark"] .btn-light'))
+    assert.ok(cssSrc.includes('--bs-danger-bg-subtle: rgba(239, 68, 68, 0.18)'))
   })
 })

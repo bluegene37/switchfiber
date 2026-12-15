@@ -450,11 +450,14 @@ const reloadAll = async () => {
 }
 
 const openCreate = () => {
+  // Gene - Dec, 15, 2026: enforce add/edit permissions inside team modal and quick-action handlers
+  if (readOnly.value || !canAddTeam.value) return
   editingTeam.value = null
   editorVisible.value = true
 }
 
 const openEdit = (team) => {
+  if (readOnly.value || !canEditTeam.value) return
   editingTeam.value = team
   editorVisible.value = true
 }
@@ -473,7 +476,9 @@ const openWorkloadDrawer = () => {
 }
 
 const onToggleActive = async (team, nextValue) => {
-  if (readOnly.value || isPending(team)) return
+  // if (readOnly.value || isPending(team)) return
+  // Gene - Dec, 15, 2026: require canEditTeam before toggling team active state
+  if (readOnly.value || !canEditTeam.value || isPending(team)) return
   setPending(team, true)
   try {
     await teamsStore.toggleTeamActive(team, Boolean(nextValue))
@@ -495,13 +500,16 @@ const colorTarget = ref(null)
 const colorDraft = ref('')
 
 const openColorPopover = (event, team) => {
-  if (readOnly.value) return
+  // if (readOnly.value) return
+  // Gene - Dec, 15, 2026: require canEditTeam before opening or saving team color
+  if (readOnly.value || !canEditTeam.value) return
   colorTarget.value = team
   colorDraft.value = team.color || ''
   colorPopover.value?.show(event)
 }
 
 const saveInlineColor = async () => {
+  if (readOnly.value || !canEditTeam.value) return
   const team = colorTarget.value
   if (!team) return
   const draft = String(colorDraft.value || '').trim()

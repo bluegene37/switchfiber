@@ -30,9 +30,19 @@
           </button>
         </div>
 
+        <!-- Gene - Dec, 15, 2026: keep Refresh button readable in dark mode -->
+        <!--
         <button 
           @click="loadFinancialData" 
           class="btn btn-sm btn-light border text-secondary shadow-xs d-flex align-items-center gap-1 rounded-3 px-2.5" 
+          style="height: 33px;"
+          :disabled="isLoading"
+          v-tooltip.bottom="'Refresh financial data'"
+        >
+        -->
+        <button 
+          @click="loadFinancialData" 
+          class="btn btn-sm btn-light bg-body-tertiary border text-secondary shadow-xs d-flex align-items-center gap-1 rounded-3 px-2.5" 
           style="height: 33px;"
           :disabled="isLoading"
           v-tooltip.bottom="'Refresh financial data'"
@@ -944,7 +954,9 @@ const loadFinancialData = async () => {
       ? parseV2PagedResponse(v2InvRes.value?.pagedRes).items
       : []
 
-    if (v2Summary && Number(v2Summary.totalInvoices) > 0) {
+    // if (v2Summary && Number(v2Summary.totalInvoices) > 0) {
+    // Gene - Dec, 15, 2026: accept valid v2 summary even when 0 invoices match the selected timeframe
+    if (v2Summary && Number.isFinite(Number(v2Summary.totalInvoices))) {
       invoiceSummary.value = v2Summary
       invoices.value = v2PagedItems
       isDegraded.value = false
@@ -1192,10 +1204,22 @@ const totalOutstandingReceivables = computed(() => {
   return activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.invoiceBalance) || 0), 0)
 })
 
+// const totalBilledRevenue = computed(() => {
+//   const billedFromInvoices = (invoiceSummary.value && Number.isFinite(Number(invoiceSummary.value.totalAmount)))
+//     ? Number(invoiceSummary.value.totalAmount)
+//     : activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0)
+//   if (totalOutstandingReceivables.value > 0) {
+//     return totalCollectedRevenue.value + totalOutstandingReceivables.value
+//   }
+//   return billedFromInvoices
+// })
+
+// Gene - Dec, 15, 2026: return v2 invoice summary totalAmount directly so 0-invoice windows stay accurate
 const totalBilledRevenue = computed(() => {
-  const billedFromInvoices = (invoiceSummary.value && Number.isFinite(Number(invoiceSummary.value.totalAmount)))
-    ? Number(invoiceSummary.value.totalAmount)
-    : activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0)
+  if (invoiceSummary.value && Number.isFinite(Number(invoiceSummary.value.totalAmount))) {
+    return Number(invoiceSummary.value.totalAmount)
+  }
+  const billedFromInvoices = activeTimeframeInvoices.value.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0)
   if (totalOutstandingReceivables.value > 0) {
     return totalCollectedRevenue.value + totalOutstandingReceivables.value
   }

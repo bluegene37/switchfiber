@@ -516,7 +516,9 @@ const setPending = (row, on) => {
 }
 
 const onToggle = async (row, nextValue) => {
-  if (props.readOnly || isPending(row)) return
+  // if (props.readOnly || isPending(row)) return
+  // Gene - Dec, 15, 2026: enforce edit permission inside toggle handler
+  if (props.readOnly || !effectiveCanEdit.value || isPending(row)) return
   const label = row.description || row.name
   setPending(row, true)
   try {
@@ -567,7 +569,9 @@ const fontColorDraft = ref('')
 const isBoldDraft = ref(null)
 
 const openColorPopover = (event, row) => {
-  if (props.readOnly) return
+  // if (props.readOnly) return
+  // Gene - Dec, 15, 2026: block color editor when edit permission is disabled
+  if (props.readOnly || !effectiveCanEdit.value) return
   const ts = rowTextStyle(row)
   colorTarget.value = row
   colorDraft.value = row.color || ''
@@ -589,6 +593,8 @@ const canSaveInlineStyle = computed(() => {
 })
 
 const saveInlineColor = async () => {
+  // Gene - Dec, 15, 2026: guard color save against missing edit permission
+  if (props.readOnly || !effectiveCanEdit.value) return
   const row = colorTarget.value
   if (!row) return
   const nextColor = String(colorDraft.value || '').trim()
@@ -662,12 +668,16 @@ const resetForm = () => {
 }
 
 const openCreate = () => {
+  // Gene - Dec, 15, 2026: guard create modal open against missing add permission
+  if (props.readOnly || !effectiveCanAdd.value) return
   resetForm()
   form.type = normalizeStatusType(props.type)
   dialogVisible.value = true
 }
 
 const openEdit = (row) => {
+  // Gene - Dec, 15, 2026: guard edit modal open against missing edit permission
+  if (props.readOnly || !effectiveCanEdit.value) return
   resetForm()
   editing.value = row
   // Object.assign(form, {
@@ -708,6 +718,9 @@ const validateForm = () => {
 }
 
 const submitForm = async () => {
+  // Gene - Dec, 15, 2026: verify add or edit permission before submitting status changes
+  const allowed = editing.value ? effectiveCanEdit.value : effectiveCanAdd.value
+  if (props.readOnly || !allowed) return
   if (saving.value || !validateForm()) return
   saving.value = true
   try {

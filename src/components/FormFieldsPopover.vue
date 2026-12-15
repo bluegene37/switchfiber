@@ -56,18 +56,21 @@
         </div>
 
         <div v-if="canManageGlobal" class="d-flex align-items-center gap-1.5">
+          <!-- Gene - Dec, 15, 2026: add bg-body-tertiary so inactive btn-light toggles stay readable in dark mode -->
+          <!-- :class="editScope === 'user' ? 'btn-primary text-white' : 'btn-light border text-secondary'" -->
           <button
             type="button"
             class="btn btn-sm flex-fill rounded-2 py-1 fw-semibold"
             style="font-size: 0.72rem;"
-            :class="editScope === 'user' ? 'btn-primary text-white' : 'btn-light border text-secondary'"
+            :class="editScope === 'user' ? 'btn-primary text-white' : 'btn-light bg-body-tertiary border text-secondary'"
             @click="editScope = 'user'"
           >My Form</button>
+          <!-- :class="editScope === 'global' ? 'btn-primary text-white' : 'btn-light border text-secondary'" -->
           <button
             type="button"
             class="btn btn-sm flex-fill rounded-2 py-1 fw-semibold"
             style="font-size: 0.72rem;"
-            :class="editScope === 'global' ? 'btn-primary text-white' : 'btn-light border text-secondary'"
+            :class="editScope === 'global' ? 'btn-primary text-white' : 'btn-light bg-body-tertiary border text-secondary'"
             @click="editScope = 'global'"
           >Global (All Users)</button>
         </div>
@@ -92,6 +95,7 @@
         />
 
         <div class="d-flex align-items-center gap-1 flex-wrap">
+          <!--
           <button
             v-for="pill in stateFilterPills"
             :key="pill.value"
@@ -99,6 +103,17 @@
             class="btn btn-sm rounded-pill px-2 py-0.5 border"
             style="font-size: 0.68rem;"
             :class="stateFilter === pill.value ? 'btn-dark text-white border-dark' : 'btn-light text-secondary'"
+            @click="stateFilter = pill.value"
+          >{{ pill.label }} ({{ pill.count }})</button>
+          -->
+          <!-- Gene - Dec, 15, 2026: use bg-body-tertiary on inactive filter pills for dark mode contrast -->
+          <button
+            v-for="pill in stateFilterPills"
+            :key="pill.value"
+            type="button"
+            class="btn btn-sm rounded-pill px-2 py-0.5 border"
+            style="font-size: 0.68rem;"
+            :class="stateFilter === pill.value ? 'btn-dark text-white border-dark' : 'btn-light bg-body-tertiary text-secondary'"
             @click="stateFilter = pill.value"
           >{{ pill.label }} ({{ pill.count }})</button>
         </div>
@@ -140,7 +155,7 @@
                 :disabled="isLocked || isSaving"
                 @click="setFieldState(field, 'active')"
               >Show</button>
-              <button
+              <!-- <button
                 type="button"
                 class="btn px-1.5 py-0.5 border"
                 style="font-size: 0.67rem;"
@@ -154,6 +169,25 @@
                 style="font-size: 0.67rem;"
                 :class="fieldStateOf(field) === 'hidden' ? 'bg-danger bg-opacity-15 text-danger border-danger border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
                 :disabled="isLocked || isSaving"
+                @click="setFieldState(field, 'hidden')"
+              >Hide</button> -->
+              <!-- Gene - Dec, 15, 2026: lock active required fields from Archive/Hide -->
+              <button
+                type="button"
+                class="btn px-1.5 py-0.5 border"
+                style="font-size: 0.67rem;"
+                :class="fieldStateOf(field) === 'archived' ? 'bg-warning bg-opacity-20 text-warning-emphasis border-warning border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
+                :disabled="isLocked || isSaving || isRequiredLocked(field)"
+                v-tooltip.top="isRequiredLocked(field) ? 'Required field must remain visible' : null"
+                @click="setFieldState(field, 'archived')"
+              >Archive</button>
+              <button
+                type="button"
+                class="btn px-1.5 py-0.5 border"
+                style="font-size: 0.67rem;"
+                :class="fieldStateOf(field) === 'hidden' ? 'bg-danger bg-opacity-15 text-danger border-danger border-opacity-50 fw-semibold' : 'bg-body text-secondary'"
+                :disabled="isLocked || isSaving || isRequiredLocked(field)"
+                v-tooltip.top="isRequiredLocked(field) ? 'Required field must remain visible' : null"
                 @click="setFieldState(field, 'hidden')"
               >Hide</button>
             </div>
@@ -206,11 +240,33 @@ const canManageGlobal = computed(() =>
 
 const targetScope = computed(() => (canManageGlobal.value && editScope.value === 'global' ? 'global' : 'user'))
 
+// const effectiveConfig = computed(() =>
+//   menuTableSettingsStore.getFormFieldConfig({
+//     endpoint: props.endpoint,
+//     routePath: props.routePath,
+//     allFields: props.fields
+//   })
+// )
+//
+// const globalOnlyConfig = computed(() =>
+//   resolveEffectiveFormFieldConfig({
+//     tableKey: effectiveConfig.value.tableKey,
+//     endpoint: props.endpoint,
+//     routePath: props.routePath,
+//     allFields: props.fields,
+//     defaultArchivedSet: effectiveConfig.value.defaultArchivedSet,
+//     globalMap: menuTableSettingsStore.formGlobalMap,
+//     userMap: {},
+//     overrideMap: {}
+//   })
+// )
+// Gene - Dec, 15, 2026: pass requiredFields so active required fields stay locked to Show
 const effectiveConfig = computed(() =>
   menuTableSettingsStore.getFormFieldConfig({
     endpoint: props.endpoint,
     routePath: props.routePath,
-    allFields: props.fields
+    allFields: props.fields,
+    requiredFields: props.requiredFields
   })
 )
 
@@ -220,6 +276,7 @@ const globalOnlyConfig = computed(() =>
     endpoint: props.endpoint,
     routePath: props.routePath,
     allFields: props.fields,
+    requiredFields: props.requiredFields,
     defaultArchivedSet: effectiveConfig.value.defaultArchivedSet,
     globalMap: menuTableSettingsStore.formGlobalMap,
     userMap: {},
@@ -256,6 +313,9 @@ const resolveFieldLabel = (col) => {
 
 const isFieldReq = (col) => requiredNormSet.value.has(normalizeFieldKey(col))
 
+// Gene - Dec, 15, 2026: block Archive/Hide on active required fields
+const isRequiredLocked = (col) => Boolean(effectiveConfig.value.lockedRequiredSet?.has(normalizeFieldKey(col)))
+
 const isDefaultArchived = (col) => effectiveConfig.value.defaultArchivedSet.has(normalizeFieldKey(col))
 
 const fieldStateOf = (col) => activeConfig.value.stateByField[col] || 'active'
@@ -289,9 +349,98 @@ const togglePopover = (event) => {
   popoverRef.value?.toggle(event)
 }
 
+// const persistStateMap = async (nextStates) => {
+//   const tableKey = effectiveConfig.value.tableKey
+//   if (!tableKey) return
+//   const preserveDefaultOverride =
+//     targetScope.value === 'user' && hasFormRuleEntries(menuTableSettingsStore.formGlobalMap[tableKey])
+//   const diff = buildFormFieldRuleDiff(nextStates, effectiveConfig.value.defaultArchivedSet, {
+//     preserveDefaultOverride
+//   })
+//
+//   try {
+//     await menuTableSettingsStore.saveFormFieldConfig({
+//       scope: targetScope.value,
+//       tableKey,
+//       endpoint: props.endpoint,
+//       routePath: props.routePath,
+//       archived: diff.a,
+//       unarchived: diff.u,
+//       hidden: diff.h,
+//       lockDefaults: diff.l
+//     })
+//   } catch (err) {
+//     toast.add({
+//       severity: 'error',
+//       summary: 'Save Failed',
+//       detail: err?.message || 'Unable to save form field settings.',
+//       life: 4000
+//     })
+//   }
+// }
+//
+// const setFieldState = async (field, nextState) => {
+//   if (isLocked.value || isSaving.value) return
+//   const nextStates = { ...activeConfig.value.stateByField, [field]: nextState }
+//   const activeCount = (props.fields || []).filter((col) => (nextStates[col] || 'active') === 'active').length
+//   if (activeCount === 0) {
+//     toast.add({
+//       severity: 'warn',
+//       summary: 'Active Field Required',
+//       detail: 'At least one form field must stay active.',
+//       life: 2500
+//     })
+//     return
+//   }
+//   await persistStateMap(nextStates)
+// }
+//
+// const showAllActive = async () => {
+//   if (isLocked.value || isSaving.value) return
+//   const nextStates = {}
+//   for (const col of props.fields || []) {
+//     nextStates[col] = 'active'
+//   }
+//   await persistStateMap(nextStates)
+//   toast.add({
+//     severity: 'success',
+//     summary: 'Form Fields Updated',
+//     detail: 'All fields are now active on this form.',
+//     life: 2500
+//   })
+// }
+//
+// const resetScope = async () => {
+//   if (isLocked.value || isSaving.value) return
+//   const tableKey = effectiveConfig.value.tableKey
+//   if (!tableKey) return
+//   try {
+//     await menuTableSettingsStore.clearFormFieldConfig({
+//       scope: targetScope.value,
+//       tableKey,
+//       endpoint: props.endpoint,
+//       routePath: props.routePath
+//     })
+//     toast.add({
+//       severity: 'info',
+//       summary: 'Form Fields Reset',
+//       detail: `Cleared custom ${targetScope.value} form field rules.`,
+//       life: 2500
+//     })
+//   } catch (err) {
+//     toast.add({
+//       severity: 'error',
+//       summary: 'Reset Failed',
+//       detail: err?.message || 'Unable to reset form field settings.',
+//       life: 4000
+//     })
+//   }
+// }
+
+// Gene - Dec, 15, 2026: return save status, block required-field hiding, and report local-only saves
 const persistStateMap = async (nextStates) => {
   const tableKey = effectiveConfig.value.tableKey
-  if (!tableKey) return
+  if (!tableKey) return false
   const preserveDefaultOverride =
     targetScope.value === 'user' && hasFormRuleEntries(menuTableSettingsStore.formGlobalMap[tableKey])
   const diff = buildFormFieldRuleDiff(nextStates, effectiveConfig.value.defaultArchivedSet, {
@@ -309,6 +458,7 @@ const persistStateMap = async (nextStates) => {
       hidden: diff.h,
       lockDefaults: diff.l
     })
+    return true
   } catch (err) {
     toast.add({
       severity: 'error',
@@ -316,11 +466,21 @@ const persistStateMap = async (nextStates) => {
       detail: err?.message || 'Unable to save form field settings.',
       life: 4000
     })
+    return false
   }
 }
 
 const setFieldState = async (field, nextState) => {
   if (isLocked.value || isSaving.value) return
+  if (isRequiredLocked(field) && nextState !== 'active') {
+    toast.add({
+      severity: 'warn',
+      summary: 'Required Field Locked',
+      detail: 'Active required fields must remain visible.',
+      life: 2500
+    })
+    return
+  }
   const nextStates = { ...activeConfig.value.stateByField, [field]: nextState }
   const activeCount = (props.fields || []).filter((col) => (nextStates[col] || 'active') === 'active').length
   if (activeCount === 0) {
@@ -341,7 +501,17 @@ const showAllActive = async () => {
   for (const col of props.fields || []) {
     nextStates[col] = 'active'
   }
-  await persistStateMap(nextStates)
+  const ok = await persistStateMap(nextStates)
+  if (!ok) return
+  if (menuTableSettingsStore.lastSaveWasLocalOnly) {
+    toast.add({
+      severity: 'info',
+      summary: 'Saved Locally (This Browser)',
+      detail: 'API save is restricted for this account. Form fields are saved in local storage.',
+      life: 3500
+    })
+    return
+  }
   toast.add({
     severity: 'success',
     summary: 'Form Fields Updated',
@@ -361,6 +531,15 @@ const resetScope = async () => {
       endpoint: props.endpoint,
       routePath: props.routePath
     })
+    if (menuTableSettingsStore.lastSaveWasLocalOnly) {
+      toast.add({
+        severity: 'info',
+        summary: 'Saved Locally (This Browser)',
+        detail: 'API save is restricted for this account. Form rules were cleared locally.',
+        life: 3500
+      })
+      return
+    }
     toast.add({
       severity: 'info',
       summary: 'Form Fields Reset',

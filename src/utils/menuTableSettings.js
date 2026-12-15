@@ -11,6 +11,10 @@ export const MENU_FORM_GLOBAL_PREFIX = 'MENU_FRM_GLOB'
 export const MENU_FORM_USER_PREFIX = 'MENU_FRM_USR'
 export const MENU_FORM_OVERRIDE_PREFIX = 'MENU_FRM_OVR'
 export const MENU_TABLE_SETTINGS_STORAGE_KEY = 'sfa_menu_table_settings_v1'
+// Gene - Dec, 15, 2026: persist per-user local fallback and mark custom/read-only tables for settings tabs
+export const MENU_TABLE_LOCAL_FALLBACK_STORAGE_KEY = 'sfa_menu_table_local_fallback_v1'
+export const CUSTOM_LAYOUT_TABLE_KEYS = Object.freeze(['status', 'teams'])
+export const READ_ONLY_TABLE_KEYS = Object.freeze(['subscribers'])
 
 export const MENU_TABLE_CATALOG = Object.freeze([
   {
@@ -488,6 +492,46 @@ export function normalizeFieldKey(col) {
   return String(col || '').trim().toLowerCase().replace(/_/g, '')
 }
 
+// export function normalizeFieldVisibilityRule(raw) {
+//   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+//     return { h: [], s: [] }
+//   }
+//   const hiddenRaw = Array.isArray(raw.h) ? raw.h : (Array.isArray(raw.hidden) ? raw.hidden : [])
+//   const shownRaw = Array.isArray(raw.s) ? raw.s : (Array.isArray(raw.shown) ? raw.shown : [])
+//
+//   const shownSeen = new Set()
+//   const s = []
+//   for (const col of shownRaw) {
+//     const clean = String(col || '').trim()
+//     const norm = normalizeFieldKey(clean)
+//     if (!norm || shownSeen.has(norm)) continue
+//     shownSeen.add(norm)
+//     s.push(clean)
+//   }
+//
+//   const hiddenSeen = new Set()
+//   const h = []
+//   for (const col of hiddenRaw) {
+//     const clean = String(col || '').trim()
+//     const norm = normalizeFieldKey(clean)
+//     if (!norm || shownSeen.has(norm) || hiddenSeen.has(norm)) continue
+//     hiddenSeen.add(norm)
+//     h.push(clean)
+//   }
+//
+//   return { h, s }
+// }
+//
+// function isFieldRuleObject(val) {
+//   return Boolean(
+//     val &&
+//     typeof val === 'object' &&
+//     !Array.isArray(val) &&
+//     (Array.isArray(val.h) || Array.isArray(val.s) || Array.isArray(val.hidden) || Array.isArray(val.shown))
+//   )
+// }
+
+// Gene - Dec, 15, 2026: track lockDefaults (d) on column rules so user/override defaults override global rules
 export function normalizeFieldVisibilityRule(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { h: [], s: [] }
@@ -515,7 +559,14 @@ export function normalizeFieldVisibilityRule(raw) {
     h.push(clean)
   }
 
-  return { h, s }
+  const d = Boolean(raw.d === true || raw.d === 1 || raw.lockDefaults === true)
+  return d ? { h, s, d: true } : { h, s }
+}
+
+export function hasFieldRuleEntries(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+  const norm = normalizeFieldVisibilityRule(raw)
+  return norm.h.length > 0 || norm.s.length > 0 || norm.d === true
 }
 
 function isFieldRuleObject(val) {
@@ -523,7 +574,15 @@ function isFieldRuleObject(val) {
     val &&
     typeof val === 'object' &&
     !Array.isArray(val) &&
-    (Array.isArray(val.h) || Array.isArray(val.s) || Array.isArray(val.hidden) || Array.isArray(val.shown))
+    (
+      Array.isArray(val.h) ||
+      Array.isArray(val.s) ||
+      Array.isArray(val.hidden) ||
+      Array.isArray(val.shown) ||
+      val.d === true ||
+      val.d === 1 ||
+      val.lockDefaults === true
+    )
   )
 }
 
@@ -608,12 +667,28 @@ function mergeParsedChunkEntry(target, key, val) {
     })
     return
   }
-  if (isFieldRuleObject(val)) {
+  // if (isFieldRuleObject(val)) {
+  //   const incoming = normalizeFieldVisibilityRule(val)
+  //   if (isFieldRuleObject(prev)) {
+  //     const mergedHidden = [...(prev.h || []), ...incoming.h]
+  //     const mergedShown = [...(prev.s || []), ...incoming.s]
+  //     target[key] = normalizeFieldVisibilityRule({ h: mergedHidden, s: mergedShown })
+  //   } else {
+  //     target[key] = incoming
+  //   }
+  //   return
+  // }
+  // Gene - Dec, 15, 2026: preserve lockDefaults flag (d) when merging chunked table column rules
+  if (isFieldRuleObject(val) || isFieldRuleObject(prev)) {
     const incoming = normalizeFieldVisibilityRule(val)
     if (isFieldRuleObject(prev)) {
       const mergedHidden = [...(prev.h || []), ...incoming.h]
       const mergedShown = [...(prev.s || []), ...incoming.s]
-      target[key] = normalizeFieldVisibilityRule({ h: mergedHidden, s: mergedShown })
+      target[key] = normalizeFieldVisibilityRule({
+        h: mergedHidden,
+        s: mergedShown,
+        d: Boolean(prev.d || incoming.d)
+      })
     } else {
       target[key] = incoming
     }
@@ -681,11 +756,45 @@ export function parseChunkedConfigMap(configs, prefix) {
   return out
 }
 
+// function splitFieldRulePieces(key, ruleObj, maxChunkLen) {
+//   const norm = normalizeFieldVisibilityRule(ruleObj)
+//   const compact = {}
+//   if (norm.h.length > 0) compact.h = norm.h
+//   if (norm.s.length > 0) compact.s = norm.s
+//   if (Object.keys(compact).length === 0) return []
+//   if (JSON.stringify({ [key]: compact }).length <= maxChunkLen) {
+//     return [[key, compact]]
+//   }
+//
+//   const pieces = []
+//   const packList = (propName, items) => {
+//     let bucket = []
+//     for (const item of items) {
+//       const candidate = [...bucket, item]
+//       if (bucket.length > 0 && JSON.stringify({ [key]: { [propName]: candidate } }).length > maxChunkLen) {
+//         pieces.push([key, { [propName]: bucket }])
+//         bucket = [item]
+//       } else {
+//         bucket = candidate
+//       }
+//     }
+//     if (bucket.length > 0) {
+//       pieces.push([key, { [propName]: bucket }])
+//     }
+//   }
+//
+//   packList('h', norm.h)
+//   packList('s', norm.s)
+//   return pieces
+// }
+
+// Gene - Dec, 15, 2026: include d: 1 when packing column rules that lock table defaults
 function splitFieldRulePieces(key, ruleObj, maxChunkLen) {
   const norm = normalizeFieldVisibilityRule(ruleObj)
   const compact = {}
   if (norm.h.length > 0) compact.h = norm.h
   if (norm.s.length > 0) compact.s = norm.s
+  if (norm.d) compact.d = 1
   if (Object.keys(compact).length === 0) return []
   if (JSON.stringify({ [key]: compact }).length <= maxChunkLen) {
     return [[key, compact]]
@@ -710,6 +819,9 @@ function splitFieldRulePieces(key, ruleObj, maxChunkLen) {
 
   packList('h', norm.h)
   packList('s', norm.s)
+  if (norm.d) {
+    pieces.push([key, { d: 1 }])
+  }
   return pieces
 }
 
@@ -789,7 +901,9 @@ export function packChunkedConfigMap(mapObj = {}, prefix, maxChunkLen = 220) {
         expanded.push(...splitFormRulePieces(key, norm, maxChunkLen))
       } else if (isFieldRuleObject(val)) {
         const norm = normalizeFieldVisibilityRule(val)
-        if (norm.h.length === 0 && norm.s.length === 0) continue
+        // if (norm.h.length === 0 && norm.s.length === 0) continue
+        // Gene - Dec, 15, 2026: keep column rules that only set lockDefaults (d: true)
+        if (!hasFieldRuleEntries(norm)) continue
         expanded.push(...splitFieldRulePieces(key, norm, maxChunkLen))
       } else if (typeof val === 'string') {
         if (!val.trim()) continue
@@ -936,11 +1050,13 @@ export function resolveEffectiveFieldVisibility({
   const rawUser = scopedKey && userMap && typeof userMap === 'object' ? userMap[scopedKey] : null
   const rawGlobal = resolvedKey && globalMap && typeof globalMap === 'object' ? globalMap[resolvedKey] : null
 
-  const hasEntries = (raw) => {
-    if (!raw || typeof raw !== 'object') return false
-    const norm = normalizeFieldVisibilityRule(raw)
-    return norm.h.length > 0 || norm.s.length > 0
-  }
+  // const hasEntries = (raw) => {
+  //   if (!raw || typeof raw !== 'object') return false
+  //   const norm = normalizeFieldVisibilityRule(raw)
+  //   return norm.h.length > 0 || norm.s.length > 0
+  // }
+  // Gene - Dec, 15, 2026: treat lockDefaults-only column rules as active overrides
+  const hasEntries = (raw) => hasFieldRuleEntries(raw)
 
   let source = 'default'
   let isLockedByAdmin = false
@@ -1031,11 +1147,85 @@ export const DEFAULT_TABLE_COLUMNS_BY_KEY = Object.freeze({
   lcp_nap_locations: ['id', 'lcpnap', 'lcp', 'nap', 'portTotal', 'coordinates', 'street', 'barangay', 'city', 'region']
 })
 
+// Gene - Dec, 15, 2026: filter audit fields from unpreset table defaults and normalize Settings Tab 2 column pools
+const TABLE_AUDIT_FIELDS = new Set([
+  'rowversion',
+  'created',
+  'createdat',
+  'createdby',
+  'createdbyuserid',
+  'createddate',
+  'modifiedat',
+  'modifiedby',
+  'modifiedbyuserid',
+  'modifieddate',
+  'lastmodified',
+  'lastmodifiedby',
+  'updatedat',
+  'updatedby',
+  'updateddate'
+])
+
+export function isTableAuditColumn(col, tableKey = '') {
+  const norm = normalizeFieldKey(col)
+  if (!norm) return false
+  const resolved = resolveMenuTableKey({ tableKey }) || String(tableKey || '').trim().toLowerCase()
+  if (resolved === 'job_orders' && (norm === 'modifiedby' || norm === 'modifieddate')) {
+    return false
+  }
+  return TABLE_AUDIT_FIELDS.has(norm)
+}
+
+export function getAvailableTableColumnsForMenu(tableKey, rawColumns = []) {
+  const resolved = resolveMenuTableKey({ tableKey })
+  const raw = Array.isArray(rawColumns) ? rawColumns : []
+  const isUsersTable = resolved === 'users' || resolved === 'tech'
+  const seen = new Set()
+  const list = []
+
+  const pushCol = (col) => {
+    const clean = String(col || '').trim()
+    const norm = normalizeFieldKey(clean)
+    if (!norm || seen.has(norm)) return
+    if (norm === 'password' || norm === 'pass' || norm === 'pwd' || norm === 'confirmpassword') return
+    if (isUsersTable && norm === 'address') return
+    seen.add(norm)
+    list.push(clean)
+  }
+
+  for (const col of raw) {
+    pushCol(col)
+  }
+
+  if (resolved === 'applications') {
+    const injectAfter = (virtualCol, anchorCol) => {
+      const vNorm = normalizeFieldKey(virtualCol)
+      if (seen.has(vNorm)) return
+      const anchorNorm = normalizeFieldKey(anchorCol)
+      const idx = list.findIndex((c) => normalizeFieldKey(c) === anchorNorm)
+      seen.add(vNorm)
+      if (idx >= 0) {
+        list.splice(idx + 1, 0, virtualCol)
+      } else {
+        list.unshift(virtualCol)
+      }
+    }
+    injectAfter('kycRisk', 'status')
+    injectAfter('dateTime', 'timestamp')
+  }
+
+  return list
+}
+
 export function getDefaultColumnsForTable(tableKey, allFields = []) {
   const key = resolveMenuTableKey({ tableKey })
   const preset = key ? DEFAULT_TABLE_COLUMNS_BY_KEY[key] : null
   if (!preset || preset.length === 0) {
-    return Array.isArray(allFields) ? [...allFields] : []
+    // return Array.isArray(allFields) ? [...allFields] : []
+    // Gene - Dec, 15, 2026: omit table audit columns when computing unpreset default columns
+    const rawList = Array.isArray(allFields) ? [...allFields] : []
+    const nonAudit = rawList.filter((col) => !isTableAuditColumn(col, key))
+    return nonAudit.length > 0 ? nonAudit : rawList
   }
   if (!Array.isArray(allFields) || allFields.length === 0) {
     return [...preset]
@@ -1123,6 +1313,19 @@ export function buildFormFieldRuleDiff(stateByField = {}, defaultArchivedSet = n
   return { a, u, h, l }
 }
 
+// export function resolveEffectiveFormFieldConfig({
+//   tableKey,
+//   endpoint,
+//   routePath,
+//   menuCode,
+//   userId,
+//   allFields = [],
+//   defaultArchivedSet = null,
+//   globalMap = {},
+//   userMap = {},
+//   overrideMap = {}
+// } = {}) {
+// Gene - Dec, 15, 2026: accept requiredFields to keep active required fields locked from Archive/Hide
 export function resolveEffectiveFormFieldConfig({
   tableKey,
   endpoint,
@@ -1130,6 +1333,7 @@ export function resolveEffectiveFormFieldConfig({
   menuCode,
   userId,
   allFields = [],
+  requiredFields = [],
   defaultArchivedSet = null,
   globalMap = {},
   userMap = {},
@@ -1140,6 +1344,16 @@ export function resolveEffectiveFormFieldConfig({
   const baseArchived = defaultArchivedSet instanceof Set
     ? new Set(defaultArchivedSet)
     : new Set(getArchivedFieldSet(resolvedEndpoint))
+
+  // Gene - Dec, 15, 2026: lock active required fields unless already archived in legacy defaults
+  const lockedRequiredSet = new Set()
+  if (Array.isArray(requiredFields)) {
+    for (const reqCol of requiredFields) {
+      const reqNorm = normalizeFieldKey(reqCol)
+      if (!reqNorm || baseArchived.has(reqNorm)) continue
+      lockedRequiredSet.add(reqNorm)
+    }
+  }
 
   const scopedKey = resolvedKey ? buildScopedFieldKey(userId, resolvedKey) : ''
   const rawOverride = scopedKey && overrideMap && typeof overrideMap === 'object' ? overrideMap[scopedKey] : null
@@ -1178,6 +1392,12 @@ export function resolveEffectiveFormFieldConfig({
     }
   }
 
+  // Gene - Dec, 15, 2026: strip locked required fields from hidden/archived sets so required inputs stay visible
+  for (const reqNorm of lockedRequiredSet) {
+    hiddenSet.delete(reqNorm)
+    archivedSet.delete(reqNorm)
+  }
+
   const fields = Array.isArray(allFields) ? allFields : []
   const stateByField = {}
   let activeFields = []
@@ -1199,7 +1419,16 @@ export function resolveEffectiveFormFieldConfig({
   for (const col of fields) {
     const norm = normalizeFieldKey(col)
     if (!norm) continue
-    if (hiddenSet.has(norm)) {
+    // if (hiddenSet.has(norm)) {
+    //   stateByField[col] = 'hidden'
+    // } else if (archivedSet.has(norm)) {
+    //   stateByField[col] = 'archived'
+    // } else {
+    //   stateByField[col] = 'active'
+    // }
+    if (lockedRequiredSet.has(norm)) {
+      stateByField[col] = 'active'
+    } else if (hiddenSet.has(norm)) {
       stateByField[col] = 'hidden'
     } else if (archivedSet.has(norm)) {
       stateByField[col] = 'archived'
@@ -1220,11 +1449,25 @@ export function resolveEffectiveFormFieldConfig({
     rebuildLists()
   }
 
+  // return {
+  //   tableKey: resolvedKey,
+  //   source,
+  //   isLockedByAdmin,
+  //   defaultArchivedSet: baseArchived,
+  //   archivedSet,
+  //   hiddenSet,
+  //   unarchivedSet,
+  //   stateByField,
+  //   activeFields,
+  //   archivedFields,
+  //   hiddenFields
+  // }
   return {
     tableKey: resolvedKey,
     source,
     isLockedByAdmin,
     defaultArchivedSet: baseArchived,
+    lockedRequiredSet,
     archivedSet,
     hiddenSet,
     unarchivedSet,

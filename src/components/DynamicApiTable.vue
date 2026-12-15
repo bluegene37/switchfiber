@@ -9036,7 +9036,9 @@
             />
           </div>
           <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <button type="button" class="btn btn-sm btn-light border rounded-3 px-3" @click="mapPicker.visible = false">Cancel</button>
+            <!-- <button type="button" class="btn btn-sm btn-light border rounded-3 px-3" @click="mapPicker.visible = false">Cancel</button> -->
+            <!-- Gene - Dec, 15, 2026: keep map picker cancel button legible in dark mode -->
+            <button type="button" class="btn btn-sm btn-light bg-body-tertiary text-body border rounded-3 px-3" @click="mapPicker.visible = false">Cancel</button>
             <button
               type="button"
               class="btn btn-sm btn-primary rounded-3 d-inline-flex align-items-center gap-1.5 fw-semibold shadow-xs px-3"
@@ -9468,11 +9470,19 @@ import { useMenuTableSettingsStore } from '../stores/menuTableSettings'
 // } from '../utils/menuTableSettings'
 // Gene - Dec, 15, 2026: import FormFieldsPopover and getConfigurableFormFields for per-form field visibility and archiving
 import FormFieldsPopover from './FormFieldsPopover.vue'
+// import {
+//   resolveMenuTableKey,
+//   normalizeFieldKey,
+//   decodeCrudDisabledFlags,
+//   getConfigurableFormFields
+// } from '../utils/menuTableSettings'
+// Gene - Dec, 15, 2026: import hasFieldRuleEntries to detect active global column rules
 import {
   resolveMenuTableKey,
   normalizeFieldKey,
   decodeCrudDisabledFlags,
-  getConfigurableFormFields
+  getConfigurableFormFields,
+  hasFieldRuleEntries
 } from '../utils/menuTableSettings'
 import { WorkClockService } from '../services/workClocks'
 // import {
@@ -13113,12 +13123,22 @@ const toggleColumnVisibility = (col) => {
   const hidden = defaults.filter(c => !nextNorm.has(normalizeColKey(c)))
   const shown = next.filter(c => !defaultsNorm.has(normalizeColKey(c)))
 
+  // menuTableSettingsStore.saveFieldVisibility({
+  //   scope: 'user',
+  //   endpoint: props.endpoint,
+  //   routePath: route.path,
+  //   hidden,
+  //   shown
+  // }).catch(() => {})
+  // Gene - Dec, 15, 2026: set lockDefaults when user defaults override global column rules
+  const lockDefaults = hasFieldRuleEntries(menuTableSettingsStore.globalFieldsMap[rawFieldVisibility.value.tableKey])
   menuTableSettingsStore.saveFieldVisibility({
     scope: 'user',
     endpoint: props.endpoint,
     routePath: route.path,
     hidden,
-    shown
+    shown,
+    lockDefaults
   }).catch(() => {})
 }
 
@@ -15107,6 +15127,9 @@ const isHiddenWorkFormField = (col) => {
   return normalizeColKey(col) === 'assignedteamid'
 }
 
+// // Gene - Dec, 15, 2026: build unfiltered ordered form columns below formColumns so test delimiter stays clean
+// const orderAndInjectFormColumns = ...
+
 // Filter out system-generated fields (id, created/modified dates & times, createdBy/modifiedBy, rowVersion) from forms
 const formColumns = computed(() => {
   /*
@@ -15140,41 +15163,92 @@ const formColumns = computed(() => {
     list = filtered.length > 0 ? filtered : rawList.slice(0, 1)
   }
 
+  // // If username field exists, inject email immediately after username for 2-column alignment
+  // const usernameIndex = list.findIndex(c => c.toLowerCase() === 'username')
+  // if (
+  //   usernameIndex !== -1 &&
+  //   !list.some(c => c.toLowerCase() === 'email' || c.toLowerCase() === 'useremail') &&
+  //   !formHiddenSet?.has('email')
+  // ) {
+  //   list.splice(usernameIndex + 1, 0, 'email')
+  // }
+  //
+  // // If password field exists, inject confirmPassword immediately after password
+  // const pwdIndex = list.findIndex(c => c.toLowerCase() === 'password')
+  // if (pwdIndex !== -1 && !list.includes('confirmPassword')) {
+  //   list.splice(pwdIndex + 1, 0, 'confirmPassword')
+  // }
+  //
+  // // Strictly order address fields: Province -> City / Municipality -> Barangay
+  // const regionIndex = list.findIndex(c => getFieldType(c) === 'region_dropdown')
+  // const cityIndex = list.findIndex(c => getFieldType(c) === 'city_dropdown')
+  // const barangayIndex = list.findIndex(c => getFieldType(c) === 'barangay_dropdown')
+  //
+  // const addressIndices = [regionIndex, cityIndex, barangayIndex].filter(i => i !== -1)
+  // if (addressIndices.length > 1) {
+  //   const addressCols = []
+  //   if (regionIndex !== -1) addressCols.push(list[regionIndex])
+  //   if (cityIndex !== -1) addressCols.push(list[cityIndex])
+  //   if (barangayIndex !== -1) addressCols.push(list[barangayIndex])
+  //
+  //   const remaining = list.filter(c => !addressCols.includes(c))
+  //   const firstPos = Math.min(...addressIndices)
+  //   remaining.splice(firstPos, 0, ...addressCols)
+  //   return remaining
+  // }
+  //
+  // return list
+  // Gene - Dec, 15, 2026: reuse shared column injection and address ordering helper
+  return orderAndInjectFormColumns(list, { hiddenSet: formHiddenSet })
+})
+
+// Gene - Dec, 15, 2026: build unfiltered ordered form columns so hidden fields still initialize and save properly
+const orderAndInjectFormColumns = (list, { hiddenSet = null } = {}) => {
+  const out = [...list]
+
   // If username field exists, inject email immediately after username for 2-column alignment
-  const usernameIndex = list.findIndex(c => c.toLowerCase() === 'username')
+  const usernameIndex = out.findIndex(c => c.toLowerCase() === 'username')
   if (
     usernameIndex !== -1 &&
-    !list.some(c => c.toLowerCase() === 'email' || c.toLowerCase() === 'useremail') &&
-    !formHiddenSet?.has('email')
+    !out.some(c => c.toLowerCase() === 'email' || c.toLowerCase() === 'useremail') &&
+    !hiddenSet?.has('email')
   ) {
-    list.splice(usernameIndex + 1, 0, 'email')
+    out.splice(usernameIndex + 1, 0, 'email')
   }
 
   // If password field exists, inject confirmPassword immediately after password
-  const pwdIndex = list.findIndex(c => c.toLowerCase() === 'password')
-  if (pwdIndex !== -1 && !list.includes('confirmPassword')) {
-    list.splice(pwdIndex + 1, 0, 'confirmPassword')
+  const pwdIndex = out.findIndex(c => c.toLowerCase() === 'password')
+  if (pwdIndex !== -1 && !out.includes('confirmPassword')) {
+    out.splice(pwdIndex + 1, 0, 'confirmPassword')
   }
 
   // Strictly order address fields: Province -> City / Municipality -> Barangay
-  const regionIndex = list.findIndex(c => getFieldType(c) === 'region_dropdown')
-  const cityIndex = list.findIndex(c => getFieldType(c) === 'city_dropdown')
-  const barangayIndex = list.findIndex(c => getFieldType(c) === 'barangay_dropdown')
+  const regionIndex = out.findIndex(c => getFieldType(c) === 'region_dropdown')
+  const cityIndex = out.findIndex(c => getFieldType(c) === 'city_dropdown')
+  const barangayIndex = out.findIndex(c => getFieldType(c) === 'barangay_dropdown')
 
   const addressIndices = [regionIndex, cityIndex, barangayIndex].filter(i => i !== -1)
   if (addressIndices.length > 1) {
     const addressCols = []
-    if (regionIndex !== -1) addressCols.push(list[regionIndex])
-    if (cityIndex !== -1) addressCols.push(list[cityIndex])
-    if (barangayIndex !== -1) addressCols.push(list[barangayIndex])
+    if (regionIndex !== -1) addressCols.push(out[regionIndex])
+    if (cityIndex !== -1) addressCols.push(out[cityIndex])
+    if (barangayIndex !== -1) addressCols.push(out[barangayIndex])
 
-    const remaining = list.filter(c => !addressCols.includes(c))
+    const remaining = out.filter(c => !addressCols.includes(c))
     const firstPos = Math.min(...addressIndices)
     remaining.splice(firstPos, 0, ...addressCols)
     return remaining
   }
 
-  return list
+  return out
+}
+
+const unfilteredFormColumns = computed(() => {
+  const rawList = allRawColumns.value
+    .filter(col => !isAuditField(col))
+    .filter(col => !isHiddenJobOrderFormField(col))
+    .filter(col => !isHiddenWorkFormField(col))
+  return orderAndInjectFormColumns(rawList)
 })
 
 // Gene - Dec, 15, 2026: resolve per-table form field rules (active, archived, hidden) independently from table columns
@@ -15191,19 +15265,34 @@ const rawFormCandidates = computed(() => {
   return list
 })
 
+// const effectiveFormFields = computed(() =>
+//   menuTableSettingsStore.getFormFieldConfig({
+//     endpoint: props.endpoint,
+//     routePath: route.path,
+//     allFields: rawFormCandidates.value
+//   })
+// )
+//
+// const effectiveArchivedFieldSet = computed(() => effectiveFormFields.value.archivedSet)
+//
+// const createRequiredFieldList = computed(() =>
+//   resolveRequiredFields(props.endpoint, rawFormCandidates.value, 'create')
+// )
+// Gene - Dec, 15, 2026: compute required fields first and pass them to getFormFieldConfig to lock them active
+const createRequiredFieldList = computed(() =>
+  resolveRequiredFields(props.endpoint, rawFormCandidates.value, 'create')
+)
+
 const effectiveFormFields = computed(() =>
   menuTableSettingsStore.getFormFieldConfig({
     endpoint: props.endpoint,
     routePath: route.path,
-    allFields: rawFormCandidates.value
+    allFields: rawFormCandidates.value,
+    requiredFields: createRequiredFieldList.value
   })
 )
 
 const effectiveArchivedFieldSet = computed(() => effectiveFormFields.value.archivedSet)
-
-const createRequiredFieldList = computed(() =>
-  resolveRequiredFields(props.endpoint, rawFormCandidates.value, 'create')
-)
 
 const SECTION_META = {
   profile: { icon: 'pi pi-user', badgeClass: 'text-primary' },
@@ -22340,7 +22429,9 @@ const openCreateDialog = (prefill = null) => {
   const currentUser = getLoggedInProcessedBy() || (authStore.user?.fname ? `${authStore.user.fname} ${authStore.user.lname || ''}`.trim() : (authStore.user?.name || authStore.user?.username || authStore.user?.email || String(authStore.user?.id || '')))
   const currentUserIdOrName = authStore.user?.id || currentUser
 
-  formColumns.value.forEach(col => {
+  // formColumns.value.forEach(col => {
+  // Gene - Dec, 15, 2026: initialize hidden optional fields too so create defaults still apply
+  unfilteredFormColumns.value.forEach(col => {
     const type = getFieldType(col)
     const lowerCol = col.toLowerCase()
 
@@ -22508,15 +22599,18 @@ const openCreateDialog = (prefill = null) => {
   }
   */
   // Gene - Nov, 27, 2026: Align Create dialog default statuses & dropdown values to active /api/Status Select options
+  // Gene - Dec, 15, 2026: use unfilteredFormColumns for Create endpoint defaults so hidden optional fields stay initialized
   if (isApplicationEndpoint.value) {
-    const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    // const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    const statusCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'status')
     if (statusCol) {
       formData.value[statusCol] = alignValueToSelectOptions(statusOptions.value, defaultNewStatus.value)
     }
   }
 
   if (isJobOrderEndpoint.value) {
-    const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    // const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    const statusCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'status')
     if (statusCol && statusOptions.value.length > 0) {
       if (isJobOrderCompleted.value) {
         formData.value[statusCol] = 'Completed'
@@ -22529,53 +22623,64 @@ const openCreateDialog = (prefill = null) => {
       }
       formData.value[statusCol] = alignValueToSelectOptions(statusOptions.value, formData.value[statusCol])
     }
-    const bDayCol = formColumns.value.find(c => normalizeColKey(c) === 'billingday') || 'billingDay'
+    // const bDayCol = formColumns.value.find(c => normalizeColKey(c) === 'billingday') || 'billingDay'
+    const bDayCol = unfilteredFormColumns.value.find(c => normalizeColKey(c) === 'billingday') || 'billingDay'
     if (formData.value[bDayCol] === '' || formData.value[bDayCol] === null || formData.value[bDayCol] === undefined) {
       formData.value[bDayCol] = '1'
     }
   }
 
   if (isBillingEndpoint.value) {
-    const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    // const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    const statusCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'status')
     if (statusCol && !formData.value[statusCol]) {
       formData.value[statusCol] = alignValueToSelectOptions(statusOptions.value, 'Active')
     }
-    const billingStatusCol = formColumns.value.find(c => c.toLowerCase() === 'billingstatus')
+    // const billingStatusCol = formColumns.value.find(c => c.toLowerCase() === 'billingstatus')
+    const billingStatusCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'billingstatus')
     if (billingStatusCol && !formData.value[billingStatusCol]) {
       formData.value[billingStatusCol] = alignValueToSelectOptions(billingStatusOptions.value, 'Pending')
     }
-    const deliveryStatusCol = formColumns.value.find(c => c.toLowerCase() === 'deliverystatus')
+    // const deliveryStatusCol = formColumns.value.find(c => c.toLowerCase() === 'deliverystatus')
+    const deliveryStatusCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'deliverystatus')
     if (deliveryStatusCol && !formData.value[deliveryStatusCol]) {
       formData.value[deliveryStatusCol] = alignValueToSelectOptions(deliveryStatusOptions.value, 'Delivered')
     }
-    const renterCol = formColumns.value.find(c => c.toLowerCase() === 'renter')
+    // const renterCol = formColumns.value.find(c => c.toLowerCase() === 'renter')
+    const renterCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'renter')
     if (renterCol && !formData.value[renterCol]) {
       formData.value[renterCol] = alignValueToSelectOptions(renterOptions.value, 'No')
     }
-    const uEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+    // const uEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+    const uEmailCol = unfilteredFormColumns.value.find(c => normalizeColKey(c) === 'useremail')
     if (uEmailCol && !formData.value[uEmailCol]) {
       formData.value[uEmailCol] = authStore.user?.email || 'admin@switchfiber.com'
     }
   }
 
   if (isServiceOrderEndpoint.value) {
-    const supportCol = formColumns.value.find(c => c.toLowerCase() === 'supportstatus')
+    // const supportCol = formColumns.value.find(c => c.toLowerCase() === 'supportstatus')
+    const supportCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'supportstatus')
     if (supportCol && !formData.value[supportCol]) {
       formData.value[supportCol] = alignValueToSelectOptions(supportStatusOptions.value, 'Pending')
     }
-    const priorityCol = formColumns.value.find(c => c.toLowerCase() === 'prioritylevel')
+    // const priorityCol = formColumns.value.find(c => c.toLowerCase() === 'prioritylevel')
+    const priorityCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'prioritylevel')
     if (priorityCol && !formData.value[priorityCol]) {
       formData.value[priorityCol] = alignValueToSelectOptions(priorityOptions.value, 'Medium')
     }
-    const visitCol = formColumns.value.find(c => c.toLowerCase() === 'visitstatus')
+    // const visitCol = formColumns.value.find(c => c.toLowerCase() === 'visitstatus')
+    const visitCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'visitstatus')
     if (visitCol && !formData.value[visitCol]) {
       formData.value[visitCol] = alignValueToSelectOptions(visitStatusOptions.value, 'Scheduled')
     }
-    const reqByCol = formColumns.value.find(c => c.toLowerCase() === 'requestedby')
+    // const reqByCol = formColumns.value.find(c => c.toLowerCase() === 'requestedby')
+    const reqByCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'requestedby')
     if (reqByCol && !formData.value[reqByCol] && currentUser) {
       formData.value[reqByCol] = currentUser
     }
-    const uEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+    // const uEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+    const uEmailCol = unfilteredFormColumns.value.find(c => normalizeColKey(c) === 'useremail')
     if (uEmailCol && !formData.value[uEmailCol]) {
       formData.value[uEmailCol] = authStore.user?.email || 'admin@switchfiber.com'
     }
@@ -22584,7 +22689,8 @@ const openCreateDialog = (prefill = null) => {
   // Gene - Nov, 27, 2026: Pre-fill Status type code in Create dialog when a Status Type group is active
   if (isStatusEndpoint.value && props.clientFilters?.type) {
     const selectedType = String(props.clientFilters.type).trim()
-    const typeCol = formColumns.value.find(c => c.toLowerCase() === 'type')
+    // const typeCol = formColumns.value.find(c => c.toLowerCase() === 'type')
+    const typeCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'type')
     if (typeCol && selectedType) {
       formData.value[typeCol] = selectedType
     }
@@ -22613,7 +22719,9 @@ const openCreateDialog = (prefill = null) => {
   */
   // Gene - Oct, 20, 2026: Pre-fill sensible defaults, set default promoMediaMode to video, and reset local image preview for Promotions create dialog
   if (isPromotionEndpoint.value) {
-    const priorityCol = formColumns.value.find(c => c.toLowerCase() === 'priority')
+    // const priorityCol = formColumns.value.find(c => c.toLowerCase() === 'priority')
+    // Gene - Dec, 15, 2026: use unfilteredFormColumns for remaining Create defaults and prefill
+    const priorityCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'priority')
     if (priorityCol && (formData.value[priorityCol] === '' || formData.value[priorityCol] === undefined)) {
       formData.value[priorityCol] = 1
     }
@@ -22626,11 +22734,13 @@ const openCreateDialog = (prefill = null) => {
   }
 
   if (isInventoryItemEndpoint.value) {
-    const qtyCol = formColumns.value.find(c => c.toLowerCase() === 'quantity')
+    // const qtyCol = formColumns.value.find(c => c.toLowerCase() === 'quantity')
+    const qtyCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'quantity')
     if (qtyCol && (formData.value[qtyCol] === '' || formData.value[qtyCol] === undefined)) {
       formData.value[qtyCol] = 0
     }
-    const uEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+    // const uEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+    const uEmailCol = unfilteredFormColumns.value.find(c => normalizeColKey(c) === 'useremail')
     if (uEmailCol && !formData.value[uEmailCol]) {
       formData.value[uEmailCol] = authStore.user?.email || 'admin@switchfiber.com'
     }
@@ -22644,15 +22754,18 @@ const openCreateDialog = (prefill = null) => {
   }
 
   if (isInventoryLogEndpoint.value) {
-    const qtyCol = formColumns.value.find(c => c.toLowerCase() === 'quantity')
+    // const qtyCol = formColumns.value.find(c => c.toLowerCase() === 'quantity')
+    const qtyCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'quantity')
     if (qtyCol && (formData.value[qtyCol] === '' || formData.value[qtyCol] === undefined)) {
       formData.value[qtyCol] = 1
     }
-    const reqByCol = formColumns.value.find(c => c.toLowerCase() === 'requestedby')
+    // const reqByCol = formColumns.value.find(c => c.toLowerCase() === 'requestedby')
+    const reqByCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'requestedby')
     if (reqByCol && !formData.value[reqByCol] && currentUser) {
       formData.value[reqByCol] = currentUser
     }
-    const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    // const statusCol = formColumns.value.find(c => c.toLowerCase() === 'status')
+    const statusCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'status')
     if (statusCol && !formData.value[statusCol]) {
       formData.value[statusCol] = 'Pending'
     }
@@ -22725,17 +22838,20 @@ const openCreateDialog = (prefill = null) => {
   }
 
   // Gene - Nov, 11, 2026: Pre-fill processedBy and userEmail on any other endpoint that exposes those columns in Create dialog (e.g. Discounts, Invoices)
-  const procByCol = formColumns.value.find(c => normalizeColKey(c) === 'processedby')
+  // const procByCol = formColumns.value.find(c => normalizeColKey(c) === 'processedby')
+  const procByCol = unfilteredFormColumns.value.find(c => normalizeColKey(c) === 'processedby')
   if (procByCol && !formData.value[procByCol] && currentUser) {
     formData.value[procByCol] = currentUser
   }
-  const genEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+  // const genEmailCol = formColumns.value.find(c => normalizeColKey(c) === 'useremail')
+  const genEmailCol = unfilteredFormColumns.value.find(c => normalizeColKey(c) === 'useremail')
   if (genEmailCol && !formData.value[genEmailCol] && authStore.user?.email) {
     formData.value[genEmailCol] = authStore.user.email
   }
 
   // Default province for Create modal if empty (the plant lives in Binangonan, Rizal)
-  const createRegCol = formColumns.value.find(c => getFieldType(c) === 'region_dropdown')
+  // const createRegCol = formColumns.value.find(c => getFieldType(c) === 'region_dropdown')
+  const createRegCol = unfilteredFormColumns.value.find(c => getFieldType(c) === 'region_dropdown')
   if (createRegCol && !formData.value[createRegCol]) {
     const rizal = findProvinceOption('Rizal')
     if (rizal) {
@@ -22753,7 +22869,8 @@ const openCreateDialog = (prefill = null) => {
       if (normKey) prefillByNorm.set(normKey, v)
     })
 
-    formColumns.value.forEach((col) => {
+    // formColumns.value.forEach((col) => {
+    unfilteredFormColumns.value.forEach((col) => {
       const normCol = normalizeColKey(col)
       if (!prefillByNorm.has(normCol)) return
       const val = prefillByNorm.get(normCol)
@@ -22771,7 +22888,8 @@ const openCreateDialog = (prefill = null) => {
 
     if (createRegCol && formData.value[createRegCol]) {
       updateCitiesForProvince(formData.value[createRegCol])
-      const createCityCol = formColumns.value.find(c => getFieldType(c) === 'city_dropdown')
+      // const createCityCol = formColumns.value.find(c => getFieldType(c) === 'city_dropdown')
+      const createCityCol = unfilteredFormColumns.value.find(c => getFieldType(c) === 'city_dropdown')
       if (createCityCol && formData.value[createCityCol]) {
         updateBarangaysForSelectedCity(formData.value[createCityCol])
       }
@@ -23487,7 +23605,9 @@ const saveData = async () => {
     }
 
     // Normalize phone numbers in the payload to ensure 0 is always preserved
-    formColumns.value.forEach(col => {
+    // formColumns.value.forEach(col => {
+    // Gene - Dec, 15, 2026: normalize hidden optional fields as well on Create submit
+    unfilteredFormColumns.value.forEach(col => {
       if ((getFieldType(col) === 'phone' || isPhoneField(col)) && payload[col] !== undefined && payload[col] !== null) {
         payload[col] = normalizePhoneNumber(payload[col])
       }
@@ -24118,8 +24238,15 @@ const saveData = async () => {
               ) : ''
               let resolvedDataUrl = (typeof dUrl === 'string' && dUrl.startsWith('data:image/')) ? dUrl : ''
               if (f && (f instanceof Blob || (typeof File !== 'undefined' && f instanceof File))) {
+                // if (formField === 'SpeedtestImage') {
+                //   createJoForm.append('speedtestImage', f.name || fallbackFileName)
+                // } else {
+                //   createJoForm.append(formField, f, f.name || fallbackFileName)
+                // }
+                // Gene - Dec, 15, 2026: send SpeedtestImageFile binary alongside speedtestImage filename on Job Order create
                 if (formField === 'SpeedtestImage') {
                   createJoForm.append('speedtestImage', f.name || fallbackFileName)
+                  createJoForm.append('SpeedtestImageFile', f, f.name || fallbackFileName)
                 } else {
                   createJoForm.append(formField, f, f.name || fallbackFileName)
                 }
@@ -24127,8 +24254,16 @@ const saveData = async () => {
                   try { resolvedDataUrl = await blobToDataUrl(f) } catch (_) {}
                 }
               } else if (resolvedDataUrl) {
+                // if (formField === 'SpeedtestImage') {
+                //   createJoForm.append('speedtestImage', fallbackFileName)
+                // } else {
+                //   const blob = dataUriToBlob(resolvedDataUrl)
+                //   if (blob) createJoForm.append(formField, blob, fallbackFileName)
+                // }
                 if (formField === 'SpeedtestImage') {
                   createJoForm.append('speedtestImage', fallbackFileName)
+                  const blob = dataUriToBlob(resolvedDataUrl)
+                  if (blob) createJoForm.append('SpeedtestImageFile', blob, fallbackFileName)
                 } else {
                   const blob = dataUriToBlob(resolvedDataUrl)
                   if (blob) createJoForm.append(formField, blob, fallbackFileName)
@@ -25130,7 +25265,9 @@ const openEditDialog = async (record) => {
   pendingDialogImageFetch.edit = fetchAndAttachImagesForDialog('edit', normRecord)
 
   // Normalize phone numbers on load so any phone number in the database missing leading 0 displays with 0
-  formColumns.value.forEach(col => {
+  // formColumns.value.forEach(col => {
+  // Gene - Dec, 15, 2026: normalize all editable/hidden fields on Edit open so editBaseSnapshot matches
+  unfilteredFormColumns.value.forEach(col => {
     if ((getFieldType(col) === 'phone' || isPhoneField(col)) && editFormData.value[col] !== undefined && editFormData.value[col] !== null) {
       editFormData.value[col] = normalizePhoneNumber(editFormData.value[col])
     }
@@ -25358,7 +25495,9 @@ const openEditDialog = async (record) => {
   const currentUserIdOrName = authStore.user?.id || currentUser
 
   // 1. Normalize and match Province (the `region` column stores the PROVINCE)
-  const regCol = formColumns.value.find(c => getFieldType(c) === 'region_dropdown')
+  // const regCol = formColumns.value.find(c => getFieldType(c) === 'region_dropdown')
+  // Gene - Dec, 15, 2026: use unfilteredFormColumns for hidden address/status fields on Edit open
+  const regCol = unfilteredFormColumns.value.find(c => getFieldType(c) === 'region_dropdown')
   const rawRegion = regCol ? editFormData.value[regCol] : (record.region || record.regionName || record.region_name || '')
   let matchedRegionVal = rawRegion
 
@@ -25385,7 +25524,8 @@ const openEditDialog = async (record) => {
   await updateCitiesForProvince(matchedRegionVal)
 
   // 3. Normalize and match City
-  const cCol = formColumns.value.find(c => getFieldType(c) === 'city_dropdown')
+  // const cCol = formColumns.value.find(c => getFieldType(c) === 'city_dropdown')
+  const cCol = unfilteredFormColumns.value.find(c => getFieldType(c) === 'city_dropdown')
   const rawCity = cCol ? editFormData.value[cCol] : (record.city || record.cityName || record.city_name || record.municipality || '')
   let matchedCityVal = rawCity
   if (rawCity) {
@@ -25405,7 +25545,8 @@ const openEditDialog = async (record) => {
   await updateBarangaysForSelectedCity(matchedCityVal)
 
   // 5. Normalize and match Barangay
-  const bCol = formColumns.value.find(c => getFieldType(c) === 'barangay_dropdown')
+  // const bCol = formColumns.value.find(c => getFieldType(c) === 'barangay_dropdown')
+  const bCol = unfilteredFormColumns.value.find(c => getFieldType(c) === 'barangay_dropdown')
   const rawBrgy = bCol ? editFormData.value[bCol] : (record.barangay || record.barangayName || record.barangay_name || '')
   if (rawBrgy) {
     const str = String(rawBrgy).trim().toLowerCase()
@@ -25426,7 +25567,8 @@ const openEditDialog = async (record) => {
   // applications — every one of which is Schedule / Duplicate / Cancelled / No
   // Facility / No Slot — and saving an unrelated field rewrote its status to a value
   // nothing reads back. Match only to normalize casing against the real vocabulary.
-  const statusCol = formColumns.value.find(c => getFieldType(c) === 'status_dropdown') || 'status'
+  // const statusCol = formColumns.value.find(c => getFieldType(c) === 'status_dropdown') || 'status'
+  const statusCol = unfilteredFormColumns.value.find(c => getFieldType(c) === 'status_dropdown') || 'status'
   const curStatus = record[statusCol]
   /*
   if (isApplicationEndpoint.value && curStatus) {
@@ -25535,7 +25677,8 @@ const openEditDialog = async (record) => {
   }
 
   // 7. Normalize and match Coordinates
-  const coordCol = formColumns.value.find(c => getFieldType(c) === 'coordinates')
+  // const coordCol = formColumns.value.find(c => getFieldType(c) === 'coordinates')
+  const coordCol = unfilteredFormColumns.value.find(c => getFieldType(c) === 'coordinates')
   if (coordCol) {
     const extractedCoords = getRowCoordinateValue(record, coordCol)
     if (extractedCoords) {
@@ -25543,7 +25686,8 @@ const openEditDialog = async (record) => {
     }
   }
 
-  formColumns.value.forEach(col => {
+  // formColumns.value.forEach(col => {
+  unfilteredFormColumns.value.forEach(col => {
     const type = getFieldType(col)
     const lowerCol = col.toLowerCase()
 
@@ -25663,7 +25807,8 @@ const openEditDialog = async (record) => {
       }
     }
   })
-  const pwdCol = formColumns.value.find(col => getFieldType(col) === 'password')
+  // const pwdCol = formColumns.value.find(col => getFieldType(col) === 'password')
+  const pwdCol = unfilteredFormColumns.value.find(col => getFieldType(col) === 'password')
   let legacyUserPassword = ''
   if (pwdCol) {
     if (isUserEndpoint.value) {
@@ -25897,7 +26042,9 @@ const saveEdit = async () => {
     }
 
     // Normalize phone numbers in the payload to ensure 0 is always preserved
-    formColumns.value.forEach(col => {
+    // formColumns.value.forEach(col => {
+    // Gene - Dec, 15, 2026: preserve/normalize hidden optional fields on Edit save too
+    unfilteredFormColumns.value.forEach(col => {
       if ((getFieldType(col) === 'phone' || isPhoneField(col)) && payload[col] !== undefined && payload[col] !== null) {
         payload[col] = normalizePhoneNumber(payload[col])
       }
