@@ -123,10 +123,10 @@ describe('Wave 3 source wiring across Settings, Dashboards, DynamicApiTable, and
     assert.doesNotMatch(apiSrc, /endpoint:\s*'AccessLevelMenu'/)
   })
 
-  it('staging_switchfiber-admin.yml enables VITE_V1_SAFE_PUT while main_switchfiber-admin.yml does not', () => {
+  it('staging_switchfiber-admin.yml and main_switchfiber-admin.yml both enable VITE_V1_SAFE_PUT', () => {
     const stagingWf = read('.github/workflows/staging_switchfiber-admin.yml')
     const mainWf = read('.github/workflows/main_switchfiber-admin.yml')
     assert.match(stagingWf, /VITE_V1_SAFE_PUT:\s*['"]true['"]/)
-    assert.doesNotMatch(mainWf, /VITE_V1_SAFE_PUT:\s*['"]true['"]/)
+    assert.match(mainWf, /VITE_V1_SAFE_PUT:\s*['"]true['"]/)
   })
 })

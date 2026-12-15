@@ -95,6 +95,8 @@ const ROUTE_TITLES = {
   'service-orders-resolved': 'Resolved Service Orders',
   'service-orders-completed': 'Completed Service Orders',
   'service-orders-cancelled': 'Cancelled Service Orders',
+  // Gene - Dec, 14, 2026: Route title for Stop Clock screen
+  'stop-clock': 'Stop Clock',
   // Gene - Nov, 23, 2026: Route title for Subscribers menu
   subscribers: 'Subscribers',
   'api-management': 'API Management',
@@ -556,6 +558,17 @@ const router = createRouter({
       name: 'service-orders-cancelled',
       component: () => import('../views/ServiceOrderList.vue'),
       meta: { requiresAuth: true, title: 'Cancelled Service Orders' }
+    },
+    // Gene - Dec, 14, 2026: dedicated Stop Clock history screen for Job Orders and Service Orders
+    {
+      path: '/stop-clock',
+      name: 'stop-clock',
+      component: () => import('../views/StopClockView.vue'),
+      meta: { requiresAuth: true, title: 'Stop Clock' }
+    },
+    {
+      path: '/work-clocks',
+      redirect: '/stop-clock'
     },
     // Gene - Nov, 23, 2026: Register /subscribers route (empty / in-progress screen under Subscribers menu)
     {

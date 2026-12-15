@@ -8,7 +8,9 @@ import apiClient from '../src/services/api.js'
 import { WorkClockService } from '../src/services/workClocks.js'
 import {
   computeLiveElapsedSeconds,
-  formatClockDuration,
+  // formatClockDuration,
+  // Gene - Dec, 15, 2026: verify HH:MM:SS formatting via formatClockTimer after v2 merge
+  formatClockTimer,
   formatClockTimestamp,
   groupWorkClocksByUser,
   indexWorkClocksByOrder,
@@ -49,9 +51,13 @@ describe('workClocks utility — formatting, elapsed calculation, and grouping b
       0
     )
 
-    assert.equal(formatClockDuration(0), '00:00:00')
-    assert.equal(formatClockDuration(5049), '01:24:09')
-    assert.equal(formatClockDuration(367384), '102:03:04')
+    // assert.equal(formatClockDuration(0), '00:00:00')
+    // assert.equal(formatClockDuration(5049), '01:24:09')
+    // assert.equal(formatClockDuration(367384), '102:03:04')
+    // Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS assertions
+    assert.equal(formatClockTimer(0), '00:00:00')
+    assert.equal(formatClockTimer(5049), '01:24:09')
+    assert.equal(formatClockTimer(367384), '102:03:04')
     assert.equal(formatClockTimestamp(null), '—')
     assert.notEqual(formatClockTimestamp('2026-12-14T10:00:00.000Z'), '—')
   })

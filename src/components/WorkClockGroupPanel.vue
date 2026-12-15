@@ -22,7 +22,9 @@
           {{ userGroups.length }} Users
         </span>
         <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill font-monospace">
-          Total {{ formatClockDuration(grandTotalSeconds) }}
+          <!-- Total {{ formatClockDuration(grandTotalSeconds) }} -->
+          <!-- Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS panel total -->
+          Total {{ formatClockTimer(grandTotalSeconds) }}
         </span>
       </div>
 
@@ -141,7 +143,9 @@
 
             <div class="d-flex align-items-center gap-2 ms-auto" @click.stop>
               <span class="small fw-bold font-monospace text-primary">
-                {{ formatClockDuration(group.totalSeconds) }}
+                <!-- {{ formatClockDuration(group.totalSeconds) }} -->
+                <!-- Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS user total -->
+                {{ formatClockTimer(group.totalSeconds) }}
               </span>
               <Button
                 :label="isGroupFiltered(group) ? 'Clear Filter' : 'Filter Table'"
@@ -199,7 +203,9 @@
                     {{ session.status === 'RUNNING' ? 'Running...' : formatClockTimestamp(session.stoppedAtUtc) }}
                   </td>
                   <td class="font-monospace fw-semibold text-nowrap">
-                    {{ formatClockDuration(computeLiveElapsedSeconds(session, nowMs)) }}
+                    <!-- {{ formatClockDuration(computeLiveElapsedSeconds(session, nowMs)) }} -->
+                    <!-- Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS session elapsed -->
+                    {{ formatClockTimer(computeLiveElapsedSeconds(session, nowMs)) }}
                   </td>
                   <td>
                     <span class="text-secondary">
@@ -235,8 +241,10 @@ import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import { WorkClockService } from '../services/workClocks'
+// Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS display while keeping formatClockDuration imported
 import {
   computeLiveElapsedSeconds,
+  formatClockTimer,
   formatClockDuration,
   formatClockTimestamp,
   groupWorkClocksByUser,

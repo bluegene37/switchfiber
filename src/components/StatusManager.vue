@@ -711,15 +711,27 @@ const submitForm = async () => {
   if (saving.value || !validateForm()) return
   saving.value = true
   try {
+    // if (editing.value) {
+    //   await statusStore.updateStatus(editing.value, { ...form })
+    //   toast.add({ severity: 'success', summary: 'Status updated', detail: form.description || form.name, life: 2500 })
+    // } else {
+    //   const createdBy = String(authStore.user?.id ?? authStore.user?.username ?? '').trim()
+    //   await statusStore.createStatus({ ...form }, createdBy)
+    //   toast.add({ severity: 'success', summary: 'Status created', detail: form.description || form.name, life: 2500 })
+    // }
+    // dialogVisible.value = false
+    // Gene - Dec, 14, 2026: reset status form right after save
+    const savedLabel = form.description || form.name
     if (editing.value) {
       await statusStore.updateStatus(editing.value, { ...form })
-      toast.add({ severity: 'success', summary: 'Status updated', detail: form.description || form.name, life: 2500 })
+      toast.add({ severity: 'success', summary: 'Status updated', detail: savedLabel, life: 2500 })
     } else {
       const createdBy = String(authStore.user?.id ?? authStore.user?.username ?? '').trim()
       await statusStore.createStatus({ ...form }, createdBy)
-      toast.add({ severity: 'success', summary: 'Status created', detail: form.description || form.name, life: 2500 })
+      toast.add({ severity: 'success', summary: 'Status created', detail: savedLabel, life: 2500 })
     }
     dialogVisible.value = false
+    resetForm()
   } catch (err) {
     const parsed = parseStatusApiError(err)
     formError.value = parsed.message

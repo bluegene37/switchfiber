@@ -1353,7 +1353,9 @@
       <!-- Gene - Dec, 13, 2026: widen RadiusUser Actions column so the JO icon fits next to SO icons -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))), width: isMenuEndpoint ? '150px' : (isApplicationEndpoint ? '178px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px')))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 13, 2026: widen JobOrders Actions column for View Application and View Subscriber icons -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
+      <!-- Gene - Dec, 15, 2026: combine menu CRUD pill width with JO/SO Stop Clock action width -->
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1415,6 +1417,15 @@
               v-tooltip.top="'Audit History'"
               aria-label="Audit History"
               @click="openAuditHistory(slotProps.data)"
+            />
+            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history -->
+            <Button
+              v-if="isWorkClockEndpoint && canAccessStopClockPage"
+              icon="pi pi-stopwatch"
+              class="p-button-text p-button-sm p-button-rounded p-button-warning p-0 action-row-btn sfa-tracker-row-stop-clock-btn"
+              v-tooltip.top="'Stop Clock History'"
+              aria-label="Stop Clock History"
+              @click="goToRecordStopClock(slotProps.data)"
             />
             <!-- Gene - Dec, 13, 2026: open Team/User work assignment modal on JO and SO rows -->
             <Button
@@ -1704,7 +1715,11 @@
       </div>
 
       <!-- Gene - Dec, 2, 2026: Lock horizontal overflow in Create modal body -->
+      <!--
       <div class="pe-2 mt-2 sfa-tracker-dialog-create-body" style="max-height: 72vh; overflow-y: auto; overflow-x: hidden;">
+      -->
+      <!-- Gene - Dec, 14, 2026: key Create dialog body by session counter so DOM widgets remount empty -->
+      <div class="pe-2 mt-2 sfa-tracker-dialog-create-body" :key="createFormSessionKey" style="max-height: 72vh; overflow-y: auto; overflow-x: hidden;">
         <div v-if="fieldSearchEmpty('create')" class="sfa-field-search-empty text-center text-muted small py-4 bg-body-tertiary rounded-3 border border-dashed mb-3">
           <i class="pi pi-search-minus me-1"></i> No fields match "{{ fieldSearch.create.trim() }}".
           <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" @click="clearFieldSearch('create')">Show all fields</button>
@@ -2041,6 +2056,7 @@
                     <span v-if="isFieldRequired('userEmail')" class="text-danger ms-1" title="Required">*</span>
                     <span v-else-if="isArchivedField('userEmail')" class="badge bg-secondary-subtle text-secondary border rounded-pill ms-1 fw-normal" style="font-size: 0.65rem;">Archived</span>
                   </label>
+                  <!--
                   <InputText 
                     id="create-useremail" 
                     v-model="formData.userEmail" 
@@ -2048,6 +2064,19 @@
                     :disabled="isFieldDisabledInCreate('userEmail')"
                     :readonly="isFieldDisabledInCreate('userEmail')"
                     :class="{ 'bg-light text-muted': isFieldDisabledInCreate('userEmail') }"
+                    placeholder="Enter user email" 
+                  />
+                  -->
+                  <!-- Gene - Dec, 14, 2026: turn off browser autofill on Create user email input -->
+                  <InputText 
+                    id="create-useremail" 
+                    :name="`create-useremail-${createFormSessionKey}`"
+                    v-model="formData.userEmail" 
+                    class="w-100 p-inputtext-sm" 
+                    :disabled="isFieldDisabledInCreate('userEmail')"
+                    :readonly="isFieldDisabledInCreate('userEmail')"
+                    :class="{ 'bg-light text-muted': isFieldDisabledInCreate('userEmail') }"
+                    autocomplete="off"
                     placeholder="Enter user email" 
                   />
                 </div>
@@ -3260,6 +3289,7 @@
               <!-- Confirm Password Field -->
               <div v-else-if="getFieldType(col) === 'confirm_password'">
                 <div class="position-relative w-100">
+                  <!--
                   <input 
                     :id="col"
                     :type="showPasswordState['create_' + col] ? 'text' : 'password'"
@@ -3267,6 +3297,19 @@
                     class="form-control form-control-sm pe-5"
                     :disabled="!userPermissions.canModifyPassword"
                     :class="{ 'is-invalid': passwordsMismatch('create') }"
+                    :placeholder="userPermissions.canModifyPassword ? 'Confirm password' : 'Password modification disabled'"
+                  />
+                  -->
+                  <!-- Gene - Dec, 14, 2026: use new-password and session name so browser does not autofill confirm password -->
+                  <input 
+                    :id="col"
+                    :name="`create-${col}-${createFormSessionKey}`"
+                    :type="showPasswordState['create_' + col] ? 'text' : 'password'"
+                    v-model="formData[col]"
+                    class="form-control form-control-sm pe-5"
+                    :disabled="!userPermissions.canModifyPassword"
+                    :class="{ 'is-invalid': passwordsMismatch('create') }"
+                    autocomplete="new-password"
                     :placeholder="userPermissions.canModifyPassword ? 'Confirm password' : 'Password modification disabled'"
                   />
                   <button 
@@ -4154,12 +4197,25 @@
               <!-- Password Field -->
               <div v-else-if="getFieldType(col) === 'password'">
                 <div class="position-relative w-100">
+                  <!--
                   <input 
                     :id="col"
                     :type="showPasswordState['create_' + col] ? 'text' : 'password'"
                     v-model="formData[col]"
                     class="form-control form-control-sm pe-5"
                     :disabled="!userPermissions.canModifyPassword"
+                    :placeholder="userPermissions.canModifyPassword ? 'Enter password' : 'Password modification disabled'"
+                  />
+                  -->
+                  <!-- Gene - Dec, 14, 2026: use new-password and session name so browser does not autofill Create password -->
+                  <input 
+                    :id="col"
+                    :name="`create-${col}-${createFormSessionKey}`"
+                    :type="showPasswordState['create_' + col] ? 'text' : 'password'"
+                    v-model="formData[col]"
+                    class="form-control form-control-sm pe-5"
+                    :disabled="!userPermissions.canModifyPassword"
+                    autocomplete="new-password"
                     :placeholder="userPermissions.canModifyPassword ? 'Enter password' : 'Password modification disabled'"
                   />
                   <button 
@@ -4360,6 +4416,7 @@
               />
               -->
               <!-- Gene - Nov, 28, 2026: Disable Email input when archived in Create Dialog -->
+              <!--
               <InputText 
                 v-else-if="getFieldType(col) === 'email'" 
                 :id="col" 
@@ -4369,6 +4426,21 @@
                 :disabled="isFieldDisabledInCreate(col)"
                 :readonly="isFieldDisabledInCreate(col)"
                 :class="{ 'bg-light text-muted': isFieldDisabledInCreate(col) }"
+                :placeholder="`Enter ${formatLabel(col).toLowerCase()}`"
+              />
+              -->
+              <!-- Gene - Dec, 14, 2026: turn off browser autofill on Create email field -->
+              <InputText 
+                v-else-if="getFieldType(col) === 'email'" 
+                :id="col" 
+                :name="`create-${col}-${createFormSessionKey}`"
+                type="email"
+                v-model="formData[col]" 
+                class="w-100 p-inputtext-sm" 
+                :disabled="isFieldDisabledInCreate(col)"
+                :readonly="isFieldDisabledInCreate(col)"
+                :class="{ 'bg-light text-muted': isFieldDisabledInCreate(col) }"
+                autocomplete="off"
                 :placeholder="`Enter ${formatLabel(col).toLowerCase()}`"
               />
 
@@ -4386,6 +4458,7 @@
               />
               -->
               <!-- Gene - Nov, 28, 2026: Disable Phone input when archived in Create Dialog -->
+              <!--
               <InputText 
                 v-else-if="getFieldType(col) === 'phone'" 
                 :id="col" 
@@ -4396,6 +4469,22 @@
                 :disabled="isFieldDisabledInCreate(col)"
                 :readonly="isFieldDisabledInCreate(col)"
                 :class="{ 'bg-light text-muted': isFieldDisabledInCreate(col), 'p-invalid': hasFieldError('create', col) }"
+                placeholder="e.g. 09123456789 or +639123456789" 
+              />
+              -->
+              <!-- Gene - Dec, 14, 2026: turn off browser autofill on Create phone field -->
+              <InputText 
+                v-else-if="getFieldType(col) === 'phone'" 
+                :id="col" 
+                :name="`create-${col}-${createFormSessionKey}`"
+                type="tel"
+                v-model="formData[col]" 
+                @blur="formData[col] = normalizePhoneNumber(formData[col])"
+                class="w-100 p-inputtext-sm font-monospace" 
+                :disabled="isFieldDisabledInCreate(col)"
+                :readonly="isFieldDisabledInCreate(col)"
+                :class="{ 'bg-light text-muted': isFieldDisabledInCreate(col), 'p-invalid': hasFieldError('create', col) }"
+                autocomplete="off"
                 placeholder="e.g. 09123456789 or +639123456789" 
               />
 
@@ -4632,6 +4721,7 @@
                 />
                 -->
                 <!-- Gene - Nov, 28, 2026: Disable default InputText when archived or read-only in Create Dialog -->
+                <!--
                 <InputText 
                   :id="col" 
                   v-model="formData[col]" 
@@ -4644,6 +4734,24 @@
                   }" 
                   :disabled="isFieldDisabledInCreate(col) || (isPaymentEndpoint && normalizeColKey(col) === 'transactionid')"
                   :readonly="isFieldDisabledInCreate(col) || (isPaymentEndpoint && normalizeColKey(col) === 'transactionid')"
+                  :placeholder="isPaymentEndpoint && normalizeColKey(col) === 'transactionid' ? 'Auto-generated upon save' : (isMenuEndpoint && (col.toLowerCase() === 'name' || normalizeColKey(col) === 'name') ? 'e.g. (LCPNAPR) LCP NAP Records or LCP NAP Records' : (col.toLowerCase().startsWith('itemname') ? 'e.g. Fiber Patch Cord, Fast Connector' : (col.toLowerCase().includes('sn') || col.toLowerCase().includes('serial') ? 'e.g. SN123456789' : `Enter ${formatLabel(col).toLowerCase()}`)))" 
+                />
+                -->
+                <!-- Gene - Dec, 14, 2026: turn off browser autofill on Create text fields -->
+                <InputText 
+                  :id="col" 
+                  :name="`create-${col}-${createFormSessionKey}`"
+                  v-model="formData[col]" 
+                  :maxlength="getFieldMaxLength(col)"
+                  class="w-100 p-inputtext-sm" 
+                  :class="{ 
+                    'bg-light text-muted': isFieldDisabledInCreate(col) || (isPaymentEndpoint && normalizeColKey(col) === 'transactionid'),
+                    'font-monospace text-uppercase': col.toLowerCase().includes('sn') || col.toLowerCase().includes('serial'),
+                    'font-monospace': col.toLowerCase() === 'ip' || col.toLowerCase().includes('address')
+                  }" 
+                  :disabled="isFieldDisabledInCreate(col) || (isPaymentEndpoint && normalizeColKey(col) === 'transactionid')"
+                  :readonly="isFieldDisabledInCreate(col) || (isPaymentEndpoint && normalizeColKey(col) === 'transactionid')"
+                  autocomplete="off"
                   :placeholder="isPaymentEndpoint && normalizeColKey(col) === 'transactionid' ? 'Auto-generated upon save' : (isMenuEndpoint && (col.toLowerCase() === 'name' || normalizeColKey(col) === 'name') ? 'e.g. (LCPNAPR) LCP NAP Records or LCP NAP Records' : (col.toLowerCase().startsWith('itemname') ? 'e.g. Fiber Patch Cord, Fast Connector' : (col.toLowerCase().includes('sn') || col.toLowerCase().includes('serial') ? 'e.g. SN123456789' : `Enter ${formatLabel(col).toLowerCase()}`)))" 
                 />
                 <div v-if="getFieldMaxLength(col) && getFieldType(col) !== 'textarea' && getFieldType(col) !== 'promotion_title' && getFieldType(col) !== 'promotion_subtitle' && getFieldType(col) !== 'promotion_media_url'" class="d-flex justify-content-end text-xs text-muted mt-0.5">
@@ -4862,7 +4970,9 @@
                 v-if="viewOrderClockSummary"
                 class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-2 py-0.5 small font-monospace"
               >
-                {{ formatClockDuration(viewOrderTotalSeconds) }}
+                <!-- {{ formatClockDuration(viewOrderTotalSeconds) }} -->
+                <!-- Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS clock summary -->
+                {{ formatClockTimer(viewOrderTotalSeconds) }}
               </span>
             </h6>
             <div v-if="effectiveCanEdit && !viewOrderClockUnavailable" class="d-flex align-items-center gap-2">
@@ -4916,7 +5026,9 @@
                     {{ grp.completedCount }} Stopped
                   </span>
                   <span class="small fw-bold font-monospace text-primary">
-                    {{ formatClockDuration(grp.totalSeconds) }}
+                    <!-- {{ formatClockDuration(grp.totalSeconds) }} -->
+                    <!-- Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS group elapsed -->
+                    {{ formatClockTimer(grp.totalSeconds) }}
                   </span>
                 </div>
               </div>
@@ -4940,7 +5052,9 @@
                   </div>
                   <div class="d-flex align-items-center gap-2 ms-auto">
                     <span class="font-monospace fw-semibold">
-                      {{ formatClockDuration(computeLiveElapsedSeconds(sess, viewOrderClockNowMs)) }}
+                      <!-- {{ formatClockDuration(computeLiveElapsedSeconds(sess, viewOrderClockNowMs)) }} -->
+                      <!-- Gene - Dec, 15, 2026: use formatClockTimer for HH:MM:SS session elapsed -->
+                      {{ formatClockTimer(computeLiveElapsedSeconds(sess, viewOrderClockNowMs)) }}
                     </span>
                     <Button
                       v-if="effectiveCanEdit && sess.status === 'RUNNING'"
@@ -5580,6 +5694,14 @@
               outlined
               class="p-button-outlined p-button-secondary p-button-sm rounded-3 px-3 sfa-tracker-view-audit-btn"
               @click="openAuditHistory(viewFormData.value || viewFormData)"
+            />
+            <!-- Gene - Dec, 14, 2026: open Stop Clock history for this JO or SO record from View Details -->
+            <Button
+              v-if="isWorkClockEndpoint && canAccessStopClockPage"
+              label="Stop Clock"
+              icon="pi pi-stopwatch"
+              class="p-button-outlined p-button-warning p-button-sm rounded-3 px-3 sfa-tracker-view-stop-clock-btn"
+              @click="goToRecordStopClock(viewFormData, { closeViewDialog: true })"
             />
             <!-- Gene - Dec, 13, 2026: Assign Team / User button in View Details modal footer -->
             <Button
@@ -9252,6 +9374,18 @@ import {
   buildJobOrderSubscriberRoute,
   findSubscriberForJobOrder
 } from '../utils/jobOrderLinks'
+// Gene - Dec, 14, 2026: Job Order and Service Order Stop Clock route helpers
+// import { isWorkClockSupportedEndpoint, buildRecordStopClockRoute } from '../utils/workClocks'
+// Gene - Dec, 15, 2026: keep formatClockDuration imported alongside formatClockTimer for template bindings
+import {
+  isWorkClockSupportedEndpoint,
+  buildRecordStopClockRoute,
+  groupWorkClocksByUser,
+  computeLiveElapsedSeconds,
+  formatClockTimer,
+  formatClockDuration,
+  formatClockTimestamp
+} from '../utils/workClocks'
 import { useTheme } from '../composables/useTheme'
 import { DATE_PRESETS, CUSTOM_PRESET, resolveDatePreset, startOfDay, endOfDay } from '../utils/dateRangePresets'
 import { filterFormSections } from '../utils/formFieldSearch'
@@ -9272,12 +9406,12 @@ import {
   decodeCrudDisabledFlags
 } from '../utils/menuTableSettings'
 import { WorkClockService } from '../services/workClocks'
-import {
-  groupWorkClocksByUser,
-  computeLiveElapsedSeconds,
-  formatClockDuration,
-  formatClockTimestamp
-} from '../utils/workClocks'
+// import {
+//   groupWorkClocksByUser,
+//   computeLiveElapsedSeconds,
+//   formatClockDuration,
+//   formatClockTimestamp
+// } from '../utils/workClocks'
 // Gene - Dec, 5, 2026: import reusable FormGuardBanner and Pack A user/assignment guard helpers
 import FormGuardBanner from './FormGuardBanner.vue'
 import {
@@ -14797,6 +14931,8 @@ const displayCreateDialog = ref(false)
 const formData = ref({})
 const saving = ref(false)
 const saveError = ref(null)
+// Gene - Dec, 14, 2026: bump key after save so Create inputs remount blank
+const createFormSessionKey = ref(0)
 
 // Edit State
 const displayEditDialog = ref(false)
@@ -20798,12 +20934,56 @@ watch(
   }
 )
 
+// Gene - Dec, 14, 2026: clear all Create form values, files, previews, and UI state
+const clearCreateFormState = () => {
+  formData.value = {}
+  createDialogDefaults.value = {}
+  saveError.value = null
+  fieldErrors.value.create = {}
+  photoExifByCol.value.create = {}
+  selectedFilesByCol.value.create = {}
+  removedImagesByCol.value.create = {}
+  showPasswordState.value = {}
+  if (promoMediaMode.value) {
+    promoMediaMode.value.create = 'video'
+  }
+  if (promoLocalImagePreview.value) {
+    if (typeof URL !== 'undefined' && typeof promoLocalImagePreview.value.create === 'string' && promoLocalImagePreview.value.create.startsWith('blob:')) {
+      try { URL.revokeObjectURL(promoLocalImagePreview.value.create) } catch {}
+    }
+    promoLocalImagePreview.value.create = null
+  }
+  if (inventoryLocalImagePreview.value) {
+    if (typeof URL !== 'undefined' && typeof inventoryLocalImagePreview.value.create === 'string' && inventoryLocalImagePreview.value.create.startsWith('blob:')) {
+      try { URL.revokeObjectURL(inventoryLocalImagePreview.value.create) } catch {}
+    }
+    inventoryLocalImagePreview.value.create = null
+  }
+  if (inventoryImageError.value) {
+    inventoryImageError.value.create = false
+  }
+  if (resolvedPinPreview.value) {
+    resolvedPinPreview.value.create = ''
+  }
+  resetArchivedSectionState('create')
+  resetTouchedAddressBlockers('create')
+  clearFieldSearch('create')
+  resetAddressPin('create')
+  createFormSessionKey.value += 1
+}
+
+// watch(displayCreateDialog, (isOpen) => {
+//   if (!isOpen) {
+//     resetTouchedAddressBlockers('create')
+//     fieldErrors.value.create = {}
+//     clearFieldSearch('create')
+//     resetAddressPin('create')
+//   }
+// })
+// Gene - Dec, 14, 2026: clear Create state whenever the dialog closes
 watch(displayCreateDialog, (isOpen) => {
   if (!isOpen) {
-    resetTouchedAddressBlockers('create')
-    fieldErrors.value.create = {}
-    clearFieldSearch('create')
-    resetAddressPin('create')
+    clearCreateFormState()
   }
 })
 
@@ -23719,7 +23899,10 @@ const saveData = async () => {
     if (isStatusEndpoint.value) await fetchStatusesLookup(true)
     // Gene - Nov, 26, 2026: Invalidate cached Service Order list on create so Subscribers history stays fresh
     if (isServiceOrderEndpoint.value) serviceOrderStore.invalidateListCache()
+    // displayCreateDialog.value = false
+    // Gene - Dec, 14, 2026: close dialog and wipe Create form fields right after save
     displayCreateDialog.value = false
+    clearCreateFormState()
     toast.add({
       severity: 'success',
       summary: 'Record created',
@@ -24145,6 +24328,7 @@ const fetchAndAttachImagesForDialog = async (scope, record) => {
         if (imgData) {
           const mapping = {
             setupImage: imgData.setupImageFile,
+            speedtestImage: imgData.speedtestImageFile,
             clientSignature: imgData.clientSignatureFile,
             signedContractImage: imgData.signedContractImageFile,
             boxReadingImage: imgData.boxReadingImageFile,
@@ -28992,6 +29176,14 @@ const createJoDateInstalled = ref(null)
 const provisioningBillingFromJo = ref(false)
 // Gene - Dec, 5, 2026: Pack B state for KYC Create-JO gate, Billing readiness modal, and JO billingDay default tracking
 const createJoKycAcknowledged = ref(false)
+// Gene - Dec, 14, 2026: reset Create JO from Application fields after save
+const clearCreateJoFromAppState = () => {
+  appRecordForJobOrderCreate.value = null
+  createJoAssignedEmail.value = ''
+  createJoDateInstalled.value = null
+  createJoKycAcknowledged.value = false
+  createJoFromAppError.value = null
+}
 const createJoKycGate = computed(() => (
   evaluateCreateJobOrderKycGate(
     appRecordForJobOrderCreate.value ? getApplicationKycEvaluation(appRecordForJobOrderCreate.value) : null
@@ -30039,7 +30231,10 @@ const confirmCreateJobOrderFromApp = async () => {
       ...appJobOrderLinkMap.value,
       [rowKey]: { state: 'linked', jobOrder: linkedJobOrder }
     }
+    // displayCreateJoFromAppDialog.value = false
+    // Gene - Dec, 14, 2026: close dialog and clear JO-from-App fields after save
     displayCreateJoFromAppDialog.value = false
+    clearCreateJoFromAppState()
 
     const displayAppId = seed.applicationId || rowKey
     toast.add({
@@ -30701,6 +30896,23 @@ const goToJobOrderSubscriber = async (record, { closeViewDialog = false } = {}) 
   } finally {
     locatingJoLinkKey.value = null
   }
+}
+
+// Gene - Dec, 14, 2026: route Job Order and Service Order rows or modals to the Stop Clock screen
+const isWorkClockEndpoint = computed(() => isWorkClockSupportedEndpoint(props.endpoint))
+const canAccessStopClockPage = computed(() => canAccess('stop-clock'))
+const goToRecordStopClock = async (record, { closeViewDialog = false } = {}) => {
+  const rec = unwrapRecordArg(record)
+  const target = buildRecordStopClockRoute({
+    endpoint: props.endpoint,
+    record: rec,
+    returnTo: route?.fullPath || ''
+  })
+  if (!target) return
+  if (closeViewDialog) {
+    displayViewDialog.value = false
+  }
+  await router.push(target)
 }
 
 const consumePendingServiceOrderDraft = async () => {
