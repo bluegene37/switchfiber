@@ -97,6 +97,8 @@ const ROUTE_TITLES = {
   'service-orders-cancelled': 'Cancelled Service Orders',
   // Gene - Dec, 14, 2026: Route title for Stop Clock screen
   'stop-clock': 'Stop Clock',
+  // Gene - Dec, 15, 2026: Route title for GPS Tracking screen under Field Operations
+  'gps-tracking': 'GPS Tracking',
   // Gene - Nov, 23, 2026: Route title for Subscribers menu
   subscribers: 'Subscribers',
   'api-management': 'API Management',
@@ -569,6 +571,29 @@ const router = createRouter({
     {
       path: '/work-clocks',
       redirect: '/stop-clock'
+    },
+    // Gene - Dec, 15, 2026: register GPS Tracking placeholder route under Field Operations
+    {
+      path: '/gps-tracking',
+      name: 'gps-tracking',
+      component: () => import('../views/GpsTrackingView.vue'),
+      meta: { requiresAuth: true, title: 'GPS Tracking' }
+    },
+    {
+      path: '/gps',
+      redirect: '/gps-tracking'
+    },
+    {
+      path: '/field-operations',
+      redirect: '/stop-clock'
+    },
+    {
+      path: '/field-operations/stop-clock',
+      redirect: '/stop-clock'
+    },
+    {
+      path: '/field-operations/gps-tracking',
+      redirect: '/gps-tracking'
     },
     // Gene - Nov, 23, 2026: Register /subscribers route (empty / in-progress screen under Subscribers menu)
     {

@@ -251,26 +251,57 @@ test('WorkClocks v2 service builds clean active & history params and points at d
   assert.ok(svcSrc.includes('/v2/ServiceOrders/${encodeURIComponent(cleanId)}/clocks'))
 })
 
-test('Stop Clock is registered right after Service Orders in menu catalog, router, search, and UI components', () => {
+// Gene - Dec, 15, 2026: verify Field Operations groups Stop Clock and GPS Tracking after Service Orders
+test('Stop Clock and GPS Tracking are grouped under Field Operations right after Service Orders', () => {
   const soIdx = MENU_CATALOG.findIndex(item => item.code === 'service-orders')
-  const scIdx = MENU_CATALOG.findIndex(item => item.code === 'stop-clock')
-  assert.ok(soIdx !== -1 && scIdx === soIdx + 1, 'stop-clock must appear immediately after service-orders')
+  // const scIdx = MENU_CATALOG.findIndex(item => item.code === 'stop-clock')
+  // assert.ok(soIdx !== -1 && scIdx === soIdx + 1, 'stop-clock must appear immediately after service-orders')
+  //
+  // const scEntry = MENU_CATALOG[scIdx]
+  const foIdx = MENU_CATALOG.findIndex(item => item.code === 'field-operations')
+  assert.ok(soIdx !== -1 && foIdx === soIdx + 1, 'field-operations must appear immediately after service-orders')
 
-  const scEntry = MENU_CATALOG[scIdx]
+  const foEntry = MENU_CATALOG[foIdx]
+  assert.equal(foEntry.shortCode, 'FO1')
+  assert.equal(foEntry.name, 'Field Operations')
+  assert.ok(Array.isArray(foEntry.children))
+
+  const scEntry = foEntry.children.find(c => c.code === 'stop-clock')
+  assert.ok(scEntry, 'stop-clock must be a child of field-operations')
   assert.equal(scEntry.shortCode, 'SC1')
   assert.equal(scEntry.path, '/stop-clock')
   assert.equal(scEntry.icon, 'pi-stopwatch')
+
+  const gpsEntry = foEntry.children.find(c => c.code === 'field-operations.gps-tracking')
+  assert.ok(gpsEntry, 'gps-tracking must be a child of field-operations')
+  assert.equal(gpsEntry.shortCode, 'GPS1')
+  assert.equal(gpsEntry.name, 'GPS Tracking')
+  assert.equal(gpsEntry.path, '/gps-tracking')
+  assert.equal(gpsEntry.icon, 'pi-map-marker')
+
+  assert.ok(!LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'field-operations'))
   assert.ok(LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'stop-clock'))
+  assert.ok(LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'field-operations.gps-tracking'))
   assert.equal(menuCodeForPath('/stop-clock'), 'stop-clock')
   assert.equal(menuCodeForPath('/work-clocks'), 'stop-clock')
+  assert.equal(menuCodeForPath('/gps-tracking'), 'field-operations.gps-tracking')
+  assert.equal(menuCodeForPath('/gps'), 'field-operations.gps-tracking')
 
   const routerSrc = readRepo('src/router/index.js')
   assert.ok(routerSrc.includes("path: '/stop-clock'"))
   assert.ok(routerSrc.includes("StopClockView.vue"))
   assert.ok(routerSrc.includes("'stop-clock': 'Stop Clock'"))
+  assert.ok(routerSrc.includes("path: '/gps-tracking'"))
+  assert.ok(routerSrc.includes("GpsTrackingView.vue"))
+  assert.ok(routerSrc.includes("'gps-tracking': 'GPS Tracking'"))
 
   const searchSrc = readRepo('src/composables/useSearch.js')
   assert.ok(searchSrc.includes("route: '/stop-clock'"))
+  assert.ok(searchSrc.includes("route: '/gps-tracking'"))
+
+  const gpsViewSrc = readRepo('src/views/GpsTrackingView.vue')
+  assert.ok(gpsViewSrc.includes('GPS Tracking'))
+  assert.ok(gpsViewSrc.includes('In Progress'))
 
   const tableSrc = readRepo('src/components/DynamicApiTable.vue')
   assert.ok(tableSrc.includes('isWorkClockEndpoint'))

@@ -290,16 +290,50 @@ export const MENU_CATALOG = [
     ]
   },
   // Gene - Dec, 14, 2026: add dedicated top-level Stop Clock menu right after Service Orders
+  // {
+  //   code: 'stop-clock',
+  //   shortCode: 'SC1',
+  //   codeAliases: ['SC', 'STOP_CLOCK', 'WORK_CLOCK', 'WORK_CLOCKS', 'WC1'],
+  //   name: 'Stop Clock',
+  //   serverMenu: 'Stop Clock',
+  //   aliases: ['Stop Clock', 'Stop Clocks', 'StopClock', 'StopClocks', 'Work Clock', 'Work Clocks', 'WorkClock', 'WorkClocks', 'Clock History'],
+  //   path: '/stop-clock',
+  //   icon: 'pi-stopwatch',
+  //   description: 'View Job Order and Service Order stop clock history and live active timers.'
+  // },
+  // Gene - Dec, 15, 2026: group Stop Clock and GPS Tracking under Field Operations right after Service Orders
   {
-    code: 'stop-clock',
-    shortCode: 'SC1',
-    codeAliases: ['SC', 'STOP_CLOCK', 'WORK_CLOCK', 'WORK_CLOCKS', 'WC1'],
-    name: 'Stop Clock',
-    serverMenu: 'Stop Clock',
-    aliases: ['Stop Clock', 'Stop Clocks', 'StopClock', 'StopClocks', 'Work Clock', 'Work Clocks', 'WorkClock', 'WorkClocks', 'Clock History'],
-    path: '/stop-clock',
-    icon: 'pi-stopwatch',
-    description: 'View Job Order and Service Order stop clock history and live active timers.'
+    code: 'field-operations',
+    shortCode: 'FO1',
+    codeAliases: ['FO', 'FIELD_OPS', 'FIELD_OPERATIONS'],
+    name: 'Field Operations',
+    serverMenu: 'Field Operations',
+    aliases: ['Field Operations', 'Field Ops', 'FieldOps', 'Field Tracking', 'Tech Tracking'],
+    icon: 'pi-compass',
+    children: [
+      {
+        code: 'stop-clock',
+        shortCode: 'SC1',
+        codeAliases: ['SC', 'STOP_CLOCK', 'WORK_CLOCK', 'WORK_CLOCKS', 'WC1'],
+        name: 'Stop Clock',
+        serverMenu: 'Stop Clock',
+        aliases: ['Stop Clock', 'Stop Clocks', 'StopClock', 'StopClocks', 'Work Clock', 'Work Clocks', 'WorkClock', 'WorkClocks', 'Clock History'],
+        path: '/stop-clock',
+        icon: 'pi-stopwatch',
+        description: 'View Job Order and Service Order stop clock history and live active timers.'
+      },
+      {
+        code: 'field-operations.gps-tracking',
+        shortCode: 'GPS1',
+        codeAliases: ['GPS', 'GPS_TRACKING', 'TECH_GPS', 'LIVE_GPS'],
+        name: 'GPS Tracking',
+        serverMenu: 'GPS Tracking',
+        aliases: ['GPS Tracking', 'GPS', 'Live GPS', 'Tech GPS', 'Technician GPS', 'Location Tracking', 'Field GPS'],
+        path: '/gps-tracking',
+        icon: 'pi-map-marker',
+        description: 'Track field technician GPS locations and live routes (In Progress).'
+      }
+    ]
   },
   /*
   // Gene - Nov, 23, 2026: Added Subscribers parent menu group with Subscribers child screen (WIP / In Progress) and Access Level rights support
@@ -933,7 +967,13 @@ const PATH_CODE_ALIASES = new Map([
   // Gene - Dec, 14, 2026: map alternate stop clock / work clock paths to stop-clock permission
   ['/stop-clocks', 'stop-clock'],
   ['/work-clock', 'stop-clock'],
-  ['/work-clocks', 'stop-clock']
+  // ['/work-clocks', 'stop-clock']
+  // Gene - Dec, 15, 2026: map Field Operations and GPS Tracking paths cleanly
+  ['/work-clocks', 'stop-clock'],
+  ['/field-operations', 'field-operations'],
+  ['/field-operations/stop-clock', 'stop-clock'],
+  ['/field-operations/gps-tracking', 'field-operations.gps-tracking'],
+  ['/gps', 'field-operations.gps-tracking']
 ])
 
 /**
