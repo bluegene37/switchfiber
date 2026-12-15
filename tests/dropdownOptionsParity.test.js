@@ -324,10 +324,13 @@ describe('Dropdown options parity & manual entry across Applications, Job Orders
       'Replace Patch Cord',
       'Fiber Relaying',
       'Replace Router',
+      // Gene - Dec, 15, 2026: include Replace Modem and Upgrade/Downgrade in Service Order Repair Category
+      'Replace Modem',
       'Transfer LCP / NAP / PORT',
       'Relocate Router',
       'Update VLAN',
       'Reboot/Reconfig Router',
+      'Upgrade/Downgrade',
       'Migrate',
       'Pullout',
       'Others',
@@ -351,7 +354,8 @@ describe('Dropdown options parity & manual entry across Applications, Job Orders
     }
   })
 
-  test('Service Orders concern field resolves to concern_dropdown, includes all 17 target items, and supports manual typing in Create & Edit', () => {
+  // Gene - Dec, 15, 2026: include Transfer LCP/NAP in Service Order Concern fallback options (18 items)
+  test('Service Orders concern field resolves to concern_dropdown, includes all 18 target items, and supports manual typing in Create & Edit', () => {
     const getFieldType = loadGetFieldType()
     assert.equal(getFieldType('concern'), 'concern_dropdown')
     assert.equal(getFieldType('Concern'), 'concern_dropdown')
@@ -371,6 +375,7 @@ describe('Dropdown options parity & manual entry across Applications, Job Orders
       'Disconnect',
       'Update Info',
       'Relocation',
+      'Transfer LCP/NAP',
       'Change Password',
       'High Loss',
       'Low Optical Reading',

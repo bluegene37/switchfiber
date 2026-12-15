@@ -1281,7 +1281,9 @@ export function getConfigurableFormFields(endpoint, rawColumns = []) {
     if (CONFIGURABLE_FORM_EXCLUDED_FIELDS.has(norm)) continue
     if ((ep === 'applications' || ep === 'application') && (norm === 'applicationid' || norm === 'applicationidvalue')) continue
     if ((ep === 'status' || ep === 'statuses') && norm === 'code') continue
-    if ((ep === 'joborders' || ep === 'joborder') && (norm === 'remarks' || norm === 'statusremarks' || norm === 'assignedteamid')) continue
+    // if ((ep === 'joborders' || ep === 'joborder') && (norm === 'remarks' || norm === 'statusremarks' || norm === 'assignedteamid')) continue
+    // Gene - Dec, 15, 2026: also exclude retired signedContractImage from configurable JO form fields
+    if ((ep === 'joborders' || ep === 'joborder') && (norm === 'remarks' || norm === 'statusremarks' || norm === 'assignedteamid' || norm === 'signedcontractimage')) continue
     if ((ep === 'serviceorders' || ep === 'serviceorder') && norm === 'assignedteamid') continue
     seen.add(norm)
     out.push(clean)

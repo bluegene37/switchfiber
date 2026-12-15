@@ -175,17 +175,21 @@ test('Job Orders form keeps AppSheet fields active and moves unused fields into 
   }
   */
   // Gene - Dec, 14, 2026: expect installationFee in active Job Orders plan section instead of Archive
+  // Gene - Dec, 15, 2026: signedContractImage is retired and excluded from Job Order active and archive sections
   for (const expectedActive of [
     'firstName', 'middleInitial', 'lastName', 'contactNumber', 'secondContactNumber',
     'applicantEmailAddress', 'referredBy', 'addressCoordinates', 'region', 'city', 'barangay',
     'address', 'planId', 'installationFee', 'contractTemplate', 'contractLink', 'provider', 'connectionType',
     'routerModel', 'modemRouterSN', 'username', 'ip', 'lcpId', 'napId', 'portId', 'vlanId',
     'status', 'onsiteStatus', 'dateInstalled', 'usageType', 'visitBy', 'visitWith', 'visitWithOther',
-    'assignedEmail', 'onsiteRemarks', 'itemName1', 'itemQuantity1', 'signedContractImage',
+    // 'assignedEmail', 'onsiteRemarks', 'itemName1', 'itemQuantity1', 'signedContractImage',
+    'assignedEmail', 'onsiteRemarks', 'itemName1', 'itemQuantity1',
     'setupImage', 'boxReadingImage', 'routerReadingImage', 'clientSignature'
   ]) {
     assert.ok(activeCols.includes(expectedActive), `JobOrders active columns should include ${expectedActive}`)
   }
+  assert.equal(activeCols.includes('signedContractImage'), false, 'signedContractImage must be omitted from JobOrders active sections')
+  assert.equal(archived.columns.includes('signedContractImage'), false, 'signedContractImage must be omitted from JobOrders archive section')
 
   for (const expectedArchived of [
     'accountNo', 'emailAddress', 'referrersAccountNumber', 'location', 'installationLandmark',
@@ -220,12 +224,14 @@ test('Service Orders form keeps AppSheet fields active, drops empty location sec
   assert.equal(partitionedForm[partitionedForm.length - 1].key, ARCHIVED_SECTION_KEY)
 
   const activeCols = partitionedForm.filter(s => !s.isArchived).flatMap(s => s.columns)
+  // Gene - Dec, 15, 2026: pullout fields stay active inside the conditional Equipment Replacement & Pullout section
   for (const expectedActive of [
     'accountNumber', 'dateInstalled', 'fullName', 'contactNumber', 'emailAddress',
     'plan', 'provider', 'username', 'connectionType', 'routerModel', 'routerModemSN',
     'lcp', 'nap', 'port', 'vlan', 'supportStatus', 'concern', 'connectionRemarks',
     'repairCategory', 'assignedEmail', 'supportRemarks', 'visitStatus', 'visitBy', 'visitWith',
     'visitWithOthers', 'visitRemarks', 'serviceCharge', 'newPLAN', 'newRouterModemSN',
+    'pulloutRouterModel', 'pulloutRouterModelSN', 'pulloutCPESN', 'pulloutRemarks',
     'newLCP', 'newNAP', 'newPORT', 'newVLAN', 'itemName1', 'itemQuantity1',
     'clientSignature', 'image1', 'image2', 'image3'
   ]) {
@@ -235,7 +241,8 @@ test('Service Orders form keeps AppSheet fields active, drops empty location sec
   for (const expectedArchived of [
     'addressCoordinates', 'region', 'city', 'barangay', 'address', 'priorityLevel',
     'requestedBy', 'userEmail', 'assignedBy', 'assignedDate', 'startTimestamp', 'stopTimestamp',
-    'duration', 'pulloutRouterModel', 'pulloutRouterModelSN', 'pulloutCPESN', 'pulloutRemarks',
+    // 'duration', 'pulloutRouterModel', 'pulloutRouterModelSN', 'pulloutCPESN', 'pulloutRemarks',
+    'duration',
     'itemName', 'itemQuantity', 'houseFrontPicture'
   ]) {
     assert.ok(archived.columns.includes(expectedArchived), `ServiceOrders Archive section should include ${expectedArchived}`)

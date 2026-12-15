@@ -1055,10 +1055,19 @@
             class="d-flex align-items-center"
             @click.stop
           >
+            <!-- Gene - Dec, 15, 2026: disable assignee click on completed/activated/closed rows -->
+            <!--
             <AssigneeBadges
               :entity-type="workEntityType"
               :row="slotProps.data"
               :clickable="effectiveCanEdit"
+              @click="openWorkAssignmentDialog(slotProps.data)"
+            />
+            -->
+            <AssigneeBadges
+              :entity-type="workEntityType"
+              :row="slotProps.data"
+              :clickable="effectiveCanEdit && !isRowWorkAssignmentLocked(slotProps.data)"
               @click="openWorkAssignmentDialog(slotProps.data)"
             />
           </div>
@@ -1452,8 +1461,19 @@
               @click="goToRecordStopClock(slotProps.data)"
             />
             <!-- Gene - Dec, 13, 2026: open Team/User work assignment modal on JO and SO rows -->
+            <!-- Gene - Dec, 15, 2026: hide Assign button on completed, activated, or closed rows -->
+            <!--
             <Button
               v-if="isWorkAssignableEndpoint && effectiveCanEdit"
+              icon="pi pi-users"
+              class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-row-assign-btn"
+              v-tooltip.top="'Assign Team / User'"
+              aria-label="Assign Team or User"
+              @click="openWorkAssignmentDialog(slotProps.data)"
+            />
+            -->
+            <Button
+              v-if="isWorkAssignableEndpoint && effectiveCanEdit && !isRowWorkAssignmentLocked(slotProps.data)"
               icon="pi pi-users"
               class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-row-assign-btn"
               v-tooltip.top="'Assign Team / User'"
@@ -2749,6 +2769,7 @@
               </div>
 
               <!-- Status Dropdown -->
+              <!-- Gene - Dec, 15, 2026: trigger Job Order Status Remarks popup and auto dateInstalled on status change -->
               <Select 
                 v-else-if="getFieldType(col) === 'status_dropdown'" 
                 :id="col" 
@@ -2759,6 +2780,7 @@
                 :filter="true"
                 placeholder="Select Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onJobOrderStatusChange('create', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -2793,6 +2815,7 @@
                 :filter="true"
                 placeholder="Select Onsite Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onJobOrderStatusChange('create', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -4285,6 +4308,7 @@
               />
               -->
               <!-- Gene - Nov, 28, 2026: Disable DatePicker when archived in Create Dialog -->
+              <!-- Gene - Dec, 15, 2026: disable freeform manual typing on Job Order Date Installed -->
               <DatePicker 
                 v-else-if="getFieldType(col) === 'date'" 
                 :id="col" 
@@ -4295,6 +4319,7 @@
                 size="small"
                 dateFormat="yy-mm-dd" 
                 placeholder="Select date" 
+                :manualInput="!(isJobOrderEndpoint && normalizeColKey(col) === 'dateinstalled')"
                 :disabled="isFieldDisabledInCreate(col)"
                 :class="{ 'p-disabled bg-light': isFieldDisabledInCreate(col) }"
                 class="w-100"
@@ -4816,6 +4841,34 @@
                 :can-manage-users="canManageUsersPage"
                 @open-users="openUsersForDuplicateEmail"
               />
+
+              <!-- Gene - Dec, 15, 2026: hint auto-fill rule for JO Date Installed and inline Status Remarks strip -->
+              <div
+                v-if="!isPinnedPlaceholder(sec, col) && isJobOrderEndpoint && normalizeColKey(col) === 'dateinstalled'"
+                class="small text-secondary mt-1 d-flex align-items-center gap-1"
+              >
+                <i class="pi pi-calendar-plus" style="font-size: 0.72rem;" aria-hidden="true"></i>
+                <span>Auto-filled when marked Done, Completed, or Activated</span>
+              </div>
+              <div
+                v-if="!isPinnedPlaceholder(sec, col) && shouldShowJobOrderStatusRemarksBlock('create', col)"
+                class="mt-1.5 px-2.5 py-1.5 rounded-3 border bg-body-tertiary d-flex align-items-center justify-content-between gap-2 small"
+              >
+                <div class="min-w-0 text-truncate">
+                  <span class="fw-semibold text-body">Status Remarks:</span>
+                  <span class="ms-1" :class="formData.statusRemarks ? 'text-body' : 'text-warning-emphasis fst-italic'">
+                    {{ formData.statusRemarks || 'Required for Rescheduled / Failed' }}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-3 flex-shrink-0"
+                  style="font-size: 0.72rem;"
+                  @click="openJobOrderStatusRemarksPopup('create', { statusValue: isRescheduledOrFailedStatus(formData.onsiteStatus) ? formData.onsiteStatus : formData.status, fieldLabel: formatLabel(col), submitAfterConfirm: false })"
+                >
+                  {{ formData.statusRemarks ? 'Edit Reason' : 'Add Reason' }}
+                </button>
+              </div>
 
               <div
                 v-if="!isPinnedPlaceholder(sec, col) && hasFieldError('create', col)"
@@ -5672,10 +5725,11 @@
                 v-else-if="isWorkAssignableEndpoint && normalizeColKey(col) === 'assignedemail'"
                 class="d-flex flex-wrap align-items-center gap-2 pt-1"
               >
+                <!-- Gene - Dec, 15, 2026: lock assignee click in View Details when row is completed/closed -->
                 <AssigneeBadges
                   :entity-type="workEntityType"
                   :row="viewFormData"
-                  :clickable="!readOnly"
+                  :clickable="!readOnly && !isRowWorkAssignmentLocked(viewFormData)"
                   @click="openWorkAssignmentDialog(viewFormData)"
                 />
               </div>
@@ -5693,6 +5747,15 @@
                   'font-monospace': col.toLowerCase() === 'ip' || col.toLowerCase().includes('address')
                 }"
               />
+
+              <!-- Gene - Dec, 15, 2026: display Status Remarks below Job Order status in View Details -->
+              <div
+                v-if="shouldShowJobOrderStatusRemarksBlock('view', col)"
+                class="mt-1.5 px-2.5 py-1.5 rounded-3 border bg-body-tertiary small"
+              >
+                <span class="fw-semibold text-body">Status Remarks:</span>
+                <span class="ms-1 text-secondary">{{ viewFormData.statusRemarks || '-' }}</span>
+              </div>
             </div>
           </div>
           </template>
@@ -6848,6 +6911,7 @@
               </div>
 
               <!-- Status Dropdown -->
+              <!-- Gene - Dec, 15, 2026: trigger Job Order Status Remarks popup and auto dateInstalled on status change -->
               <Select
                 v-else-if="getFieldType(col) === 'status_dropdown'"
                 :id="`edit-${col}`"
@@ -6859,6 +6923,7 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onJobOrderStatusChange('edit', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -6911,6 +6976,7 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Onsite Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onJobOrderStatusChange('edit', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -8316,6 +8382,7 @@
               </div>
 
               <!-- DatePicker for Date Fields -->
+              <!-- Gene - Dec, 15, 2026: disable freeform manual typing on Job Order Date Installed -->
               <DatePicker 
                 v-else-if="getFieldType(col) === 'date'" 
                 :id="`edit-${col}`" 
@@ -8326,6 +8393,7 @@
                 size="small"
                 dateFormat="yy-mm-dd" 
                 placeholder="Select date" 
+                :manualInput="!(isJobOrderEndpoint && normalizeColKey(col) === 'dateinstalled')"
                 :disabled="isFieldDisabledInEdit(col)"
                 :class="{ 'p-disabled bg-light': isFieldDisabledInEdit(col) }"
                 class="w-100"
@@ -8621,8 +8689,35 @@
                 @open-users="openUsersForDuplicateEmail"
               />
               <!-- Gene - Dec, 13, 2026: Team and multi-assignee picker launcher inside Edit modal -->
+              <!-- Gene - Dec, 15, 2026: hide Team/User assign launcher when row is completed/closed, and show JO Date Installed hint & Status Remarks strip -->
               <div
-                v-if="isWorkAssignableEndpoint && normalizeColKey(col) === 'assignedemail' && editingRecordId && !readOnly"
+                v-if="!isPinnedPlaceholder(sec, col) && isJobOrderEndpoint && normalizeColKey(col) === 'dateinstalled'"
+                class="small text-secondary mt-1 d-flex align-items-center gap-1"
+              >
+                <i class="pi pi-calendar-plus" style="font-size: 0.72rem;" aria-hidden="true"></i>
+                <span>Auto-filled when marked Done, Completed, or Activated</span>
+              </div>
+              <div
+                v-if="!isPinnedPlaceholder(sec, col) && shouldShowJobOrderStatusRemarksBlock('edit', col)"
+                class="mt-1.5 px-2.5 py-1.5 rounded-3 border bg-body-tertiary d-flex align-items-center justify-content-between gap-2 small"
+              >
+                <div class="min-w-0 text-truncate">
+                  <span class="fw-semibold text-body">Status Remarks:</span>
+                  <span class="ms-1" :class="editFormData.statusRemarks ? 'text-body' : 'text-warning-emphasis fst-italic'">
+                    {{ editFormData.statusRemarks || 'Required for Rescheduled / Failed' }}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-3 flex-shrink-0"
+                  style="font-size: 0.72rem;"
+                  @click="openJobOrderStatusRemarksPopup('edit', { statusValue: isRescheduledOrFailedStatus(editFormData.onsiteStatus) ? editFormData.onsiteStatus : editFormData.status, fieldLabel: formatLabel(col), submitAfterConfirm: false })"
+                >
+                  {{ editFormData.statusRemarks ? 'Edit Reason' : 'Add Reason' }}
+                </button>
+              </div>
+              <div
+                v-if="isWorkAssignableEndpoint && normalizeColKey(col) === 'assignedemail' && editingRecordId && !readOnly && !isRowWorkAssignmentLocked(editFormData)"
                 class="mt-2 p-2 rounded-3 border bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2"
               >
                 <AssigneeBadges :entity-type="workEntityType" :row="editFormData" compact />
@@ -9217,6 +9312,17 @@
       :read-only="!effectiveCanEdit"
       @saved="onWorkAssignmentSaved"
     />
+
+    <!-- Gene - Dec, 15, 2026: Status Remarks prompt when marking a Job Order Rescheduled or Failed -->
+    <JobOrderStatusRemarksDialog
+      v-model:visible="joStatusRemarksDialog.visible"
+      :status-value="joStatusRemarksDialog.statusValue"
+      :field-label="joStatusRemarksDialog.fieldLabel"
+      :initial-remarks="joStatusRemarksDialog.initialRemarks"
+      :reasons="JOB_ORDER_STATUS_REMARK_REASONS"
+      @confirm="onJobOrderStatusRemarksConfirm"
+      @cancel="onJobOrderStatusRemarksCancel"
+    />
   </div>
 </template>
 
@@ -9559,6 +9665,21 @@ import { useLocationStore } from '../stores/locations'
 import { useLocationFilter } from '../composables/useLocationFilter'
 import { endpointSupportsLocationFilter, matchesLocationFilter } from '../utils/locationCatalog'
 import { getResidualV2ClientFilters, fetchV2WindowForResidualFilters } from '../utils/v2ResidualFilterScan'
+// Gene - Dec, 15, 2026: Job Order / Service Order Dec 15 workflow helpers and Status Remarks modal
+import JobOrderStatusRemarksDialog from './JobOrderStatusRemarksDialog.vue'
+import {
+  JOB_ORDER_STATUS_REMARK_REASONS,
+  isRescheduledOrFailedStatus,
+  needsJobOrderStatusRemarks,
+  isWorkRowAssignmentLocked,
+  isJobOrderCompletionStatus,
+  resolveAutoJobOrderDateInstalled,
+  resolveJobOrderPlanId
+} from '../utils/jobOrderWorkflow'
+import {
+  mergeRequiredCanonicalStatuses,
+  shouldShowServiceOrderEquipmentSection
+} from '../utils/serviceOrderWorkflow'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -9934,8 +10055,11 @@ const workAssignDialog = ref({
   title: '',
   subtitle: ''
 })
+// Gene - Dec, 15, 2026: lock Team/User assignment once a JO or SO is completed or closed
+const isRowWorkAssignmentLocked = (record) => isWorkRowAssignmentLocked(workEntityType.value, record)
 const openWorkAssignmentDialog = (record) => {
   if (!isWorkAssignableEndpoint.value || !record) return
+  if (isRowWorkAssignmentLocked(record)) return
   const rowId = record.id ?? record.Id ?? record.ID
   if (!rowId) return
   const kind = workEntityType.value === 'SERVICE_ORDER' ? 'Service Order' : 'Job Order'
@@ -12778,6 +12902,8 @@ const columns = computed(() => {
     // Omit address column specifically for Users table list
     const epLower = epKey.toLowerCase()
     if ((epLower === 'users' || epLower === 'user') && lower === 'address') return false
+    // Gene - Dec, 15, 2026: remove retired signedContractImage column from Job Orders table
+    if (isJobOrderEndpoint.value && normalizeColKey(col) === 'signedcontractimage') return false
 
     return true
   })
@@ -15115,10 +15241,12 @@ const deleting = ref(false)
 const deleteError = ref(null)
 
 // Gene - Nov, 14, 2026: Hide Remarks and Status Remarks fields from Job Order forms while retaining JO Remarks and Onsite Remarks
+// Gene - Dec, 15, 2026: also omit retired signedContractImage from Job Order forms
 const isHiddenJobOrderFormField = (col) => {
   if (!col || !(typeof isJobOrderEndpoint !== 'undefined' && isJobOrderEndpoint.value)) return false
   const norm = normalizeColKey(col)
-  return norm === 'remarks' || norm === 'statusremarks'
+  // return norm === 'remarks' || norm === 'statusremarks'
+  return norm === 'remarks' || norm === 'statusremarks' || norm === 'signedcontractimage'
 }
 
 // Gene - Dec, 13, 2026: hide raw assignedTeamId from JO/SO forms since teams use the Assign dialog
@@ -16169,7 +16297,8 @@ const JOB_ORDER_FORM_LAYOUT = [
       'houseFront',
       'setupImage',
       'speedtestImage',
-      'signedContractImage',
+      // Gene - Dec, 15, 2026: remove signedContractImage from Job Order forms (softcopy contracts replace signed uploads)
+      // 'signedContractImage',
       'boxReadingImage',
       'routerReadingImage',
       'portLabelImage',
@@ -16670,10 +16799,12 @@ const buildLayoutSections = (cols, layout, { includeAudit = false } = {}) => {
 const buildJobOrderSections = (cols, opts) => buildLayoutSections(cols, JOB_ORDER_FORM_LAYOUT, opts)
 */
 // Gene - Nov, 14, 2026: Exclude Remarks and Status Remarks when building Job Order form sections so they never leak into Additional Details
+// Gene - Dec, 15, 2026: also exclude retired signedContractImage from Job Order form sections
 const buildJobOrderSections = (cols, opts) => {
   const filteredCols = (cols || []).filter(col => {
     const norm = normalizeColKey(col)
-    return norm !== 'remarks' && norm !== 'statusremarks'
+    // return norm !== 'remarks' && norm !== 'statusremarks'
+    return norm !== 'remarks' && norm !== 'statusremarks' && norm !== 'signedcontractimage'
   })
   return buildLayoutSections(filteredCols, JOB_ORDER_FORM_LAYOUT, opts)
 }
@@ -16968,15 +17099,116 @@ const fieldSearchAliases = (col) => {
   return []
 }
 
+// Gene - Dec, 15, 2026: conditional Service Order equipment section, JO Status Remarks dialog, and auto dateInstalled
+const getScopeRecord = (scope) => {
+  if (scope === 'create') return formData.value
+  if (scope === 'edit') return editFormData.value
+  if (scope === 'view') return viewFormData.value
+  return null
+}
+
+const isServiceOrderSectionAllowed = (scope, sec) => {
+  if (!isServiceOrderEndpoint.value || sec?.key !== 'equipment') return true
+  const rec = getScopeRecord(scope)
+  return shouldShowServiceOrderEquipmentSection({
+    repairCategory: rec?.repairCategory ?? rec?.repair_category ?? '',
+    record: rec,
+    scope
+  })
+}
+
+const joStatusRemarksDialog = ref({
+  visible: false,
+  scope: 'edit',
+  fieldLabel: 'Status',
+  statusValue: '',
+  initialRemarks: '',
+  submitAfterConfirm: false
+})
+
+const openJobOrderStatusRemarksPopup = (scope, { statusValue = '', fieldLabel = 'Status', submitAfterConfirm = false } = {}) => {
+  const form = scope === 'create' ? formData.value : editFormData.value
+  joStatusRemarksDialog.value = {
+    visible: true,
+    scope,
+    fieldLabel,
+    statusValue: String(statusValue || '').trim(),
+    initialRemarks: String(form?.statusRemarks || '').trim(),
+    submitAfterConfirm
+  }
+}
+
+const onJobOrderStatusRemarksConfirm = (remarksText) => {
+  const { scope, submitAfterConfirm } = joStatusRemarksDialog.value
+  const form = scope === 'create' ? formData.value : editFormData.value
+  if (form) form.statusRemarks = String(remarksText || '').trim()
+  joStatusRemarksDialog.value.visible = false
+  joStatusRemarksDialog.value.submitAfterConfirm = false
+  if (submitAfterConfirm) {
+    if (scope === 'edit') saveEdit()
+    else saveData()
+  }
+}
+
+const onJobOrderStatusRemarksCancel = () => {
+  joStatusRemarksDialog.value.visible = false
+  joStatusRemarksDialog.value.submitAfterConfirm = false
+}
+
+const applyAutoJobOrderDateInstalled = (form) => {
+  if (!isJobOrderEndpoint.value || !form || typeof form !== 'object') return
+  const autoDate = resolveAutoJobOrderDateInstalled({
+    status: form.status,
+    onsiteStatus: form.onsiteStatus,
+    currentDateInstalled: form.dateInstalled,
+    endTimeStamp: form.endTimeStamp
+  })
+  if (autoDate) form.dateInstalled = autoDate
+}
+
+const onJobOrderStatusChange = (scope, col, nextVal) => {
+  if (!isJobOrderEndpoint.value) return
+  const form = scope === 'create' ? formData.value : editFormData.value
+  if (!form) return
+  applyAutoJobOrderDateInstalled(form)
+  if (isRescheduledOrFailedStatus(nextVal)) {
+    openJobOrderStatusRemarksPopup(scope, {
+      statusValue: nextVal,
+      fieldLabel: formatLabel(col),
+      submitAfterConfirm: false
+    })
+  }
+}
+
+const shouldShowJobOrderStatusRemarksBlock = (scope, col) => {
+  if (!isJobOrderEndpoint.value) return false
+  const norm = normalizeColKey(col)
+  const cols = scope === 'view' ? viewFormColumns.value : formColumns.value
+  const hasOnsite = cols.some(c => normalizeColKey(c) === 'onsitestatus')
+  if (norm !== 'onsitestatus' && !(norm === 'status' && !hasOnsite)) {
+    return false
+  }
+  const rec = getScopeRecord(scope)
+  if (!rec) return false
+  const hasRemarks = Boolean(String(rec.statusRemarks ?? '').trim())
+  return hasRemarks || isRescheduledOrFailedStatus(rec.status) || isRescheduledOrFailedStatus(rec.onsiteStatus)
+}
+
 const fieldSearchOptions = { labelFor: formatLabel, aliasesFor: fieldSearchAliases }
+// const fieldSearchResults = {
+//   create: computed(() => filterFormSections(formSections.value, fieldSearch.value.create, fieldSearchOptions)),
+//   edit: computed(() => filterFormSections(formSections.value, fieldSearch.value.edit, fieldSearchOptions)),
+//   view: computed(() => filterFormSections(viewFormSections.value, fieldSearch.value.view, fieldSearchOptions))
+// }
 const fieldSearchResults = {
-  create: computed(() => filterFormSections(formSections.value, fieldSearch.value.create, fieldSearchOptions)),
-  edit: computed(() => filterFormSections(formSections.value, fieldSearch.value.edit, fieldSearchOptions)),
-  view: computed(() => filterFormSections(viewFormSections.value, fieldSearch.value.view, fieldSearchOptions))
+  create: computed(() => filterFormSections(formSections.value.filter(sec => isServiceOrderSectionAllowed('create', sec)), fieldSearch.value.create, fieldSearchOptions)),
+  edit: computed(() => filterFormSections(formSections.value.filter(sec => isServiceOrderSectionAllowed('edit', sec)), fieldSearch.value.edit, fieldSearchOptions)),
+  view: computed(() => filterFormSections(viewFormSections.value.filter(sec => isServiceOrderSectionAllowed('view', sec)), fieldSearch.value.view, fieldSearchOptions))
 }
 
 const fieldSearchResult = (scope) => fieldSearchResults[scope]?.value
-const isSectionShown = (scope, sec) => fieldSearchResult(scope)?.isSectionShown(sec?.key) !== false
+// const isSectionShown = (scope, sec) => fieldSearchResult(scope)?.isSectionShown(sec?.key) !== false
+const isSectionShown = (scope, sec) => isServiceOrderSectionAllowed(scope, sec) && fieldSearchResult(scope)?.isSectionShown(sec?.key) !== false
 const isFieldShown = (scope, sec, col) => fieldSearchResult(scope)?.isFieldShown(sec?.key, col) !== false
 const fieldSearchActive = (scope) => !!fieldSearchResult(scope)?.active
 const fieldSearchEmpty = (scope) => {
@@ -19071,16 +19303,63 @@ const editVisitStatusOptions = computed(() => {
   return getStableOptionsWithCurrent(visitStatusOptions.value, current)
 })
 
-// Gene - Nov, 21, 2026: Expand Service Order Repair Category dropdown with full field technician categories while retaining legacy options
+// // Gene - Nov, 21, 2026: Expand Service Order Repair Category dropdown with full field technician categories while retaining legacy options
+// const repairCategoryOptions = ref([
+//   { label: 'Resplice', value: 'Resplice' },
+//   { label: 'Replace Patch Cord', value: 'Replace Patch Cord' },
+//   { label: 'Fiber Relaying', value: 'Fiber Relaying' },
+//   { label: 'Replace Router', value: 'Replace Router' },
+//   { label: 'Transfer LCP / NAP / PORT', value: 'Transfer LCP / NAP / PORT' },
+//   { label: 'Relocate Router', value: 'Relocate Router' },
+//   { label: 'Update VLAN', value: 'Update VLAN' },
+//   { label: 'Reboot/Reconfig Router', value: 'Reboot/Reconfig Router' },
+//   { label: 'Migrate', value: 'Migrate' },
+//   { label: 'Pullout', value: 'Pullout' },
+//   { label: 'Others', value: 'Others' },
+//   { label: 'Reconfig', value: 'Reconfig' },
+//   { label: 'Retain', value: 'Retain' },
+//   { label: 'Fiber Cut', value: 'Fiber Cut' },
+//   { label: 'Modem Replacement', value: 'Modem Replacement' },
+//   { label: 'Port Reassignment', value: 'Port Reassignment' },
+//   { label: 'Configuration Issue', value: 'Configuration Issue' },
+//   { label: 'Hardware Defect', value: 'Hardware Defect' },
+//   { label: 'Relocation', value: 'Relocation' },
+//   { label: 'Maintenance', value: 'Maintenance' },
+//   { label: 'Other', value: 'Other' }
+// ])
+//
+// // Gene - Nov, 21, 2026: Add Service Order Concern dropdown options (editable combobox allows picking or typing manually)
+// const concernOptions = ref([
+//   { label: 'New', value: 'New' },
+//   { label: 'No Internet', value: 'No Internet' },
+//   { label: 'Slow Internet', value: 'Slow Internet' },
+//   { label: 'Others', value: 'Others' },
+//   { label: 'Migrate', value: 'Migrate' },
+//   { label: 'Pullout', value: 'Pullout' },
+//   { label: 'Upgrade/Downgrade Plan', value: 'Upgrade/Downgrade Plan' },
+//   { label: 'Reconnect', value: 'Reconnect' },
+//   { label: 'Disconnect', value: 'Disconnect' },
+//   { label: 'Update Info', value: 'Update Info' },
+//   { label: 'Relocation', value: 'Relocation' },
+//   { label: 'Change Password', value: 'Change Password' },
+//   { label: 'High Loss', value: 'High Loss' },
+//   { label: 'Low Optical Reading', value: 'Low Optical Reading' },
+//   { label: 'Retain', value: 'Retain' },
+//   { label: 'High Power', value: 'High Power' },
+//   { label: 'Statement of Account', value: 'Statement of Account' }
+// ])
+// Gene - Dec, 15, 2026: add Replace Modem, Upgrade/Downgrade, and Transfer LCP/NAP to Service Order dropdown fallbacks
 const repairCategoryOptions = ref([
   { label: 'Resplice', value: 'Resplice' },
   { label: 'Replace Patch Cord', value: 'Replace Patch Cord' },
   { label: 'Fiber Relaying', value: 'Fiber Relaying' },
   { label: 'Replace Router', value: 'Replace Router' },
+  { label: 'Replace Modem', value: 'Replace Modem' },
   { label: 'Transfer LCP / NAP / PORT', value: 'Transfer LCP / NAP / PORT' },
   { label: 'Relocate Router', value: 'Relocate Router' },
   { label: 'Update VLAN', value: 'Update VLAN' },
   { label: 'Reboot/Reconfig Router', value: 'Reboot/Reconfig Router' },
+  { label: 'Upgrade/Downgrade', value: 'Upgrade/Downgrade' },
   { label: 'Migrate', value: 'Migrate' },
   { label: 'Pullout', value: 'Pullout' },
   { label: 'Others', value: 'Others' },
@@ -19096,7 +19375,6 @@ const repairCategoryOptions = ref([
   { label: 'Other', value: 'Other' }
 ])
 
-// Gene - Nov, 21, 2026: Add Service Order Concern dropdown options (editable combobox allows picking or typing manually)
 const concernOptions = ref([
   { label: 'New', value: 'New' },
   { label: 'No Internet', value: 'No Internet' },
@@ -19109,6 +19387,7 @@ const concernOptions = ref([
   { label: 'Disconnect', value: 'Disconnect' },
   { label: 'Update Info', value: 'Update Info' },
   { label: 'Relocation', value: 'Relocation' },
+  { label: 'Transfer LCP/NAP', value: 'Transfer LCP/NAP' },
   { label: 'Change Password', value: 'Change Password' },
   { label: 'High Loss', value: 'High Loss' },
   { label: 'Low Optical Reading', value: 'Low Optical Reading' },
@@ -19649,8 +19928,11 @@ const syncDropdownOptionsFromStatuses = (grouped = {}) => {
   contractTemplateOptions.value = resolveList('CONTRACT_TEMPLATE')
   usageTypeOptions.value = resolveList('USAGE_TYPE')
   priorityOptions.value = resolveList('PRIORITY')
-  repairCategoryOptions.value = resolveList('REPAIR_CATEGORY')
-  concernOptions.value = resolveList('CONCERN')
+  // repairCategoryOptions.value = resolveList('REPAIR_CATEGORY')
+  // concernOptions.value = resolveList('CONCERN')
+  // Gene - Dec, 15, 2026: keep new canonical Concern and Repair Category options available before DB reseed unless disabled
+  repairCategoryOptions.value = mergeRequiredCanonicalStatuses(resolveList('REPAIR_CATEGORY'), 'REPAIR_CATEGORY', statusStore.statuses)
+  concernOptions.value = mergeRequiredCanonicalStatuses(resolveList('CONCERN'), 'CONCERN', statusStore.statuses)
   connectionTypeOptions.value = resolveList('CONNECTION_TYPE')
 }
 
@@ -20789,6 +21071,39 @@ const runPreSubmitChecks = async (scope) => {
         const msg = 'Parent categories are automatically managed based on child screens and cannot be added directly to the Menu List. Please add individual screen menus instead.'
         setError(msg)
         toast.add({ severity: 'warn', summary: 'Restricted Menu Name', detail: msg, life: 5000 })
+        return false
+      }
+    }
+  }
+
+  // Gene - Dec, 15, 2026: resolve Job Order planId and require Status Remarks when Rescheduled or Failed before submit
+  if (isJobOrderEndpoint.value) {
+    const form = formForScope(scope).value
+    if (form) {
+      const planCol = unfilteredFormColumns.value.find(c => normalizeColKey(c) === 'planid') || 'planId'
+      const resolvedPlan = resolveJobOrderPlanId(form[planCol], plansList.value)
+      if (resolvedPlan.isNumericId) {
+        form[planCol] = resolvedPlan.planId
+      } else {
+        const msg = 'Valid Plan ID is required. Please select a valid Target Plan from the list.'
+        setError(msg)
+        fieldErrors.value[scope] = { ...(fieldErrors.value[scope] || {}), [planCol]: 'Please select a valid Target Plan from the list.' }
+        toast.add({ severity: 'warn', summary: 'Invalid Target Plan', detail: msg, life: 6000 })
+        await focusFirstInvalid(scope, planCol)
+        return false
+      }
+
+      if (needsJobOrderStatusRemarks({
+        status: form.status,
+        onsiteStatus: form.onsiteStatus,
+        statusRemarks: form.statusRemarks
+      })) {
+        const onsiteTrigger = isRescheduledOrFailedStatus(form.onsiteStatus)
+        openJobOrderStatusRemarksPopup(scope, {
+          statusValue: onsiteTrigger ? form.onsiteStatus : form.status,
+          fieldLabel: onsiteTrigger ? 'Onsite Status' : 'Status',
+          submitAfterConfirm: true
+        })
         return false
       }
     }
@@ -22628,6 +22943,8 @@ const openCreateDialog = (prefill = null) => {
     if (formData.value[bDayCol] === '' || formData.value[bDayCol] === null || formData.value[bDayCol] === undefined) {
       formData.value[bDayCol] = '1'
     }
+    // Gene - Dec, 15, 2026: auto-fill dateInstalled when Create dialog opens on Completed/Activated route
+    applyAutoJobOrderDateInstalled(formData.value)
   }
 
   if (isBillingEndpoint.value) {
@@ -23757,6 +24074,10 @@ const saveData = async () => {
       }
       finalPayload = form
     } else if (isJobOrderEndpoint.value) {
+      // Gene - Dec, 15, 2026: resolve plan name to numeric Plan ID and auto-fill dateInstalled on completion
+      const resolvedJoPlan = resolveJobOrderPlanId(payload.planId, plansList.value)
+      if (resolvedJoPlan.isNumericId) payload.planId = resolvedJoPlan.planId
+      applyAutoJobOrderDateInstalled(payload)
       finalPayload = buildJobOrderPayload(payload, 'create', numericUserId, loggedInUserId)
       applyJobOrderCreationAudit(finalPayload, numericUserId, 'create')
     /*
@@ -25774,7 +26095,17 @@ const openEditDialog = async (record) => {
       else if (type === 'nap_dropdown') targetList = napsList.value
       else if (type === 'port_dropdown') targetList = portsList.value
       else if (type === 'vlan_dropdown') targetList = vlansList.value
-      else if (type === 'plan_dropdown') targetList = getPlanOptions(col, val)
+      // else if (type === 'plan_dropdown') targetList = getPlanOptions(col, val)
+      // Gene - Dec, 15, 2026: resolve legacy Job Order plan names to numeric Plan IDs when Edit opens
+      else if (type === 'plan_dropdown') {
+        if (lowerCol === 'planid' || lowerCol === 'plan_id') {
+          const resolvedPlan = resolveJobOrderPlanId(val, plansList.value)
+          if (resolvedPlan.isNumericId) {
+            editFormData.value[col] = resolvedPlan.planId
+          }
+        }
+        targetList = getPlanOptions(col, editFormData.value[col] ?? val)
+      }
       else if (type === 'discounttype_dropdown') {
         if (val === 0 || val === '0') {
           editFormData.value[col] = null
@@ -25895,8 +26226,16 @@ const normalizeCompareValue = (col, val) => {
   if (type === 'toggle' || lower === 'active' || lower === 'isactive' || lower === 'disabled') {
     return val === true || val === 'true' ? 'true' : 'false'
   }
-  // Gene - Dec, 2, 2026: Compare plan_dropdown consistently across string/numeric IDs
+  // // Gene - Dec, 2, 2026: Compare plan_dropdown consistently across string/numeric IDs
+  // if (type === 'plan_dropdown') {
+  //   return String(val).trim()
+  // }
+  // Gene - Dec, 15, 2026: compare resolved numeric planId values so legacy plan names don't trigger false edit conflicts
   if (type === 'plan_dropdown') {
+    if (lower === 'planid') {
+      const resolved = resolveJobOrderPlanId(val, plansList.value)
+      if (resolved.isNumericId) return resolved.planId
+    }
     return String(val).trim()
   }
   if (typeof val === 'number') {
@@ -26282,6 +26621,10 @@ const saveEdit = async () => {
       if (pendingDialogImageFetch.edit) {
         try { await pendingDialogImageFetch.edit } catch (_) {}
       }
+      // Gene - Dec, 15, 2026: resolve plan name to numeric Plan ID and auto-fill dateInstalled on completion
+      const resolvedJoPlan = resolveJobOrderPlanId(payload.planId, plansList.value)
+      if (resolvedJoPlan.isNumericId) payload.planId = resolvedJoPlan.planId
+      applyAutoJobOrderDateInstalled(payload)
       const joPayload = buildJobOrderPayload(payload, 'update', numericUserId, loggedInUserId)
       applyJobOrderCreationAudit(joPayload, numericUserId, 'update')
 
@@ -30690,6 +31033,16 @@ const confirmCreateJobOrderFromApp = async () => {
       const isoDate = formatLocalDateIso(createJoDateInstalled.value)
       if (isoDate) seed.dateInstalled = isoDate
     }
+    // Gene - Dec, 15, 2026: resolve seed planId to numeric Plan ID and auto-fill dateInstalled if completed
+    const resolvedSeedPlan = resolveJobOrderPlanId(seed.planId, plansList.value)
+    if (resolvedSeedPlan.isNumericId) seed.planId = resolvedSeedPlan.planId
+    const autoSeedDate = resolveAutoJobOrderDateInstalled({
+      status: seed.status,
+      onsiteStatus: seed.onsiteStatus,
+      currentDateInstalled: seed.dateInstalled,
+      endTimeStamp: seed.endTimeStamp
+    })
+    if (autoSeedDate) seed.dateInstalled = autoSeedDate
     const joPayload = buildJobOrderPayload(seed, 'create', numericUserId, loggedInUserId)
     applyJobOrderCreationAudit(joPayload, numericUserId, 'create')
 

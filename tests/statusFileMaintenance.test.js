@@ -90,9 +90,11 @@ describe('Status Service, Types & Default Catalog', () => {
   })
   */
   // Gene - Nov, 26, 2026: Verify all 22 STATUS_TYPES and 154 DEFAULT_STATUSES entries (including 'inprogress' -> 'In Progress' & all form dropdowns)
-  test('STATUS_TYPES and DEFAULT_STATUSES cover all 22 status & dropdown types cleanly (154 items)', () => {
+  // Gene - Dec, 15, 2026: bump count to 157 after adding Transfer LCP/NAP (CONCERN), Replace Modem & Upgrade/Downgrade (REPAIR_CATEGORY)
+  test('STATUS_TYPES and DEFAULT_STATUSES cover all 22 status & dropdown types cleanly (157 items)', () => {
     assert.equal(STATUS_TYPES.length, 22)
-    assert.equal(DEFAULT_STATUSES.length, 154)
+    // assert.equal(DEFAULT_STATUSES.length, 154)
+    assert.equal(DEFAULT_STATUSES.length, 157)
     const typeSet = new Set(STATUS_TYPES.map(t => t.code))
     for (const expectedType of [
       'APPLICATION',
@@ -139,11 +141,16 @@ describe('Status Service, Types & Default Catalog', () => {
   })
 
   // Gene - Nov, 27, 2026: Verify saved JSON fallback catalog in src/data/statusFallback.json and getFallbackStatusOptions helper
-  test('src/data/statusFallback.json stores 22 statusTypes, 154 statuses, Promo hex swatches, and backs STATUS_TYPES/DEFAULT_STATUSES', () => {
+  // Gene - Dec, 15, 2026: expect 157 statuses including Transfer LCP/NAP, Replace Modem, and Upgrade/Downgrade
+  test('src/data/statusFallback.json stores 22 statusTypes, 157 statuses, Promo hex swatches, and backs STATUS_TYPES/DEFAULT_STATUSES', () => {
     const rawJson = JSON.parse(read('src/data/statusFallback.json'))
     assert.equal(rawJson.version, '1.0')
     assert.equal(rawJson.statusTypes.length, 22)
-    assert.equal(rawJson.statuses.length, 154)
+    // assert.equal(rawJson.statuses.length, 154)
+    assert.equal(rawJson.statuses.length, 157)
+    assert.ok(rawJson.statuses.some(s => s.type === 'CONCERN' && s.name === 'Transfer LCP/NAP'))
+    assert.ok(rawJson.statuses.some(s => s.type === 'REPAIR_CATEGORY' && s.name === 'Replace Modem'))
+    assert.ok(rawJson.statuses.some(s => s.type === 'REPAIR_CATEGORY' && s.name === 'Upgrade/Downgrade'))
     assert.deepEqual(STATUS_FALLBACK_DATA, rawJson)
     assert.deepEqual(STATUS_TYPES, rawJson.statusTypes)
     assert.deepEqual(DEFAULT_STATUSES, rawJson.statuses)

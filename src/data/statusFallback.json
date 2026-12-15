@@ -156,6 +156,8 @@
     { "type": "REPAIR_CATEGORY", "name": "Relocation", "description": "Relocation" },
     { "type": "REPAIR_CATEGORY", "name": "Maintenance", "description": "Maintenance" },
     { "type": "REPAIR_CATEGORY", "name": "Other", "description": "Other" },
+    { "type": "REPAIR_CATEGORY", "name": "Replace Modem", "description": "Replace Modem" },
+    { "type": "REPAIR_CATEGORY", "name": "Upgrade/Downgrade", "description": "Upgrade/Downgrade" },
 
     { "type": "CONCERN", "name": "New", "description": "New" },
     { "type": "CONCERN", "name": "No Internet", "description": "No Internet" },
@@ -174,6 +176,7 @@
     { "type": "CONCERN", "name": "Retain", "description": "Retain" },
     { "type": "CONCERN", "name": "High Power", "description": "High Power" },
     { "type": "CONCERN", "name": "Statement of Account", "description": "Statement of Account" },
+    { "type": "CONCERN", "name": "Transfer LCP/NAP", "description": "Transfer LCP/NAP" },
 
     { "type": "CONNECTION_TYPE", "name": "Fiber", "description": "Fiber Optic" },
     { "type": "CONNECTION_TYPE", "name": "Wireless", "description": "Wireless" },
