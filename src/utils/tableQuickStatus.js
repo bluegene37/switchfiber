@@ -882,6 +882,8 @@ export function buildQuickStatusUpdateRequest({
       record: rec,
       statusKey: actualKey || canonicalKey,
       nextStatus,
+      visitBy: context.visitBy,
+      visitRemarks: context.visitRemarks,
       loggedInUserId,
       authUserEmail: context.authUserEmail || '',
       currentUserEmail

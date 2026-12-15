@@ -3112,6 +3112,7 @@
                 :filter="true"
                 placeholder="Select Support Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onServiceOrderStatusChange('create', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -3146,6 +3147,7 @@
                 :filter="true"
                 placeholder="Select Visit Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onServiceOrderStatusChange('create', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -4870,6 +4872,35 @@
                 </button>
               </div>
 
+              <!-- Gene - Dec, 15, 2026: display Visited By & Onsite Remarks below Service Order status when Rescheduled or Failed -->
+              <div
+                v-if="!isPinnedPlaceholder(sec, col) && shouldShowServiceOrderVisitRemarksBlock('create', col)"
+                class="mt-1.5 px-2.5 py-1.5 rounded-3 border bg-body-tertiary d-flex align-items-center justify-content-between gap-2 small"
+              >
+                <div class="min-w-0 d-flex flex-column gap-0.5">
+                  <div class="text-truncate">
+                    <span class="fw-semibold text-body">Visited By:</span>
+                    <span class="ms-1" :class="formData.visitBy ? 'text-body' : 'text-warning-emphasis fst-italic'">
+                      {{ formData.visitBy || 'Required' }}
+                    </span>
+                  </div>
+                  <div class="text-truncate">
+                    <span class="fw-semibold text-body">Onsite Remarks:</span>
+                    <span class="ms-1" :class="formData.visitRemarks ? 'text-body' : 'text-warning-emphasis fst-italic'">
+                      {{ formData.visitRemarks || 'Required' }}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-3 flex-shrink-0"
+                  style="font-size: 0.72rem;"
+                  @click="openServiceOrderVisitRemarksPopup('create', { statusValue: isRescheduledOrFailedStatus(formData.visitStatus) ? formData.visitStatus : formData.supportStatus, fieldLabel: formatLabel(col), submitAfterConfirm: false })"
+                >
+                  {{ (formData.visitBy && formData.visitRemarks) ? 'Edit Details' : 'Add Details' }}
+                </button>
+              </div>
+
               <div
                 v-if="!isPinnedPlaceholder(sec, col) && hasFieldError('create', col)"
                 class="field-error-hint mt-1 d-flex align-items-center gap-1"
@@ -5756,6 +5787,21 @@
                 <span class="fw-semibold text-body">Status Remarks:</span>
                 <span class="ms-1 text-secondary">{{ viewFormData.statusRemarks || '-' }}</span>
               </div>
+
+              <!-- Gene - Dec, 15, 2026: display Visited By & Onsite Remarks below Service Order status in View Details -->
+              <div
+                v-if="shouldShowServiceOrderVisitRemarksBlock('view', col)"
+                class="mt-1.5 px-2.5 py-1.5 rounded-3 border bg-body-tertiary d-flex flex-column gap-0.5 small"
+              >
+                <div>
+                  <span class="fw-semibold text-body">Visited By:</span>
+                  <span class="ms-1 text-secondary">{{ viewFormData.visitBy || '-' }}</span>
+                </div>
+                <div>
+                  <span class="fw-semibold text-body">Onsite Remarks:</span>
+                  <span class="ms-1 text-secondary">{{ viewFormData.visitRemarks || '-' }}</span>
+                </div>
+              </div>
             </div>
           </div>
           </template>
@@ -5826,6 +5872,30 @@
               class="p-button-outlined p-button-info p-button-sm rounded-3 px-3 sfa-tracker-view-assign-btn"
               @click="openWorkAssignmentDialog(viewFormData.value || viewFormData)"
             />
+            <!-- Gene - Dec, 15, 2026: Subscription Agreement PDF preview and email resend buttons for Completed / Activated Job Orders -->
+            <template v-if="isJobOrderEndpoint && isJobOrderContractEligible(viewFormData)">
+              <Button
+                label="Contract PDF"
+                icon="pi pi-file-pdf"
+                severity="secondary"
+                outlined
+                class="p-button-outlined p-button-secondary p-button-sm rounded-3 px-3 sfa-tracker-view-contract-pdf-btn"
+                :loading="openingJobOrderContractPdf"
+                :disabled="openingJobOrderContractPdf || sendingJobOrderContractEmail"
+                @click="openJobOrderContractPdf(viewFormData)"
+              />
+              <Button
+                v-if="effectiveCanEdit"
+                label="Email Contract"
+                icon="pi pi-envelope"
+                severity="success"
+                outlined
+                class="p-button-outlined p-button-success p-button-sm rounded-3 px-3 sfa-tracker-view-email-contract-btn"
+                :loading="sendingJobOrderContractEmail"
+                :disabled="sendingJobOrderContractEmail || openingJobOrderContractPdf"
+                @click="resendJobOrderContractEmail(viewFormData)"
+              />
+            </template>
             <template v-if="isApplicationEndpoint">
               <Button
                 v-if="getApplicationJobOrderLinkState(viewFormData) === 'linked'"
@@ -7233,6 +7303,7 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Support Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onServiceOrderStatusChange('edit', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -7285,6 +7356,7 @@
                 :disabled="isFieldDisabledInEdit(col)"
                 placeholder="Select Visit Status" 
                 class="w-100 p-inputtext-sm" 
+                @update:model-value="onServiceOrderStatusChange('edit', col, $event)"
               >
                 <template #value="slotProps">
                   <StatusBadge
@@ -8716,6 +8788,35 @@
                   {{ editFormData.statusRemarks ? 'Edit Reason' : 'Add Reason' }}
                 </button>
               </div>
+
+              <!-- Gene - Dec, 15, 2026: display Visited By & Onsite Remarks below Service Order status when Rescheduled or Failed -->
+              <div
+                v-if="!isPinnedPlaceholder(sec, col) && shouldShowServiceOrderVisitRemarksBlock('edit', col)"
+                class="mt-1.5 px-2.5 py-1.5 rounded-3 border bg-body-tertiary d-flex align-items-center justify-content-between gap-2 small"
+              >
+                <div class="min-w-0 d-flex flex-column gap-0.5">
+                  <div class="text-truncate">
+                    <span class="fw-semibold text-body">Visited By:</span>
+                    <span class="ms-1" :class="editFormData.visitBy ? 'text-body' : 'text-warning-emphasis fst-italic'">
+                      {{ editFormData.visitBy || 'Required' }}
+                    </span>
+                  </div>
+                  <div class="text-truncate">
+                    <span class="fw-semibold text-body">Onsite Remarks:</span>
+                    <span class="ms-1" :class="editFormData.visitRemarks ? 'text-body' : 'text-warning-emphasis fst-italic'">
+                      {{ editFormData.visitRemarks || 'Required' }}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-3 flex-shrink-0"
+                  style="font-size: 0.72rem;"
+                  @click="openServiceOrderVisitRemarksPopup('edit', { statusValue: isRescheduledOrFailedStatus(editFormData.visitStatus) ? editFormData.visitStatus : editFormData.supportStatus, fieldLabel: formatLabel(col), submitAfterConfirm: false })"
+                >
+                  {{ (editFormData.visitBy && editFormData.visitRemarks) ? 'Edit Details' : 'Add Details' }}
+                </button>
+              </div>
               <div
                 v-if="isWorkAssignableEndpoint && normalizeColKey(col) === 'assignedemail' && editingRecordId && !readOnly && !isRowWorkAssignmentLocked(editFormData)"
                 class="mt-2 p-2 rounded-3 border bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2"
@@ -9323,6 +9424,21 @@
       @confirm="onJobOrderStatusRemarksConfirm"
       @cancel="onJobOrderStatusRemarksCancel"
     />
+
+    <!-- Gene - Dec, 15, 2026: Visited By & Onsite Remarks prompt when marking a Service Order Rescheduled or Failed -->
+    <ServiceOrderVisitRemarksDialog
+      v-model:visible="soVisitRemarksDialog.visible"
+      :status-value="soVisitRemarksDialog.statusValue"
+      :field-label="soVisitRemarksDialog.fieldLabel"
+      :record-subtitle="soVisitRemarksDialog.recordSubtitle"
+      :initial-visit-by="soVisitRemarksDialog.initialVisitBy"
+      :initial-onsite-remarks="soVisitRemarksDialog.initialOnsiteRemarks"
+      :visitor-options="soVisitorOptions"
+      :saving="soVisitRemarksDialog.saving"
+      :error-message="soVisitRemarksDialog.errorMessage"
+      @confirm="onServiceOrderVisitRemarksConfirm"
+      @cancel="onServiceOrderVisitRemarksCancel"
+    />
   </div>
 </template>
 
@@ -9665,20 +9781,25 @@ import { useLocationStore } from '../stores/locations'
 import { useLocationFilter } from '../composables/useLocationFilter'
 import { endpointSupportsLocationFilter, matchesLocationFilter } from '../utils/locationCatalog'
 import { getResidualV2ClientFilters, fetchV2WindowForResidualFilters } from '../utils/v2ResidualFilterScan'
-// Gene - Dec, 15, 2026: Job Order / Service Order Dec 15 workflow helpers and Status Remarks modal
+// Gene - Dec, 15, 2026: Job Order / Service Order Dec 15 workflow helpers and Status Remarks / Visit Details modals
 import JobOrderStatusRemarksDialog from './JobOrderStatusRemarksDialog.vue'
+import ServiceOrderVisitRemarksDialog from './ServiceOrderVisitRemarksDialog.vue'
 import {
   JOB_ORDER_STATUS_REMARK_REASONS,
   isRescheduledOrFailedStatus,
   needsJobOrderStatusRemarks,
   isWorkRowAssignmentLocked,
   isJobOrderCompletionStatus,
+  isJobOrderContractEligible,
   resolveAutoJobOrderDateInstalled,
   resolveJobOrderPlanId
 } from '../utils/jobOrderWorkflow'
 import {
   mergeRequiredCanonicalStatuses,
-  shouldShowServiceOrderEquipmentSection
+  shouldShowServiceOrderEquipmentSection,
+  isServiceOrderRescheduledOrFailed,
+  needsServiceOrderVisitRemarks,
+  buildServiceOrderVisitorOptions
 } from '../utils/serviceOrderWorkflow'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -17194,6 +17315,285 @@ const shouldShowJobOrderStatusRemarksBlock = (scope, col) => {
   return hasRemarks || isRescheduledOrFailedStatus(rec.status) || isRescheduledOrFailedStatus(rec.onsiteStatus)
 }
 
+// Gene - Dec, 15, 2026: Service Order Visit Details popup (Visited By & Onsite Remarks) when Rescheduled or Failed
+const soVisitRemarksDialog = ref({
+  visible: false,
+  scope: 'edit',
+  fieldLabel: 'Visit Status',
+  statusValue: '',
+  recordSubtitle: '',
+  initialVisitBy: '',
+  initialOnsiteRemarks: '',
+  submitAfterConfirm: false,
+  quickStatusCtx: null,
+  saving: false,
+  errorMessage: ''
+})
+
+const soVisitorOptions = computed(() => (
+  buildServiceOrderVisitorOptions(
+    [
+      ...(usersList.value || []),
+      ...(userStore.users || []),
+      ...(authStore.user ? [authStore.user] : [])
+    ],
+    data.value,
+    soVisitRemarksDialog.value.initialVisitBy
+  )
+))
+
+const openServiceOrderVisitRemarksPopup = (scope, { statusValue = '', fieldLabel = 'Visit Status', submitAfterConfirm = false, quickStatusCtx = null } = {}) => {
+  if (!assignableUsersSource.value.length) {
+    fetchUsersLookup()
+  }
+  const sourceRec = scope === 'quick-status' ? quickStatusCtx?.record : getScopeRecord(scope)
+  const recordSubtitle = scope === 'quick-status' && quickStatusCtx?.record
+    ? formatGenericQuickStatusSubtitle(props.endpoint, quickStatusCtx.record, quickStatusCtx.recordId || '')
+    : ''
+  soVisitRemarksDialog.value = {
+    visible: true,
+    scope,
+    fieldLabel,
+    statusValue: String(statusValue || '').trim(),
+    recordSubtitle,
+    initialVisitBy: String(sourceRec?.visitBy ?? sourceRec?.VisitBy ?? '').trim(),
+    initialOnsiteRemarks: String(sourceRec?.visitRemarks ?? sourceRec?.VisitRemarks ?? '').trim(),
+    submitAfterConfirm,
+    quickStatusCtx,
+    saving: false,
+    errorMessage: ''
+  }
+}
+
+const onServiceOrderVisitRemarksConfirm = async ({ visitBy, visitRemarks } = {}) => {
+  const { scope, submitAfterConfirm, quickStatusCtx } = soVisitRemarksDialog.value
+  const cleanVisitBy = String(visitBy || '').trim().slice(0, 100)
+  const cleanVisitRemarks = String(visitRemarks || '').trim().slice(0, 1000)
+
+  if (scope === 'quick-status') {
+    const { record, recordId, col, nextStatus } = quickStatusCtx || {}
+    if (!record || !recordId) return
+    soVisitRemarksDialog.value.saving = true
+    soVisitRemarksDialog.value.errorMessage = ''
+    quickStatusSaving.value = true
+    quickStatusSavingId.value = recordId
+    quickStatusSavingCol.value = col || 'visitStatus'
+    try {
+      await performQuickStatusUpdate({
+        record,
+        recordId,
+        col: col || 'visitStatus',
+        nextStatus,
+        extraFields: {
+          visitBy: cleanVisitBy,
+          visitRemarks: cleanVisitRemarks
+        }
+      })
+      soVisitRemarksDialog.value.visible = false
+      soVisitRemarksDialog.value.quickStatusCtx = null
+    } catch (err) {
+      console.error(`Error quick-updating ServiceOrder #${recordId} visit details:`, err)
+      const errMsg = err?.message || 'Failed to update status. Please try again.'
+      soVisitRemarksDialog.value.errorMessage = errMsg
+      toast.add({
+        severity: 'error',
+        summary: 'Status update failed',
+        detail: errMsg,
+        life: 5000
+      })
+    } finally {
+      soVisitRemarksDialog.value.saving = false
+      quickStatusSaving.value = false
+      quickStatusSavingId.value = null
+      quickStatusSavingCol.value = ''
+    }
+    return
+  }
+
+  const form = scope === 'create' ? formData.value : editFormData.value
+  if (form) {
+    const visitByKey = Object.keys(form).find(k => k.toLowerCase() === 'visitby') || 'visitBy'
+    const visitRemarksKey = Object.keys(form).find(k => k.toLowerCase() === 'visitremarks') || 'visitRemarks'
+    form[visitByKey] = cleanVisitBy
+    form[visitRemarksKey] = cleanVisitRemarks
+  }
+  soVisitRemarksDialog.value.visible = false
+  soVisitRemarksDialog.value.submitAfterConfirm = false
+  if (submitAfterConfirm) {
+    if (scope === 'edit') saveEdit()
+    else saveData()
+  }
+}
+
+const onServiceOrderVisitRemarksCancel = () => {
+  if (soVisitRemarksDialog.value.saving) return
+  soVisitRemarksDialog.value.visible = false
+  soVisitRemarksDialog.value.submitAfterConfirm = false
+  soVisitRemarksDialog.value.quickStatusCtx = null
+  soVisitRemarksDialog.value.errorMessage = ''
+}
+
+const onServiceOrderStatusChange = (scope, col, nextVal) => {
+  if (!isServiceOrderEndpoint.value) return
+  if (isRescheduledOrFailedStatus(nextVal)) {
+    openServiceOrderVisitRemarksPopup(scope, {
+      statusValue: nextVal,
+      fieldLabel: formatLabel(col),
+      submitAfterConfirm: false
+    })
+  }
+}
+
+const shouldShowServiceOrderVisitRemarksBlock = (scope, col) => {
+  if (!isServiceOrderEndpoint.value) return false
+  const norm = normalizeColKey(col)
+  const cols = scope === 'view' ? viewFormColumns.value : formColumns.value
+  const hasVisit = cols.some(c => normalizeColKey(c) === 'visitstatus')
+  if (norm !== 'visitstatus' && !(norm === 'supportstatus' && !hasVisit)) {
+    return false
+  }
+  const rec = getScopeRecord(scope)
+  if (!rec) return false
+  return isServiceOrderRescheduledOrFailed({
+    visitStatus: rec.visitStatus ?? rec.VisitStatus,
+    supportStatus: rec.supportStatus ?? rec.SupportStatus
+  })
+}
+
+// Gene - Dec, 15, 2026: Post-save Job Order subscriber sync (Activated) and Subscription Agreement PDF preview / email delivery (Completed / Activated)
+const openingJobOrderContractPdf = ref(false)
+const sendingJobOrderContractEmail = ref(false)
+
+const triggerJobOrderPostSaveWorkflows = async (joId, statusVal) => {
+  if (!joId || !isJobOrderContractEligible({ status: statusVal })) return
+
+  if (normalizeStatusToken(statusVal) === 'activated') {
+    try {
+      const syncRes = await JobOrderService.syncJobOrderSubscriber(joId, { cancelOnNavigate: false })
+      const syncData = syncRes?.data || {}
+      if (syncData.billingCreated || syncData.radiusCreated) {
+        toast.add({
+          severity: 'success',
+          summary: 'Subscriber synced',
+          detail: `Job Order #${joId} added to Subscribers (${syncData.accountNo || syncData.username || 'synced'}).`,
+          life: 5000
+        })
+      }
+    } catch (syncErr) {
+      console.warn('[DynamicApiTable] Post-save subscriber sync warning:', syncErr)
+    }
+  }
+
+  try {
+    const emailRes = await JobOrderService.sendJobOrderContract(joId, { force: false }, { cancelOnNavigate: false })
+    const emailData = emailRes?.data || {}
+    if (emailData.sent) {
+      if (emailData.contractLink && viewFormData.value && String(viewingRecordId.value) === String(joId)) {
+        viewFormData.value = { ...viewFormData.value, contractLink: emailData.contractLink }
+      }
+      toast.add({
+        severity: 'success',
+        summary: 'Contract PDF emailed',
+        detail: `Subscription Agreement emailed to ${emailData.recipientEmail || 'customer'}.`,
+        life: 5000
+      })
+    } else if (emailData.attempted && !emailData.sent) {
+      toast.add({
+        severity: 'warn',
+        summary: 'Contract email not sent',
+        detail: emailData.error || 'Could not email the Subscription Agreement PDF. You can retry from View Details.',
+        life: 6000
+      })
+    }
+  } catch (emailErr) {
+    console.warn('[DynamicApiTable] Post-save contract email warning:', emailErr)
+  }
+}
+
+const openJobOrderContractPdf = async (row) => {
+  const target = row?.value || row
+  const joId = getRecordId(target) ?? viewingRecordId.value
+  if (!joId || openingJobOrderContractPdf.value) return
+  openingJobOrderContractPdf.value = true
+  try {
+    const res = await JobOrderService.getJobOrderContractPdfBlob(joId, { download: false }, { cancelOnNavigate: false })
+    const blob = res?.data instanceof Blob
+      ? res.data
+      : new Blob([res?.data], { type: 'application/pdf' })
+    const blobUrl = window.URL.createObjectURL(blob)
+    const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer')
+    if (!opened) {
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = `SwitchFiber-Subscription-Agreement-JO-${joId}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+    }
+    setTimeout(() => {
+      try {
+        window.URL.revokeObjectURL(blobUrl)
+      } catch (_) {}
+    }, 60000)
+  } catch (err) {
+    console.error('[DynamicApiTable] Contract PDF generation error:', err)
+    toast.add({
+      severity: 'error',
+      summary: 'Contract PDF failed',
+      detail: err?.message || 'Unable to generate Subscription Agreement PDF.',
+      life: 5000
+    })
+  } finally {
+    openingJobOrderContractPdf.value = false
+  }
+}
+
+const resendJobOrderContractEmail = async (row) => {
+  const target = row?.value || row
+  const joId = getRecordId(target) ?? viewingRecordId.value
+  if (!joId || sendingJobOrderContractEmail.value) return
+  sendingJobOrderContractEmail.value = true
+  try {
+    const res = await JobOrderService.sendJobOrderContract(joId, { force: true }, { cancelOnNavigate: false })
+    const result = res?.data || {}
+    if (result.sent) {
+      if (result.contractLink && viewFormData.value && String(viewingRecordId.value) === String(joId)) {
+        viewFormData.value = { ...viewFormData.value, contractLink: result.contractLink }
+      }
+      toast.add({
+        severity: 'success',
+        summary: 'Contract emailed',
+        detail: `Subscription Agreement PDF sent to ${result.recipientEmail || 'customer'}.`,
+        life: 5000
+      })
+    } else if (result.skippedReason) {
+      toast.add({
+        severity: 'warn',
+        summary: 'Contract email skipped',
+        detail: result.skippedReason,
+        life: 5000
+      })
+    } else {
+      toast.add({
+        severity: 'error',
+        summary: 'Contract email failed',
+        detail: result.error || 'Unable to email Subscription Agreement PDF.',
+        life: 5000
+      })
+    }
+  } catch (err) {
+    console.error('[DynamicApiTable] Contract email resend error:', err)
+    toast.add({
+      severity: 'error',
+      summary: 'Contract email failed',
+      detail: err?.message || 'Unable to email Subscription Agreement PDF.',
+      life: 5000
+    })
+  } finally {
+    sendingJobOrderContractEmail.value = false
+  }
+}
+
 const fieldSearchOptions = { labelFor: formatLabel, aliasesFor: fieldSearchAliases }
 // const fieldSearchResults = {
 //   create: computed(() => filterFormSections(formSections.value, fieldSearch.value.create, fieldSearchOptions)),
@@ -21109,6 +21509,25 @@ const runPreSubmitChecks = async (scope) => {
     }
   }
 
+  // Gene - Dec, 15, 2026: require Visited By and Onsite Remarks when Service Order is Rescheduled or Failed before submit
+  if (isServiceOrderEndpoint.value) {
+    const form = formForScope(scope).value
+    if (form && needsServiceOrderVisitRemarks({
+      visitStatus: form.visitStatus ?? form.VisitStatus,
+      supportStatus: form.supportStatus ?? form.SupportStatus,
+      visitBy: form.visitBy ?? form.VisitBy,
+      visitRemarks: form.visitRemarks ?? form.VisitRemarks
+    })) {
+      const visitTrigger = isRescheduledOrFailedStatus(form.visitStatus ?? form.VisitStatus)
+      openServiceOrderVisitRemarksPopup(scope, {
+        statusValue: visitTrigger ? (form.visitStatus ?? form.VisitStatus) : (form.supportStatus ?? form.SupportStatus),
+        fieldLabel: visitTrigger ? 'Visit Status' : 'Support Status',
+        submitAfterConfirm: true
+      })
+      return false
+    }
+  }
+
   return true
 }
 
@@ -24601,6 +25020,12 @@ const saveData = async () => {
           console.warn('[DynamicApiTable] Follow-up JobOrder image upload after create warning:', joCreateImgErr)
         }
       }
+      const createdObjForWorkflow = unwrapApiPayload(createRes)
+      const createdIdForWorkflow = getRecordId(createdObjForWorkflow)
+      if (createdIdForWorkflow) {
+        const createdJoStatus = payload?.status ?? payload?.Status ?? formData.value?.status ?? formData.value?.Status ?? ''
+        triggerJobOrderPostSaveWorkflows(createdIdForWorkflow, createdJoStatus).catch(() => {})
+      }
     }
     /*
     // Gene - Nov, 24, 2026: Perform follow-up multipart PUT /api/ServiceOrders/{id} when images are uploaded during Service Order create
@@ -27398,6 +27823,8 @@ const saveEdit = async () => {
         })
         viewFormData.value = { ...viewFormData.value }
       }
+      const savedJoStatus = payload?.status ?? payload?.Status ?? editFormData.value?.status ?? editFormData.value?.Status ?? ''
+      triggerJobOrderPostSaveWorkflows(updatedId, savedJoStatus).catch(() => {})
     /*
     } else if (isServiceOrderEndpoint.value) {
       recordImagesCache.delete(`so:${updatedId}`)
@@ -28578,7 +29005,7 @@ const resolveExistingImagesForQuickStatus = async (record, recordId) => {
 //     quickStatusSavingCol.value = ''
 //   }
 // }
-const performQuickStatusUpdate = async ({ record, recordId, col = 'status', nextStatus }) => {
+const performQuickStatusUpdate = async ({ record, recordId, col = 'status', nextStatus, extraFields = null }) => {
   const numericUserId = Number(authStore.user?.id) || 1
   const loggedInUserId = String(authStore.user?.id || 1)
   const currentUserEmail = authStore.user?.email || 'admin@switchfiber.com'
@@ -28648,7 +29075,9 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
       existingImages,
       serializeTime: serializeTimeForPayload,
       getFieldType,
-      isAuditField
+      isAuditField,
+      visitBy: extraFields?.visitBy,
+      visitRemarks: extraFields?.visitRemarks
     }
   })
   const config = isServiceOrderEndpoint.value
@@ -28667,7 +29096,8 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
   data.value = applyQuickStatusLocally(data.value, recordId, col, effectiveStatus, {
     modifiedBy: loggedInUserId,
     modifiedDate: isApplicationEndpoint.value || isServiceOrderEndpoint.value ? nowIso : localTimestamp,
-    getRecordId
+    getRecordId,
+    extraFields
   })
 
   if (selectedRow.value && String(getRecordId(selectedRow.value)) === String(recordId)) {
@@ -28677,10 +29107,19 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
   if (viewFormData.value && String(viewingRecordId.value) === String(recordId)) {
     const viewStatusKey = Object.keys(viewFormData.value).find(k => k.toLowerCase() === String(col).toLowerCase()) || col
     viewFormData.value[viewStatusKey] = effectiveStatus
+    if (extraFields && typeof extraFields === 'object') {
+      Object.entries(extraFields).forEach(([fieldKey, fieldVal]) => {
+        if (fieldVal === undefined) return
+        const viewExtraKey = Object.keys(viewFormData.value).find(k => k.toLowerCase() === String(fieldKey).toLowerCase()) || fieldKey
+        viewFormData.value[viewExtraKey] = fieldVal
+      })
+    }
   }
 
   if (isServiceOrderEndpoint.value) {
     serviceOrderStore.invalidateListCache()
+  } else if (isJobOrderEndpoint.value && String(col).toLowerCase() === 'status') {
+    triggerJobOrderPostSaveWorkflows(recordId, effectiveStatus).catch(() => {})
   }
 
   const displayId = isApplicationEndpoint.value
@@ -28719,6 +29158,18 @@ const saveQuickStatus = async () => {
 
   if (!recordId) {
     quickStatusError.value = 'This record has no identifier and cannot be updated.'
+    return
+  }
+
+  if (isServiceOrderEndpoint.value && isRescheduledOrFailedStatus(nextStatus)) {
+    const quickStatusCtx = { record, recordId, col, nextStatus }
+    const fieldLabel = formatLabel(col)
+    quickStatusPopover.value?.hide()
+    openServiceOrderVisitRemarksPopup('quick-status', {
+      statusValue: nextStatus,
+      fieldLabel,
+      quickStatusCtx
+    })
     return
   }
 

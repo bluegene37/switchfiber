@@ -1,4 +1,4 @@
-// Gene - Dec, 15, 2026: unit and wiring tests for Set 3 Dec 15 SwitchFiber Admin fixes (#1, #3, #4, #10, #11, #12, #13)
+// Gene - Dec, 15, 2026: unit and wiring tests for Set 3 Dec 15 SwitchFiber Admin fixes (#1, #2, #3, #4, #10, #11, #12, #13)
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,6 +11,7 @@ import {
   needsJobOrderStatusRemarks,
   isWorkRowAssignmentLocked,
   isJobOrderCompletionStatus,
+  isJobOrderContractEligible,
   resolveAutoJobOrderDateInstalled,
   resolveJobOrderPlanId
 } from '../src/utils/jobOrderWorkflow.js'
@@ -20,8 +21,14 @@ import {
   mergeRequiredCanonicalStatuses,
   isServiceOrderEquipmentRepairCategory,
   hasAnyServiceOrderEquipmentData,
-  shouldShowServiceOrderEquipmentSection
+  shouldShowServiceOrderEquipmentSection,
+  isServiceOrderRescheduledOrFailed,
+  needsServiceOrderVisitRemarks,
+  buildServiceOrderVisitorOptions
 } from '../src/utils/serviceOrderWorkflow.js'
+import { buildServiceOrderQuickStatusPatchPayload } from '../src/services/serviceOrders.js'
+import { buildQuickStatusUpdateRequest } from '../src/utils/tableQuickStatus.js'
+import { applyApplicationStatusLocally } from '../src/utils/applicationQuickStatus.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const readRepo = (rel) => fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8')
@@ -228,5 +235,161 @@ describe('Dec 15 Admin wiring in DynamicApiTable.vue and JobOrderStatusRemarksDi
     assert.ok(tableSrc.includes('isServiceOrderSectionAllowed'))
     assert.ok(tableSrc.includes(":manualInput=\"!(isJobOrderEndpoint && normalizeColKey(col) === 'dateinstalled')\""))
     assert.ok(tableSrc.includes('resolveJobOrderPlanId('))
+  })
+})
+
+describe('Dec 15 Admin #2: Service Order Reschedule / Failed Visit Details popup', () => {
+  test('detects Reschedule / Rescheduled / Failed on visitStatus or supportStatus and requires visitBy + visitRemarks', () => {
+    assert.equal(isServiceOrderRescheduledOrFailed({ visitStatus: 'Reschedule', supportStatus: 'Pending' }), true)
+    assert.equal(isServiceOrderRescheduledOrFailed({ visitStatus: 'Rescheduled', supportStatus: 'For Visit' }), true)
+    assert.equal(isServiceOrderRescheduledOrFailed({ visitStatus: 'Scheduled', supportStatus: 'Failed' }), true)
+    assert.equal(isServiceOrderRescheduledOrFailed({ visitStatus: 'Done', supportStatus: 'Resolved' }), false)
+    assert.equal(isServiceOrderRescheduledOrFailed({ visitStatus: 'Scheduled', supportStatus: 'inprogress' }), false)
+
+    assert.equal(needsServiceOrderVisitRemarks({
+      visitStatus: 'Reschedule',
+      supportStatus: 'Pending',
+      visitBy: '',
+      visitRemarks: 'Client requested tomorrow'
+    }), true)
+    assert.equal(needsServiceOrderVisitRemarks({
+      visitStatus: 'Failed',
+      supportStatus: 'Pending',
+      visitBy: 'Juan Cruz',
+      visitRemarks: '   '
+    }), true)
+    assert.equal(needsServiceOrderVisitRemarks({
+      visitStatus: 'Scheduled',
+      supportStatus: 'Failed',
+      visitBy: 'Juan Cruz',
+      visitRemarks: 'No one home'
+    }), false)
+    assert.equal(needsServiceOrderVisitRemarks({
+      visitStatus: 'Done',
+      supportStatus: 'Resolved',
+      visitBy: '',
+      visitRemarks: ''
+    }), false)
+  })
+
+  test('buildServiceOrderVisitorOptions combines user names, row visitBy, and currentVisitBy without duplicates', () => {
+    const opts = buildServiceOrderVisitorOptions(
+      [
+        { fname: 'Juan', mname: 'D.', lname: 'Cruz' },
+        { firstName: 'Ana', lastName: 'Reyes' },
+        { username: 'tech.b' }
+      ],
+      [
+        { visitBy: 'juan d. cruz' },
+        { VisitBy: 'Mark Santos' },
+        { visitBy: '  ' }
+      ],
+      'Field Team Alpha'
+    )
+    assert.deepEqual(opts, [
+      'Ana Reyes',
+      'Field Team Alpha',
+      'Juan D. Cruz',
+      'Mark Santos',
+      'tech.b'
+    ])
+  })
+
+  test('quick-status helpers include capped visitBy and visitRemarks only when provided and update row locally', () => {
+    const plainPatch = buildServiceOrderQuickStatusPatchPayload({
+      record: { id: 10, visitStatus: 'Scheduled' },
+      statusKey: 'visitStatus',
+      nextStatus: 'Done',
+      loggedInUserId: '5',
+      authUserEmail: 'ops@switchfiber.com'
+    })
+    assert.equal('visitBy' in plainPatch, false)
+    assert.equal('visitRemarks' in plainPatch, false)
+
+    const longBy = 'A'.repeat(130)
+    const longRemarks = 'B'.repeat(1050)
+    const { payload, method } = buildQuickStatusUpdateRequest({
+      endpoint: 'ServiceOrders',
+      record: { id: 11, visitStatus: 'Scheduled' },
+      recordId: 11,
+      col: 'visitStatus',
+      nextStatus: 'Reschedule',
+      context: {
+        loggedInUserId: '7',
+        authUserEmail: 'noc@switchfiber.com',
+        visitBy: ` ${longBy} `,
+        visitRemarks: ` ${longRemarks} `
+      }
+    })
+    assert.equal(method, 'patch')
+    assert.equal(payload.visitStatus, 'Reschedule')
+    assert.equal(payload.visitBy.length, 100)
+    assert.equal(payload.visitRemarks.length, 1000)
+
+    const updatedRows = applyApplicationStatusLocally(
+      [{ id: 11, visitStatus: 'Scheduled', VisitBy: '', visitRemarks: '' }],
+      11,
+      'visitStatus',
+      'Failed',
+      {
+        modifiedBy: '7',
+        modifiedDate: '2026-12-15T14:00:00.000Z',
+        extraFields: { visitBy: 'Juan Cruz', visitRemarks: 'Gate locked' }
+      }
+    )
+    assert.equal(updatedRows[0].visitStatus, 'Failed')
+    assert.equal(updatedRows[0].VisitBy, 'Juan Cruz')
+    assert.equal(updatedRows[0].visitRemarks, 'Gate locked')
+  })
+
+  test('ServiceOrderVisitRemarksDialog.vue and DynamicApiTable.vue wire Visited By + Onsite Remarks without Status Remarks', () => {
+    const soDialogSrc = readRepo('src/components/ServiceOrderVisitRemarksDialog.vue')
+    const tableSrc = readRepo('src/components/DynamicApiTable.vue')
+
+    assert.ok(soDialogSrc.includes('id="so-visit-by-input"'))
+    assert.ok(soDialogSrc.includes('id="so-onsite-remarks-input"'))
+    assert.ok(soDialogSrc.includes('Visited By'))
+    assert.ok(soDialogSrc.includes('Onsite Remarks'))
+    assert.equal(soDialogSrc.toLowerCase().includes('statusremarks'), false)
+    assert.equal(soDialogSrc.includes('Status Remarks'), false)
+    assert.equal(soDialogSrc.includes('JOB_ORDER_STATUS_REMARK_REASONS'), false)
+
+    assert.ok(tableSrc.includes('<ServiceOrderVisitRemarksDialog'))
+    assert.ok(tableSrc.includes('onServiceOrderStatusChange'))
+    assert.ok(tableSrc.includes('needsServiceOrderVisitRemarks'))
+    assert.ok(tableSrc.includes('shouldShowServiceOrderVisitRemarksBlock'))
+    assert.ok(tableSrc.includes("openServiceOrderVisitRemarksPopup('quick-status'"))
+  })
+})
+
+describe('Dec 15 Contract PDF & Activated Subscriber Sync wiring', () => {
+  test('isJobOrderContractEligible matches Completed and Activated statuses only', () => {
+    assert.equal(isJobOrderContractEligible({ status: 'Completed' }), true)
+    assert.equal(isJobOrderContractEligible({ status: 'Activated' }), true)
+    assert.equal(isJobOrderContractEligible({ status: 'activated' }), true)
+    assert.equal(isJobOrderContractEligible({ status: 'Inprogress' }), false)
+    assert.equal(isJobOrderContractEligible({ status: 'Scheduled' }), false)
+    assert.equal(isJobOrderContractEligible(null), false)
+  })
+
+  test('JobOrderService exposes v2 subscriber sync, contract send, and contract PDF blob endpoints', () => {
+    const joServiceSrc = readRepo('src/services/jobOrders.js')
+    assert.ok(joServiceSrc.includes('buildV2AuditHeaders'))
+    assert.ok(joServiceSrc.includes('syncJobOrderSubscriber('))
+    assert.ok(joServiceSrc.includes('/sync-subscriber'))
+    assert.ok(joServiceSrc.includes('sendJobOrderContract('))
+    assert.ok(joServiceSrc.includes('/contract/send'))
+    assert.ok(joServiceSrc.includes('getJobOrderContractPdfBlob('))
+    assert.ok(joServiceSrc.includes('/contract/pdf'))
+  })
+
+  test('DynamicApiTable.vue wires post-save Contract PDF / sync workflows and View Details modal buttons', () => {
+    const tableSrc = readRepo('src/components/DynamicApiTable.vue')
+    assert.ok(tableSrc.includes('triggerJobOrderPostSaveWorkflows'))
+    assert.ok(tableSrc.includes('openJobOrderContractPdf'))
+    assert.ok(tableSrc.includes('resendJobOrderContractEmail'))
+    assert.ok(tableSrc.includes('isJobOrderContractEligible(viewFormData)'))
+    assert.ok(tableSrc.includes('sfa-tracker-view-contract-pdf-btn'))
+    assert.ok(tableSrc.includes('sfa-tracker-view-email-contract-btn'))
   })
 })

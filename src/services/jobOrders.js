@@ -1,4 +1,4 @@
-import apiClient from './api.js'
+import apiClient, { buildV2AuditHeaders } from './api.js'
 // Gene - Dec, 13, 2026: parse /v2/JobOrders paged responses
 import { parseV2PagedResponse } from '../utils/v2ReadApi.js'
 
@@ -118,5 +118,48 @@ export const JobOrderService = {
   },
   deleteJobOrder(id) {
     return apiClient.delete(`/JobOrders/${id}`)
+  },
+  // Gene - Dec, 15, 2026: SwitchReadApi v2 subscriber sync and Subscription Agreement contract PDF / email helpers
+  syncJobOrderSubscriber(id, config = {}) {
+    const cleanHeaders = {
+      ...buildV2AuditHeaders(),
+      ...(config && config.headers)
+    }
+    return apiClient.post(
+      `/v2/JobOrders/${encodeURIComponent(String(id).trim())}/sync-subscriber`,
+      {},
+      { ...config, headers: cleanHeaders }
+    )
+  },
+  sendJobOrderContract(id, { force = false } = {}, config = {}) {
+    const cleanHeaders = {
+      ...buildV2AuditHeaders(),
+      ...(config && config.headers)
+    }
+    return apiClient.post(
+      `/v2/JobOrders/${encodeURIComponent(String(id).trim())}/contract/send`,
+      {},
+      {
+        ...config,
+        params: {
+          ...(config && config.params),
+          force: Boolean(force)
+        },
+        headers: cleanHeaders
+      }
+    )
+  },
+  getJobOrderContractPdfBlob(id, { download = false } = {}, config = {}) {
+    return apiClient.get(
+      `/v2/JobOrders/${encodeURIComponent(String(id).trim())}/contract/pdf`,
+      {
+        ...config,
+        responseType: 'blob',
+        params: {
+          ...(config && config.params),
+          download: Boolean(download)
+        }
+      }
+    )
   }
 }

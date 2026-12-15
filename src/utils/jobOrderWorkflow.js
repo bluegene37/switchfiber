@@ -63,6 +63,15 @@ export function isJobOrderCompletionStatus({ status, onsiteStatus } = {}) {
   )
 }
 
+/**
+ * True when a Job Order has reached Completed or Activated status and is eligible
+ * for Subscription Agreement PDF preview / email delivery.
+ */
+export function isJobOrderContractEligible(record) {
+  if (!record || typeof record !== 'object') return false
+  return JO_COMPLETION_STATUS_TOKENS.has(normalizeStatusToken(record.status))
+}
+
 const parseValidAnchorDate = (raw) => {
   if (!raw) return null
   if (raw instanceof Date) {

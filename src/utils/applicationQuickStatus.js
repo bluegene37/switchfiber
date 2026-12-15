@@ -173,7 +173,7 @@ export const applyApplicationStatusLocally = (
   recordId,
   statusCol,
   nextStatus,
-  { modifiedBy, modifiedDate, getRecordId } = {}
+  { modifiedBy, modifiedDate, getRecordId, extraFields = null } = {}
 ) => {
   if (!Array.isArray(rows)) return []
   if (recordId === null || recordId === undefined || recordId === '') return [...rows]
@@ -197,6 +197,15 @@ export const applyApplicationStatusLocally = (
     const patch = {
       ...row,
       [statusKey]: nextStatus
+    }
+
+    if (extraFields && typeof extraFields === 'object') {
+      Object.entries(extraFields).forEach(([fieldKey, fieldVal]) => {
+        if (fieldVal === undefined) return
+        const lowerField = String(fieldKey).toLowerCase()
+        const matchedKey = keys.find(k => k.toLowerCase() === lowerField) || fieldKey
+        patch[matchedKey] = fieldVal
+      })
     }
 
     if (modifiedBy !== undefined) {

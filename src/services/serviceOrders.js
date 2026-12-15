@@ -771,6 +771,8 @@ export function buildServiceOrderQuickStatusPatchPayload({
   record = {},
   statusKey = 'visitStatus',
   nextStatus,
+  visitBy = undefined,
+  visitRemarks = undefined,
   loggedInUserId = '',
   authUserEmail = '',
   currentUserEmail = ''
@@ -779,6 +781,12 @@ export function buildServiceOrderQuickStatusPatchPayload({
   const userEmail = String(authUserEmail || record?.userEmail || currentUserEmail || '').trim()
   const patch = {
     [targetKey]: nextStatus
+  }
+  if (visitBy !== undefined && visitBy !== null && String(visitBy).trim() !== '') {
+    patch.visitBy = String(visitBy).trim().slice(0, 100)
+  }
+  if (visitRemarks !== undefined && visitRemarks !== null && String(visitRemarks).trim() !== '') {
+    patch.visitRemarks = String(visitRemarks).trim().slice(0, 1000)
   }
   if (loggedInUserId !== undefined && loggedInUserId !== null && String(loggedInUserId).trim() !== '') {
     patch.modifiedBy = String(loggedInUserId)
