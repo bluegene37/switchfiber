@@ -7,12 +7,14 @@ import {
   SUBSCRIBER_EMAIL_PRESETS,
   buildSubscriberEmailVariables,
   extractSubscriberEmailCandidates,
+  formatEmailProviderLabel,
   isEmailBlockedByAllowlist,
   isInternalSwitchFiberEmail,
   isRecipientAllowed,
   isValidEmailAddress,
   normalizeAllowedRecipients,
   parseContractLinkStatus,
+  parseRecipientEmailList,
   pickDefaultSubscriberEmail,
   renderEmailTemplate,
   unwrapApiBlob,
@@ -231,5 +233,100 @@ describe('emailHelpers Staging allowlist helpers', () => {
       }),
       false
     )
+  })
+})
+
+describe('emailHelpers provider formatting', () => {
+  test('formatEmailProviderLabel maps Smtp, AzureEmail aliases, Resend, and custom providers', () => {
+    assert.equal(formatEmailProviderLabel('Smtp'), 'Gmail SMTP')
+    assert.equal(formatEmailProviderLabel('smtp'), 'Gmail SMTP')
+    assert.equal(formatEmailProviderLabel(''), 'Gmail SMTP')
+    assert.equal(formatEmailProviderLabel(null), 'Gmail SMTP')
+
+    assert.equal(formatEmailProviderLabel('AzureEmail'), 'Azure Email')
+    assert.equal(formatEmailProviderLabel('azure'), 'Azure Email')
+    assert.equal(formatEmailProviderLabel('ACS'), 'Azure Email')
+    assert.equal(formatEmailProviderLabel('AzureCommunicationServices'), 'Azure Email')
+
+    assert.equal(formatEmailProviderLabel('Resend'), 'Resend')
+    assert.equal(formatEmailProviderLabel('resend'), 'Resend')
+    assert.equal(formatEmailProviderLabel('CustomProvider'), 'CustomProvider')
+  })
+
+  test('SendEmailDialog and MessageHistoryView use formatEmailProviderLabel', () => {
+    assert.ok(readRepo('src/components/SendEmailDialog.vue').includes('formatEmailProviderLabel'))
+    assert.ok(readRepo('src/views/MessageHistoryView.vue').includes('formatEmailProviderLabel'))
+  })
+})
+
+describe('emailHelpers manual recipient override & comma-separated list parsing', () => {
+  test('isEmailBlockedByAllowlist returns false when allowManualRecipientOverride is enabled', () => {
+    assert.equal(
+      isEmailBlockedByAllowlist('any-admin@example.com', {
+        hasRecipientAllowlist: true,
+        hasRedirectOverride: false,
+        allowManualRecipientOverride: true,
+        allowedRecipients: ['bluegene37@gmail.com']
+      }),
+      false
+    )
+  })
+
+  test('parseRecipientEmailList validates single mode and rejects commas or semicolons', () => {
+    assert.deepEqual(parseRecipientEmailList('single@example.com', { allowMultiple: false }), {
+      emails: ['single@example.com'],
+      invalid: [],
+      duplicatesRemoved: 0,
+      tooMany: false,
+      hasDisallowedSeparator: false
+    })
+
+    const withComma = parseRecipientEmailList('a@example.com, b@example.com', { allowMultiple: false })
+    assert.equal(withComma.hasDisallowedSeparator, true)
+
+    const withSemicolon = parseRecipientEmailList('a@example.com; b@example.com', { allowMultiple: false })
+    assert.equal(withSemicolon.hasDisallowedSeparator, true)
+
+    const invalidSingle = parseRecipientEmailList('bad@localhost', { allowMultiple: false })
+    assert.deepEqual(invalidSingle.invalid, ['bad@localhost'])
+  })
+
+  test('parseRecipientEmailList parses comma-separated lists, trims, deduplicates, and enforces limits', () => {
+    const parsed = parseRecipientEmailList('  first@example.com , SECOND@example.com, first@example.com, ', {
+      allowMultiple: true,
+      maxCount: 10
+    })
+    assert.deepEqual(parsed, {
+      emails: ['first@example.com', 'SECOND@example.com'],
+      invalid: [],
+      duplicatesRemoved: 1,
+      tooMany: false,
+      hasDisallowedSeparator: false
+    })
+
+    const withInvalid = parseRecipientEmailList('good@example.com, invalid-addr, also@bad', {
+      allowMultiple: true
+    })
+    assert.deepEqual(withInvalid.emails, ['good@example.com'])
+    assert.deepEqual(withInvalid.invalid, ['invalid-addr', 'also@bad'])
+
+    const withSemicolon = parseRecipientEmailList('a@example.com; b@example.com', { allowMultiple: true })
+    assert.equal(withSemicolon.hasDisallowedSeparator, true)
+
+    const withNewline = parseRecipientEmailList('a@example.com\nb@example.com', { allowMultiple: true })
+    assert.equal(withNewline.hasDisallowedSeparator, true)
+
+    const tooMany = parseRecipientEmailList('u1@a.com, u2@a.com, u3@a.com', { allowMultiple: true, maxCount: 2 })
+    assert.equal(tooMany.emails.length, 3)
+    assert.equal(tooMany.tooMany, true)
+  })
+
+  test('SendEmailDialog and MessageHistoryView wire allowManualRecipientOverride and parseRecipientEmailList', () => {
+    const dialogSrc = readRepo('src/components/SendEmailDialog.vue')
+    assert.ok(dialogSrc.includes('allowManualRecipientOverride'))
+    assert.ok(dialogSrc.includes('parseRecipientEmailList'))
+
+    const historySrc = readRepo('src/views/MessageHistoryView.vue')
+    assert.ok(historySrc.includes('allowManualRecipientOverride'))
   })
 })

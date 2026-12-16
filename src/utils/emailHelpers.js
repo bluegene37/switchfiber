@@ -164,12 +164,96 @@ export function isRecipientAllowed(email, allowedList = []) {
 }
 
 export function isEmailBlockedByAllowlist(email, emailStatus) {
+  if (emailStatus?.allowManualRecipientOverride) return false
   if (!emailStatus?.hasRecipientAllowlist || emailStatus?.hasRedirectOverride) return false
   const target = cleanText(email)
   if (!target) return false
   const allowed = normalizeAllowedRecipients(emailStatus.allowedRecipients)
   if (allowed.length === 0) return true
   return !allowed.some(addr => addr.toLowerCase() === target.toLowerCase())
+}
+
+export function parseRecipientEmailList(raw, { allowMultiple = false, maxCount = 10 } = {}) {
+  const text = cleanText(raw)
+  if (!text) {
+    return {
+      emails: [],
+      invalid: [],
+      duplicatesRemoved: 0,
+      tooMany: false,
+      hasDisallowedSeparator: false
+    }
+  }
+
+  if (!allowMultiple) {
+    if (/[\r\n,;]/.test(text)) {
+      return {
+        emails: [],
+        invalid: [],
+        duplicatesRemoved: 0,
+        tooMany: false,
+        hasDisallowedSeparator: true
+      }
+    }
+    if (isValidEmailAddress(text)) {
+      return {
+        emails: [text],
+        invalid: [],
+        duplicatesRemoved: 0,
+        tooMany: false,
+        hasDisallowedSeparator: false
+      }
+    }
+    return {
+      emails: [],
+      invalid: [text],
+      duplicatesRemoved: 0,
+      tooMany: false,
+      hasDisallowedSeparator: false
+    }
+  }
+
+  if (/[\r\n;]/.test(text)) {
+    return {
+      emails: [],
+      invalid: [],
+      duplicatesRemoved: 0,
+      tooMany: false,
+      hasDisallowedSeparator: true
+    }
+  }
+
+  const parts = text
+    .split(',')
+    .map(part => cleanText(part))
+    .filter(Boolean)
+
+  const emails = []
+  const invalid = []
+  const seen = new Set()
+  let duplicatesRemoved = 0
+
+  for (const part of parts) {
+    if (!isValidEmailAddress(part)) {
+      invalid.push(part)
+      continue
+    }
+    const lower = part.toLowerCase()
+    if (seen.has(lower)) {
+      duplicatesRemoved += 1
+      continue
+    }
+    seen.add(lower)
+    emails.push(part)
+  }
+
+  return {
+    emails,
+    invalid,
+    duplicatesRemoved,
+    tooMany: emails.length > maxCount,
+    hasDisallowedSeparator: false
+  }
 }
 
 export function extractSubscriberEmailCandidates(subscriber, jobOrder = null) {
@@ -323,6 +407,22 @@ export function formatEmailTimestamp(utcValue) {
     hour: 'numeric',
     minute: '2-digit'
   })
+}
+
+export function formatEmailProviderLabel(provider) {
+  const raw = cleanText(provider, 'Smtp')
+  const lower = raw.toLowerCase()
+  if (lower === 'smtp') return 'Gmail SMTP'
+  if (
+    lower === 'azureemail' ||
+    lower === 'azure' ||
+    lower === 'acs' ||
+    lower === 'azurecommunicationservices'
+  ) {
+    return 'Azure Email'
+  }
+  if (lower === 'resend') return 'Resend'
+  return raw
 }
 
 export function unwrapApiPayload(res) {
