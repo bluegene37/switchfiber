@@ -363,13 +363,26 @@
             v-for="log in recentLogs"
             :key="log.id"
             class="p-2 rounded-2 border bg-body d-flex flex-column gap-1"
+            :class="['border-start border-3', getDeliveryStatusMeta(log.status).borderClass]"
           >
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div class="d-flex align-items-center gap-1.5">
-                <span class="badge rounded-pill" :class="statusBadgeClass(log.status)">
-                  {{ log.status }}
+              <div class="d-flex flex-wrap align-items-center gap-1.5">
+                <span
+                  class="badge rounded-pill d-inline-flex align-items-center gap-1"
+                  :class="getDeliveryStatusMeta(log.status).badgeClass"
+                  :title="getDeliveryStatusMeta(log.status).summary"
+                >
+                  <i :class="['pi', getDeliveryStatusMeta(log.status).icon]" style="font-size: 0.68rem;" aria-hidden="true"></i>
+                  <span>{{ getDeliveryStatusMeta(log.status).label }}</span>
                 </span>
                 <span class="font-monospace small text-body">{{ log.recipientNumber }}</span>
+                <span
+                  v-if="log.effectiveRecipient && log.effectiveRecipient !== log.recipientNumber"
+                  class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis font-monospace"
+                  style="font-size: 0.68rem;"
+                >
+                  -> {{ log.effectiveRecipient }}
+                </span>
                 <span v-if="log.templateCode" class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size: 0.68rem;">
                   {{ log.templateCode }}
                 </span>
@@ -381,8 +394,19 @@
             <div class="small text-secondary text-truncate" :title="log.messageBody">
               {{ log.messageBody }}
             </div>
-            <div v-if="log.errorMessage" class="text-danger" style="font-size: 0.72rem;">
-              {{ log.errorMessage }}
+            <div
+              v-if="log.errorMessage"
+              :class="getDeliveryStatusMeta(log.status).outcome === 'not_sent' ? 'text-warning-emphasis' : 'text-danger'"
+              style="font-size: 0.72rem;"
+            >
+              Reason: {{ log.errorMessage }}
+            </div>
+            <div
+              v-else-if="getDeliveryStatusMeta(log.status).outcome !== 'sent'"
+              class="text-secondary"
+              style="font-size: 0.72rem;"
+            >
+              {{ getDeliveryStatusMeta(log.status).summary }}
             </div>
           </div>
         </div>
@@ -422,6 +446,7 @@ import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import { SmsService } from '../services/sms'
+import { getDeliveryStatusMeta } from '../utils/messageStatus'
 import {
   SMS_PLACEHOLDER_REFERENCE,
   analyzeSmsText,
@@ -893,23 +918,6 @@ const handleSubmit = async () => {
     })
   } finally {
     sending.value = false
-  }
-}
-
-const statusBadgeClass = (status) => {
-  switch (String(status || '').toUpperCase()) {
-    case 'DELIVERED':
-    case 'SENT':
-      return 'bg-success bg-opacity-10 text-success'
-    case 'QUEUED':
-    case 'DRY_RUN':
-      return 'bg-info bg-opacity-10 text-info-emphasis'
-    case 'FAILED':
-    case 'REJECTED':
-    case 'EXPIRED':
-      return 'bg-danger bg-opacity-10 text-danger'
-    default:
-      return 'bg-secondary bg-opacity-10 text-secondary'
   }
 }
 

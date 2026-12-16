@@ -7,8 +7,11 @@ import {
   SUBSCRIBER_EMAIL_PRESETS,
   buildSubscriberEmailVariables,
   extractSubscriberEmailCandidates,
+  isEmailBlockedByAllowlist,
   isInternalSwitchFiberEmail,
+  isRecipientAllowed,
   isValidEmailAddress,
+  normalizeAllowedRecipients,
   parseContractLinkStatus,
   pickDefaultSubscriberEmail,
   renderEmailTemplate,
@@ -162,5 +165,71 @@ describe('Subscribers Email & Contract wiring in DynamicApiTable and EmailServic
     assert.ok(dialogSrc.includes('sfa-tracker-dialog-send-email'))
     assert.ok(dialogSrc.includes('Email History'))
     assert.ok(dialogSrc.includes('Attach Subscription Agreement PDF'))
+    assert.ok(dialogSrc.includes('isRecipientBlockedByAllowlist'))
+    assert.ok(dialogSrc.includes('hasStagingAllowlistOnly'))
+  })
+})
+
+describe('emailHelpers Staging allowlist helpers', () => {
+  test('normalizeAllowedRecipients filters invalid emails and deduplicates case-insensitively', () => {
+    assert.deepEqual(
+      normalizeAllowedRecipients([
+        ' BlueGene37@gmail.com ',
+        'bluegene37@gmail.com',
+        'invalid-email',
+        '',
+        'contactus@switchfiber.ph'
+      ]),
+      ['BlueGene37@gmail.com', 'contactus@switchfiber.ph']
+    )
+    assert.deepEqual(normalizeAllowedRecipients(null), [])
+  })
+
+  test('isRecipientAllowed matches allowlist case-insensitively and allows any when empty', () => {
+    const allowed = ['bluegene37@gmail.com', 'harmonyitco@gmail.com']
+    assert.equal(isRecipientAllowed('BLUEGENE37@gmail.com', allowed), true)
+    assert.equal(isRecipientAllowed('customer@gmail.com', allowed), false)
+    assert.equal(isRecipientAllowed('', allowed), false)
+    assert.equal(isRecipientAllowed('anyone@example.com', []), true)
+  })
+
+  test('isEmailBlockedByAllowlist blocks unlisted emails only when allowlist is active without redirect override', () => {
+    const allowlistOnly = {
+      hasRecipientAllowlist: true,
+      hasRedirectOverride: false,
+      allowedRecipients: ['bluegene37@gmail.com']
+    }
+    assert.equal(isEmailBlockedByAllowlist('bluegene37@gmail.com', allowlistOnly), false)
+    assert.equal(isEmailBlockedByAllowlist('BLUEGENE37@GMAIL.COM', allowlistOnly), false)
+    assert.equal(isEmailBlockedByAllowlist('customer@gmail.com', allowlistOnly), true)
+    assert.equal(isEmailBlockedByAllowlist('', allowlistOnly), false)
+
+    // Fail-closed if allowlist is configured on server but allowedRecipients list is empty/invalid
+    assert.equal(
+      isEmailBlockedByAllowlist('customer@gmail.com', {
+        hasRecipientAllowlist: true,
+        hasRedirectOverride: false,
+        allowedRecipients: []
+      }),
+      true
+    )
+
+    // When redirect override is active or allowlist is inactive, allowlist check does not block
+    assert.equal(
+      isEmailBlockedByAllowlist('customer@gmail.com', {
+        hasRecipientAllowlist: true,
+        hasRedirectOverride: true,
+        allowedRecipients: ['bluegene37@gmail.com']
+      }),
+      false
+    )
+    assert.equal(
+      isEmailBlockedByAllowlist('customer@gmail.com', {
+        hasRecipientAllowlist: false,
+        hasRedirectOverride: false,
+        allowedRecipients: []
+      }),
+      false
+    )
   })
 })

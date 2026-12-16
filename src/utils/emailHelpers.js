@@ -140,6 +140,38 @@ export function isValidEmailAddress(value) {
   return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(trimmed)
 }
 
+export function normalizeAllowedRecipients(list = []) {
+  if (!Array.isArray(list) || list.length === 0) return []
+  const out = []
+  const seen = new Set()
+  for (const item of list) {
+    const email = cleanText(item)
+    if (!email || !isValidEmailAddress(email)) continue
+    const lower = email.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
+    out.push(email)
+  }
+  return out
+}
+
+export function isRecipientAllowed(email, allowedList = []) {
+  const normalized = normalizeAllowedRecipients(allowedList)
+  if (normalized.length === 0) return true
+  const target = cleanText(email).toLowerCase()
+  if (!target) return false
+  return normalized.some(addr => addr.toLowerCase() === target)
+}
+
+export function isEmailBlockedByAllowlist(email, emailStatus) {
+  if (!emailStatus?.hasRecipientAllowlist || emailStatus?.hasRedirectOverride) return false
+  const target = cleanText(email)
+  if (!target) return false
+  const allowed = normalizeAllowedRecipients(emailStatus.allowedRecipients)
+  if (allowed.length === 0) return true
+  return !allowed.some(addr => addr.toLowerCase() === target.toLowerCase())
+}
+
 export function extractSubscriberEmailCandidates(subscriber, jobOrder = null) {
   const flat = subscriber && typeof subscriber === 'object'
     ? ((subscriber.radiusUser || subscriber.billingDetails)

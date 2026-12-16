@@ -82,7 +82,45 @@
         role="status"
       >
         <i class="pi pi-directions mt-0.5 flex-shrink-0" aria-hidden="true"></i>
-        <span><strong>Staging Redirect Active:</strong> All outgoing emails are redirected to the configured test recipient(s).</span>
+        <span>
+          <strong>Staging Redirect Active:</strong>
+          <template v-if="allowedRecipients.length > 0">
+            Unlisted recipients are redirected to the configured test recipient(s); allowed test addresses ({{ allowedRecipients.join(', ') }}) send directly.
+          </template>
+          <template v-else>
+            All outgoing emails are redirected to the configured test recipient(s).
+          </template>
+        </span>
+      </div>
+
+      <div
+        v-else-if="hasStagingAllowlistOnly"
+        class="alert alert-warning py-2 px-3 mb-0 small d-flex flex-column gap-1.5"
+        role="status"
+      >
+        <div class="d-flex align-items-start gap-2">
+          <i class="pi pi-shield mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+          <span v-if="allowedRecipients.length > 0">
+            <strong>Staging Allowlist Active:</strong> Original customer emails are blocked from sending. Enter an allowed test email below:
+          </span>
+          <span v-else>
+            <strong>Staging Allowlist Active:</strong> <code>Email:AllowedRecipients</code> has no valid entries, so all outgoing emails are currently blocked.
+          </span>
+        </div>
+        <div v-if="allowedRecipients.length > 0" class="d-flex flex-wrap align-items-center gap-1.5 ps-4">
+          <button
+            v-for="addr in allowedRecipients"
+            :key="addr"
+            type="button"
+            class="btn btn-sm py-0.5 px-2 rounded-pill fw-semibold"
+            :class="isCandidateSelected(addr) ? 'btn-primary' : 'btn-outline-secondary'"
+            style="font-size: 0.73rem;"
+            :disabled="sending"
+            @click="selectRecipientCandidate(addr)"
+          >
+            {{ addr }}
+          </button>
+        </div>
       </div>
 
       <div
@@ -295,8 +333,8 @@
               placeholder="customer@example.com"
               class="w-100 p-inputtext-sm"
               :disabled="sending"
-              :invalid="Boolean(recipientError)"
-              :aria-invalid="recipientError ? 'true' : 'false'"
+              :invalid="Boolean(recipientError || isRecipientBlockedByAllowlist)"
+              :aria-invalid="(recipientError || isRecipientBlockedByAllowlist) ? 'true' : 'false'"
               :aria-describedby="recipientError ? `${recipientHintId} ${recipientErrorId}` : recipientHintId"
               @input="onRecipientInput"
               @blur="onRecipientBlur"
@@ -308,6 +346,15 @@
             >
               <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
               <span>This is an internal <code>@switchfiber.ph</code> address (staff/agent). Verify before sending to a customer.</span>
+            </div>
+
+            <div
+              v-if="isRecipientBlockedByAllowlist && !recipientError"
+              class="small text-danger d-flex align-items-start gap-1.5"
+              role="alert"
+            >
+              <i class="pi pi-ban mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+              <span>This email is blocked in Staging so original customer addresses are never emailed. Enter or pick an allowed test email above to send.</span>
             </div>
 
             <small
@@ -429,8 +476,8 @@
             placeholder="customer@example.com"
             class="w-100 p-inputtext-sm"
             :disabled="sending"
-            :invalid="Boolean(recipientError)"
-            :aria-invalid="recipientError ? 'true' : 'false'"
+            :invalid="Boolean(recipientError || isRecipientBlockedByAllowlist)"
+            :aria-invalid="(recipientError || isRecipientBlockedByAllowlist) ? 'true' : 'false'"
             :aria-describedby="recipientError ? `${recipientHintId} ${recipientErrorId}` : recipientHintId"
             @input="onRecipientInput"
             @blur="onRecipientBlur"
@@ -442,6 +489,15 @@
           >
             <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
             <span>This is an internal <code>@switchfiber.ph</code> address (staff/agent). Verify before sending to a customer.</span>
+          </div>
+
+          <div
+            v-if="isRecipientBlockedByAllowlist && !recipientError"
+            class="small text-danger d-flex align-items-start gap-1.5"
+            role="alert"
+          >
+            <i class="pi pi-ban mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+            <span>This email is blocked in Staging so original customer addresses are never emailed. Enter or pick an allowed test email above to send.</span>
           </div>
 
           <small
@@ -669,11 +725,17 @@
             v-for="log in logs"
             :key="log.id"
             class="p-2 rounded-2 border bg-body d-flex flex-column gap-1"
+            :class="['border-start border-3', getDeliveryStatusMeta(log.status).borderClass]"
           >
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
               <div class="d-flex flex-wrap align-items-center gap-1.5">
-                <span class="badge rounded-pill" :class="statusBadgeClass(log.status)">
-                  {{ log.status }}
+                <span
+                  class="badge rounded-pill d-inline-flex align-items-center gap-1"
+                  :class="getDeliveryStatusMeta(log.status).badgeClass"
+                  :title="getDeliveryStatusMeta(log.status).summary"
+                >
+                  <i :class="['pi', getDeliveryStatusMeta(log.status).icon]" style="font-size: 0.68rem;" aria-hidden="true"></i>
+                  <span>{{ getDeliveryStatusMeta(log.status).label }}</span>
                 </span>
                 <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary" style="font-size: 0.68rem;">
                   {{ EMAIL_CATEGORY_LABELS[log.category] || log.category }}
@@ -726,8 +788,19 @@
               </div>
             </div>
 
-            <div v-if="log.errorMessage" class="text-danger" style="font-size: 0.72rem;">
-              {{ log.errorMessage }}
+            <div
+              v-if="log.errorMessage"
+              :class="getDeliveryStatusMeta(log.status).outcome === 'not_sent' ? 'text-warning-emphasis' : 'text-danger'"
+              style="font-size: 0.72rem;"
+            >
+              Reason: {{ log.errorMessage }}
+            </div>
+            <div
+              v-else-if="getDeliveryStatusMeta(log.status).outcome !== 'sent'"
+              class="text-secondary"
+              style="font-size: 0.72rem;"
+            >
+              {{ getDeliveryStatusMeta(log.status).summary }}
             </div>
 
             <div
@@ -792,6 +865,7 @@ import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import { EmailService } from '../services/email'
 import { JobOrderService } from '../services/jobOrders'
+import { getDeliveryStatusMeta } from '../utils/messageStatus'
 import { normalizeRadiusUserRow } from '../utils/radiusUserNormalizer'
 import { findJobOrderForSubscriber } from '../utils/subscriberJobOrder'
 import { isJobOrderContractEligible } from '../utils/jobOrderWorkflow'
@@ -802,8 +876,10 @@ import {
   buildSubscriberEmailVariables,
   extractSubscriberEmailCandidates,
   formatEmailTimestamp,
+  isEmailBlockedByAllowlist,
   isInternalSwitchFiberEmail,
   isValidEmailAddress,
+  normalizeAllowedRecipients,
   parseContractLinkStatus,
   pickDefaultSubscriberEmail,
   renderEmailTemplate,
@@ -932,7 +1008,23 @@ const gatewayModeLabel = computed(() => {
   return `Live (${provider})`
 })
 
-const isEmailSendingDisabled = computed(() => Boolean(emailStatus.value && !emailStatus.value.enabled))
+const allowedRecipients = computed(() =>
+  normalizeAllowedRecipients(emailStatus.value?.allowedRecipients)
+)
+
+const hasStagingAllowlistOnly = computed(() =>
+  Boolean(emailStatus.value?.hasRecipientAllowlist && !emailStatus.value?.hasRedirectOverride)
+)
+
+const isRecipientBlockedByAllowlist = computed(() =>
+  hasStagingAllowlistOnly.value &&
+  Boolean(recipientEmail.value.trim()) &&
+  isEmailBlockedByAllowlist(recipientEmail.value, emailStatus.value)
+)
+
+const isEmailSendingDisabled = computed(() =>
+  Boolean((emailStatus.value && !emailStatus.value.enabled) || isRecipientBlockedByAllowlist.value)
+)
 
 const emailCandidates = computed(() =>
   extractSubscriberEmailCandidates(normalizedRecord.value, linkedJobOrder.value)
@@ -1034,6 +1126,12 @@ const validateRecipient = ({ showErrors = true } = {}) => {
   if (!isValidEmailAddress(trimmed)) {
     if (showErrors) {
       recipientError.value = 'Enter an email address in the format you@example.com.'
+    }
+    return false
+  }
+  if (hasStagingAllowlistOnly.value && isEmailBlockedByAllowlist(trimmed, emailStatus.value)) {
+    if (showErrors) {
+      recipientError.value = 'Blocked in Staging. Enter or pick an allowed test email address.'
     }
     return false
   }
@@ -1582,19 +1680,6 @@ const handleSendCustomerEmail = async () => {
     })
   } finally {
     sending.value = false
-  }
-}
-
-const statusBadgeClass = (status) => {
-  switch (String(status || '').toUpperCase()) {
-    case 'SENT':
-      return 'bg-success bg-opacity-10 text-success'
-    case 'SKIPPED':
-      return 'bg-warning bg-opacity-15 text-warning-emphasis'
-    case 'FAILED':
-      return 'bg-danger bg-opacity-10 text-danger'
-    default:
-      return 'bg-secondary bg-opacity-10 text-secondary'
   }
 }
 

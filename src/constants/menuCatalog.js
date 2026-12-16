@@ -386,6 +386,36 @@ export const MENU_CATALOG = [
     ]
   },
   {
+    code: 'communications',
+    shortCode: 'COM1',
+    codeAliases: ['COMM', 'COMMUNICATIONS', 'COMMS', 'MESSAGES'],
+    name: 'Communications',
+    aliases: ['Communications', 'Communication', 'Messages', 'Messaging', 'Message History', 'Email & SMS', 'Email and SMS'],
+    icon: 'pi-send',
+    children: [
+      {
+        code: 'communications.email-history',
+        shortCode: 'EMH1',
+        codeAliases: ['EMAIL_HISTORY', 'EMAILHIST', 'EMAIL_LOGS', 'EMH'],
+        name: 'Email History',
+        aliases: ['Email History', 'Email Logs', 'Sent Emails', 'Email Delivery History', 'Communications - Email History'],
+        path: '/communications/email-history',
+        icon: 'pi-envelope',
+        description: 'View sent, not sent, and failed outbound email history.'
+      },
+      {
+        code: 'communications.sms-history',
+        shortCode: 'SMH1',
+        codeAliases: ['SMS_HISTORY', 'SMSHIST', 'TEXT_HISTORY', 'SMH'],
+        name: 'SMS History',
+        aliases: ['SMS History', 'Text History', 'Text Message History', 'Sent SMS', 'SMS Delivery History', 'Communications - SMS History'],
+        path: '/communications/sms-history',
+        icon: 'pi-comments',
+        description: 'View sent, not sent, dry-run, and failed outbound SMS (text) history.'
+      }
+    ]
+  },
+  {
     code: 'transaction',
     shortCode: 'TXN1',
     codeAliases: ['TXN', 'TRANSACTIONS'],
@@ -982,7 +1012,11 @@ const PATH_CODE_ALIASES = new Map([
   ['/field-operations', 'field-operations'],
   ['/field-operations/stop-clock', 'stop-clock'],
   ['/field-operations/gps-tracking', 'field-operations.gps-tracking'],
-  ['/gps', 'field-operations.gps-tracking']
+  ['/gps', 'field-operations.gps-tracking'],
+  ['/communications', 'communications'],
+  ['/email-history', 'communications.email-history'],
+  ['/sms-history', 'communications.sms-history'],
+  ['/message-history', 'communications.email-history']
 ])
 
 /**

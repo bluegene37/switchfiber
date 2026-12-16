@@ -524,6 +524,7 @@
         @row-click="handleRowClick"
         @selection-change="handleSelectionChange"
         :dataKey="tableDataKey"
+        :row-class="getTableRowClass"
         filterDisplay="menu"
         :globalFilterFields="displayedColumns"
         :class="['small highlight-selected-row', densityClass, { 'opacity-75': isFetchingPage }]"
@@ -9527,6 +9528,7 @@ import {
 import {
   normalizeRadiusUserRow,
   deduplicateRadiusUserRows,
+  isRadiusUserInactive,
   RADIUS_USER_CONCISE_COLUMNS,
   RADIUS_USER_VIEW_LAYOUT
 } from '../utils/radiusUserNormalizer'
@@ -15190,6 +15192,13 @@ const isRowConnected = (row) => {
   }
   if (row?.disabled === true) return false
   return !isGroupDisconnected(radiusGroupOf(row))
+}
+
+const getTableRowClass = (row) => {
+  if (!isRadiusUserEndpoint.value || !row) return ''
+  return (isRadiusUserInactive(row) || !isRowConnected(row))
+    ? 'sfa-subscriber-row-inactive'
+    : ''
 }
 
 // `connect` / `disconnect` are keyed by the account name, not by id — RadiusUser
@@ -33379,5 +33388,50 @@ defineExpose({
 .sfa-kyc-badge-trigger:focus-visible {
   outline: 2px solid var(--bs-primary, #e74c5a);
   outline-offset: 2px;
+}
+
+/* Muted grey row treatment for inactive / disconnected / pulled-out Subscribers */
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) > td),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) > td.p-frozen-column),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) > td.frozen-actions-col),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) > td.frozen-left-col) {
+  background-color: var(--bs-secondary-bg, #e9ecef) !important;
+  color: var(--bs-secondary-color, #6c757d) !important;
+  opacity: 1 !important;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--bs-secondary-color, #6c757d);
+}
+
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) > td.frozen-left-col:first-child) {
+  box-shadow: inset 3px 0 0 var(--bs-secondary-color, #6c757d), 4px 0 8px rgba(0, 0, 0, 0.06) !important;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) .text-body:not(.badge):not(.badge *)),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) .fw-semibold:not(.badge):not(.badge *)),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) .fw-medium:not(.badge):not(.badge *)),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) a:not(.btn)) {
+  color: var(--bs-secondary-color, #6c757d) !important;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) .badge) {
+  opacity: 0.78;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) td.frozen-actions-col .p-button) {
+  opacity: 0.72;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]):hover > td),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]):hover > td.p-frozen-column),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]):hover > td.frozen-actions-col),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]):hover > td.frozen-left-col) {
+  background-color: var(--bs-border-color, #dee2e6) !important;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]):hover td.frozen-actions-col .p-button),
+:deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) td.frozen-actions-col .p-button:hover) {
+  opacity: 1;
 }
 </style>

@@ -124,6 +124,41 @@ export const RADIUS_USER_VIEW_LAYOUT = [
 const hasNonEmptyValue = (val) =>
   val !== null && val !== undefined && String(val).trim() !== ''
 
+const INACTIVE_BILLING_STATUSES = new Set([
+  'inactive',
+  'pullout',
+  'disconnected',
+  'terminated',
+  'cancelled',
+  'canceled'
+])
+
+/**
+ * Determine whether a Subscriber (RadiusUser + billingDetails) row is inactive,
+ * pulled out, disabled, or disconnected.
+ * Active/VIP subscribers who are merely offline remain false.
+ */
+export function isRadiusUserInactive(row) {
+  if (!row || typeof row !== 'object') return false
+  const ru = row.radiusUser && typeof row.radiusUser === 'object' ? row.radiusUser : null
+  const bd = row.billingDetails && typeof row.billingDetails === 'object' ? row.billingDetails : null
+
+  const disabled = row.disabled ?? ru?.disabled
+  if (disabled === true) return true
+
+  const billingStatus = String(
+    row.billingStatus ?? row.BillingStatus ?? bd?.billingStatus ?? ''
+  ).trim().toLowerCase()
+  if (billingStatus && INACTIVE_BILLING_STATUSES.has(billingStatus)) return true
+
+  const group = String(
+    row.group ?? row.Group ?? ru?.group ?? bd?.group ?? ''
+  ).trim()
+  if (/disconnected/i.test(group)) return true
+
+  return false
+}
+
 /**
  * Flatten a composite `{ radiusUser, billingDetails }` record from GET /api/RadiusUser
  * into a single object suitable for DataTable rendering and the View Details modal.

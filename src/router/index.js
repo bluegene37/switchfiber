@@ -102,6 +102,9 @@ const ROUTE_TITLES = {
   'gps-tracking': 'GPS Tracking',
   // Gene - Nov, 23, 2026: Route title for Subscribers menu
   subscribers: 'Subscribers',
+  communications: 'Communications',
+  'email-history': 'Email History',
+  'sms-history': 'SMS History',
   'api-management': 'API Management',
   'api-viewer': 'API Viewer',
   models: 'Models',
@@ -301,6 +304,34 @@ const router = createRouter({
       name: 'sms-templates',
       component: () => import('../views/SmsTemplatesView.vue'),
       meta: { requiresAuth: true, title: 'SMS Templates' }
+    },
+    {
+      path: '/communications',
+      redirect: '/communications/email-history'
+    },
+    {
+      path: '/communications/email-history',
+      name: 'email-history',
+      component: () => import('../views/MessageHistoryView.vue'),
+      meta: { requiresAuth: true, title: 'Email History', channel: 'email' }
+    },
+    {
+      path: '/communications/sms-history',
+      name: 'sms-history',
+      component: () => import('../views/MessageHistoryView.vue'),
+      meta: { requiresAuth: true, title: 'SMS History', channel: 'sms' }
+    },
+    {
+      path: '/email-history',
+      redirect: '/communications/email-history'
+    },
+    {
+      path: '/sms-history',
+      redirect: '/communications/sms-history'
+    },
+    {
+      path: '/message-history',
+      redirect: '/communications/email-history'
     },
     {
       path: '/application',

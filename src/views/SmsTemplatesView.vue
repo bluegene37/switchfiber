@@ -394,8 +394,19 @@
                   {{ slotProps.data.encoding }} · {{ slotProps.data.segmentCount }} seg
                   <template v-if="slotProps.data.templateCode"> · {{ slotProps.data.templateCode }}</template>
                 </span>
-                <span v-if="slotProps.data.errorMessage" class="text-danger" style="font-size: 0.72rem;">
-                  {{ slotProps.data.errorMessage }}
+                <span
+                  v-if="slotProps.data.errorMessage"
+                  :class="getDeliveryStatusMeta(slotProps.data.status).outcome === 'not_sent' ? 'text-warning-emphasis' : 'text-danger'"
+                  style="font-size: 0.72rem;"
+                >
+                  Reason: {{ slotProps.data.errorMessage }}
+                </span>
+                <span
+                  v-else-if="getDeliveryStatusMeta(slotProps.data.status).outcome !== 'sent'"
+                  class="text-secondary"
+                  style="font-size: 0.72rem;"
+                >
+                  {{ getDeliveryStatusMeta(slotProps.data.status).summary }}
                 </span>
               </div>
             </template>
@@ -404,8 +415,13 @@
           <Column header="Status" style="min-width: 120px;">
             <template #body="slotProps">
               <div class="d-flex flex-column gap-0.5">
-                <span class="badge rounded-pill align-self-start" :class="logStatusBadgeClass(slotProps.data.status)">
-                  {{ slotProps.data.status }}
+                <span
+                  class="badge rounded-pill align-self-start d-inline-flex align-items-center gap-1"
+                  :class="getDeliveryStatusMeta(slotProps.data.status).badgeClass"
+                  :title="getDeliveryStatusMeta(slotProps.data.status).summary"
+                >
+                  <i :class="['pi', getDeliveryStatusMeta(slotProps.data.status).icon]" style="font-size: 0.68rem;" aria-hidden="true"></i>
+                  <span>{{ getDeliveryStatusMeta(slotProps.data.status).label }}</span>
                 </span>
                 <span class="text-secondary" style="font-size: 0.72rem;">
                   {{ slotProps.data.provider }}
@@ -695,6 +711,7 @@ import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import { SmsService } from '../services/sms'
+import { getDeliveryStatusMeta, SMS_STATUS_FILTER_OPTIONS } from '../utils/messageStatus'
 import {
   SMS_PLACEHOLDER_REFERENCE,
   analyzeSmsText,
@@ -780,15 +797,7 @@ const logEntityOptions = [
   { value: 'GENERAL', label: 'General' }
 ]
 
-const logStatusOptions = [
-  { value: 'DRY_RUN', label: 'DRY_RUN' },
-  { value: 'QUEUED', label: 'QUEUED' },
-  { value: 'SENT', label: 'SENT' },
-  { value: 'DELIVERED', label: 'DELIVERED' },
-  { value: 'FAILED', label: 'FAILED' },
-  { value: 'REJECTED', label: 'REJECTED' },
-  { value: 'EXPIRED', label: 'EXPIRED' }
-]
+const logStatusOptions = SMS_STATUS_FILTER_OPTIONS
 
 const gatewayModeText = computed(() => {
   if (!gatewayStatus.value) return ''
@@ -867,23 +876,6 @@ const formatTimestamp = (utcValue) => {
     hour: 'numeric',
     minute: '2-digit'
   })
-}
-
-const logStatusBadgeClass = (status) => {
-  switch (String(status || '').toUpperCase()) {
-    case 'DELIVERED':
-    case 'SENT':
-      return 'bg-success bg-opacity-10 text-success'
-    case 'QUEUED':
-    case 'DRY_RUN':
-      return 'bg-info bg-opacity-10 text-info-emphasis'
-    case 'FAILED':
-    case 'REJECTED':
-    case 'EXPIRED':
-      return 'bg-danger bg-opacity-10 text-danger'
-    default:
-      return 'bg-secondary bg-opacity-10 text-secondary'
-  }
 }
 
 const loadStatusAndBalance = async () => {

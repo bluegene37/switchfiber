@@ -46,6 +46,8 @@ export function useSearch() {
     { id: 'nav-gps-tracking', category: 'Navigation', title: 'GPS Tracking', subtitle: 'Field technician GPS tracking (In Progress)', icon: 'pi pi-map-marker', route: '/gps-tracking' },
     // Gene - Nov, 23, 2026: Added Subscribers navigation item under Subscribers menu
     { id: 'nav-subscribers', category: 'Navigation', title: 'Subscribers', subtitle: 'Subscriber accounts & directory (In Progress)', icon: 'pi pi-id-card', route: '/subscribers' },
+    { id: 'nav-email-history', category: 'Navigation', title: 'Email History', subtitle: 'Sent, not sent, and failed outbound email logs', icon: 'pi pi-envelope', route: '/communications/email-history' },
+    { id: 'nav-sms-history', category: 'Navigation', title: 'SMS History', subtitle: 'Sent, not sent, and failed outbound SMS (text) logs', icon: 'pi pi-comments', route: '/communications/sms-history' },
     { id: 'nav-billing', category: 'Navigation', title: 'Billing & Payments', subtitle: 'Customer billing details & invoices', icon: 'pi pi-credit-card', route: '/billing' },
     { id: 'nav-invoice', category: 'Navigation', title: 'Invoices', subtitle: 'Generated billing invoices & statements', icon: 'pi pi-receipt', route: '/invoice' },
     { id: 'nav-lcp', category: 'Navigation', title: 'LCP Maintenance', subtitle: 'Local Control Point cabinets', icon: 'pi pi-server', route: '/lcp' },
