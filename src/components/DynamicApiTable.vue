@@ -1364,7 +1364,7 @@
       <!-- Gene - Dec, 13, 2026: widen JobOrders Actions column for View Application and View Subscriber icons -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 15, 2026: combine menu CRUD pill width with JO/SO Stop Clock action width -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '208px' : (isAuditedEndpoint ? '135px' : '105px')))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '208px' : (isAuditedEndpoint ? '135px' : '105px')))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1487,6 +1487,14 @@
               v-tooltip.top="'Send SMS'"
               aria-label="Send SMS"
               @click="openSendSmsDialog(slotProps.data)"
+            />
+            <Button
+              v-if="isRadiusUserEndpoint"
+              icon="pi pi-envelope"
+              class="p-button-text p-button-sm p-button-rounded p-button-success p-0 action-row-btn sfa-tracker-row-email-btn"
+              v-tooltip.top="'Email & Contract'"
+              aria-label="Send Email or Contract"
+              @click="openSendEmailDialog(slotProps.data)"
             />
             <!-- Gene - Nov, 16, 2026: Per-row action button on Applications to auto-locate and view the linked Job Order -->
             <!--
@@ -5889,6 +5897,15 @@
               class="p-button-outlined p-button-info p-button-sm rounded-3 px-3 sfa-tracker-view-sms-btn"
               @click="openSendSmsDialog(viewFormData)"
             />
+            <Button
+              v-if="isRadiusUserEndpoint"
+              label="Email"
+              icon="pi pi-envelope"
+              severity="success"
+              outlined
+              class="p-button-outlined p-button-success p-button-sm rounded-3 px-3 sfa-tracker-view-email-btn"
+              @click="openSendEmailDialog(viewFormData)"
+            />
             <!-- Gene - Dec, 15, 2026: Subscription Agreement PDF preview and email resend buttons for Completed / Activated Job Orders -->
             <template v-if="isJobOrderEndpoint && isJobOrderContractEligible(viewFormData)">
               <Button
@@ -9462,6 +9479,11 @@
       :entity-type="smsDialog.entityType"
       :record="smsDialog.record"
     />
+
+    <SendEmailDialog
+      v-model:visible="emailDialog.visible"
+      :record="emailDialog.record"
+    />
   </div>
 </template>
 
@@ -9808,6 +9830,8 @@ import { getResidualV2ClientFilters, fetchV2WindowForResidualFilters } from '../
 import JobOrderStatusRemarksDialog from './JobOrderStatusRemarksDialog.vue'
 import ServiceOrderVisitRemarksDialog from './ServiceOrderVisitRemarksDialog.vue'
 import SendSmsDialog from './SendSmsDialog.vue'
+import SendEmailDialog from './SendEmailDialog.vue'
+import { unwrapApiBlob } from '../utils/emailHelpers'
 import {
   JOB_ORDER_STATUS_REMARK_REASONS,
   isRescheduledOrFailedStatus,
@@ -10236,6 +10260,21 @@ const openSendSmsDialog = (record) => {
   smsDialog.value = {
     visible: true,
     entityType: isRadiusUserEndpoint.value ? 'SUBSCRIBER' : 'SERVICE_ORDER',
+    record: targetRecord
+  }
+}
+const emailDialog = ref({
+  visible: false,
+  record: null
+})
+const openSendEmailDialog = (record) => {
+  if (!record || !isRadiusUserEndpoint.value) return
+  const targetRecord =
+    record?.value && typeof record.value === 'object' && !record.id && !record.accountNo
+      ? record.value
+      : record
+  emailDialog.value = {
+    visible: true,
     record: targetRecord
   }
 }
@@ -17511,7 +17550,7 @@ const triggerJobOrderPostSaveWorkflows = async (joId, statusVal) => {
   if (normalizeStatusToken(statusVal) === 'activated') {
     try {
       const syncRes = await JobOrderService.syncJobOrderSubscriber(joId, { cancelOnNavigate: false })
-      const syncData = syncRes?.data || {}
+      const syncData = unwrapApiPayload(syncRes) || {}
       if (syncData.billingCreated || syncData.radiusCreated) {
         toast.add({
           severity: 'success',
@@ -17527,7 +17566,7 @@ const triggerJobOrderPostSaveWorkflows = async (joId, statusVal) => {
 
   try {
     const emailRes = await JobOrderService.sendJobOrderContract(joId, { force: false }, { cancelOnNavigate: false })
-    const emailData = emailRes?.data || {}
+    const emailData = unwrapApiPayload(emailRes) || {}
     if (emailData.sent) {
       if (emailData.contractLink && viewFormData.value && String(viewingRecordId.value) === String(joId)) {
         viewFormData.value = { ...viewFormData.value, contractLink: emailData.contractLink }
@@ -17558,9 +17597,7 @@ const openJobOrderContractPdf = async (row) => {
   openingJobOrderContractPdf.value = true
   try {
     const res = await JobOrderService.getJobOrderContractPdfBlob(joId, { download: false }, { cancelOnNavigate: false })
-    const blob = res?.data instanceof Blob
-      ? res.data
-      : new Blob([res?.data], { type: 'application/pdf' })
+    const blob = unwrapApiBlob(res, 'application/pdf')
     const blobUrl = window.URL.createObjectURL(blob)
     const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer')
     if (!opened) {
@@ -17596,7 +17633,7 @@ const resendJobOrderContractEmail = async (row) => {
   sendingJobOrderContractEmail.value = true
   try {
     const res = await JobOrderService.sendJobOrderContract(joId, { force: true }, { cancelOnNavigate: false })
-    const result = res?.data || {}
+    const result = unwrapApiPayload(res) || {}
     if (result.sent) {
       if (result.contractLink && viewFormData.value && String(viewingRecordId.value) === String(joId)) {
         viewFormData.value = { ...viewFormData.value, contractLink: result.contractLink }

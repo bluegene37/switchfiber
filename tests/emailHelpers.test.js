@@ -1,0 +1,166 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  SUBSCRIBER_EMAIL_PRESETS,
+  buildSubscriberEmailVariables,
+  extractSubscriberEmailCandidates,
+  isInternalSwitchFiberEmail,
+  isValidEmailAddress,
+  parseContractLinkStatus,
+  pickDefaultSubscriberEmail,
+  renderEmailTemplate,
+  unwrapApiBlob,
+  unwrapApiPayload
+} from '../src/utils/emailHelpers.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const repoRoot = path.resolve(__dirname, '..')
+const readRepo = (relPath) => fs.readFileSync(path.join(repoRoot, relPath), 'utf8')
+
+describe('emailHelpers validation & internal email detection', () => {
+  test('isInternalSwitchFiberEmail detects @switchfiber.ph addresses case-insensitively', () => {
+    assert.equal(isInternalSwitchFiberEmail('staff@switchfiber.ph'), true)
+    assert.equal(isInternalSwitchFiberEmail('  ADMIN@SwitchFiber.PH '), true)
+    assert.equal(isInternalSwitchFiberEmail('customer@gmail.com'), false)
+    assert.equal(isInternalSwitchFiberEmail(''), false)
+  })
+
+  test('isValidEmailAddress validates single strict email addresses', () => {
+    assert.equal(isValidEmailAddress('customer@gmail.com'), true)
+    assert.equal(isValidEmailAddress('  jane.doe+1@sub.domain.ph '), true)
+    assert.equal(isValidEmailAddress(''), false)
+    assert.equal(isValidEmailAddress('invalid@localhost'), false)
+    assert.equal(isValidEmailAddress('a@b.com, c@d.com'), false)
+    assert.equal(isValidEmailAddress('a@b.com; c@d.com'), false)
+    assert.equal(isValidEmailAddress('line1@b.com\nline2'), false)
+  })
+})
+
+describe('emailHelpers subscriber candidate extraction & default selection', () => {
+  test('extracts deduplicated emails, excludes userEmail, and flags @switchfiber.ph staff emails', () => {
+    const subscriber = {
+      radiusUser: { name: 'sub01' },
+      billingDetails: {
+        id: 42,
+        accountNo: '202312999',
+        emailAddress: 'customer@gmail.com',
+        userEmail: 'ignored-staff-modifier@gmail.com'
+      }
+    }
+    const jobOrder = {
+      id: 5251,
+      applicantEmailAddress: 'CUSTOMER@gmail.com',
+      emailAddress: 'agent@switchfiber.ph'
+    }
+
+    const candidates = extractSubscriberEmailCandidates(subscriber, jobOrder)
+    assert.equal(candidates.length, 2)
+    assert.deepEqual(candidates[0], {
+      key: 'subscriber',
+      label: 'Subscriber Email',
+      email: 'customer@gmail.com',
+      isInternal: false
+    })
+    assert.deepEqual(candidates[1], {
+      key: 'joEmail',
+      label: 'JO Email (Staff)',
+      email: 'agent@switchfiber.ph',
+      isInternal: true
+    })
+    assert.equal(pickDefaultSubscriberEmail(candidates), 'customer@gmail.com')
+  })
+
+  test('pickDefaultSubscriberEmail returns empty string when only internal staff email exists', () => {
+    const candidates = extractSubscriberEmailCandidates(
+      { id: 1, accountNo: '202300001', emailAddress: '' },
+      { id: 10, applicantEmailAddress: '', emailAddress: 'heather@switchfiber.ph' }
+    )
+    assert.equal(candidates.length, 1)
+    assert.equal(candidates[0].isInternal, true)
+    assert.equal(pickDefaultSubscriberEmail(candidates), '')
+  })
+})
+
+describe('emailHelpers contract link parsing, templates & unwrap helpers', () => {
+  test('parseContractLinkStatus handles emailed marker, legacy link, and empty value', () => {
+    const emailed = parseContractLinkStatus('emailed:2026-12-16T10:54:32Z|MSG123@host')
+    assert.deepEqual(emailed, {
+      isEmailed: true,
+      emailedAtUtc: '2026-12-16T10:54:32Z',
+      messageId: 'MSG123@host',
+      isLegacyLink: false,
+      raw: 'emailed:2026-12-16T10:54:32Z|MSG123@host'
+    })
+
+    const legacy = parseContractLinkStatus('1LQkDlQiQ7H1BXB6Pq8jh9dBN66gD4vUO/view?usp=sharing')
+    assert.equal(legacy.isEmailed, false)
+    assert.equal(legacy.isLegacyLink, true)
+
+    const empty = parseContractLinkStatus('')
+    assert.equal(empty.isEmailed, false)
+    assert.equal(empty.isLegacyLink, false)
+  })
+
+  test('renders subscriber variables into email starter presets', () => {
+    const vars = buildSubscriberEmailVariables(
+      {
+        fullName: 'Juan Dela Cruz',
+        accountNo: '202312949',
+        username: 'delacruzj',
+        plan: 'SwitchNet - P999',
+        accountBalance: 999,
+        barangay: 'Lunsad',
+        city: 'Binangonan'
+      },
+      null
+    )
+    const reminder = SUBSCRIBER_EMAIL_PRESETS.find(p => p.code === 'BILLING_REMINDER')
+    assert.ok(reminder)
+    const renderedSubject = renderEmailTemplate(reminder.subject, vars)
+    const renderedBody = renderEmailTemplate(reminder.body, vars)
+    assert.ok(renderedSubject.includes('202312949'))
+    assert.ok(renderedBody.includes('Juan Dela Cruz'))
+    assert.ok(renderedBody.includes('PHP 999.00'))
+  })
+
+  test('unwrapApiPayload and unwrapApiBlob handle both unwrapped interceptor data and raw AxiosResponse', () => {
+    assert.deepEqual(unwrapApiPayload({ sent: true, logId: 5 }), { sent: true, logId: 5 })
+    assert.deepEqual(unwrapApiPayload({ data: { sent: true } }), { sent: true })
+
+    const fakeBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+    assert.equal(unwrapApiBlob(fakeBlob), fakeBlob)
+    assert.equal(unwrapApiBlob({ data: fakeBlob }), fakeBlob)
+    const fallbackBlob = unwrapApiBlob(new Uint8Array([1, 2, 3]), 'application/pdf')
+    assert.ok(fallbackBlob instanceof Blob)
+  })
+})
+
+describe('Subscribers Email & Contract wiring in DynamicApiTable and EmailService', () => {
+  test('DynamicApiTable.vue mounts SendEmailDialog, widens RadiusUser Actions, and fixes unwrap helpers', () => {
+    const tableSrc = readRepo('src/components/DynamicApiTable.vue')
+    assert.ok(tableSrc.includes('SendEmailDialog'))
+    assert.ok(tableSrc.includes('sfa-tracker-row-email-btn'))
+    assert.ok(tableSrc.includes('sfa-tracker-view-email-btn'))
+    assert.ok(tableSrc.includes('openSendEmailDialog'))
+    assert.ok(tableSrc.includes("isRadiusUserEndpoint ? '240px'"))
+    assert.ok(tableSrc.includes('unwrapApiPayload('))
+    assert.ok(tableSrc.includes('unwrapApiBlob('))
+  })
+
+  test('EmailService and SendEmailDialog exist with required endpoints and controls', () => {
+    const emailSvcSrc = readRepo('src/services/email.js')
+    assert.ok(emailSvcSrc.includes("'/v2/email'"))
+    assert.ok(emailSvcSrc.includes('/status'))
+    assert.ok(emailSvcSrc.includes('/logs'))
+    assert.ok(emailSvcSrc.includes('/send'))
+    assert.ok(emailSvcSrc.includes('/contract/send'))
+
+    const dialogSrc = readRepo('src/components/SendEmailDialog.vue')
+    assert.ok(dialogSrc.includes('sfa-tracker-dialog-send-email'))
+    assert.ok(dialogSrc.includes('Email History'))
+    assert.ok(dialogSrc.includes('Attach Subscription Agreement PDF'))
+  })
+})
