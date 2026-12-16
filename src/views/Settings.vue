@@ -249,20 +249,36 @@
             </div>
           </button>
 
-          <button 
-            @click="activeSection = 'system'" 
-            class="list-group-item list-group-item-action d-flex align-items-center justify-content-between p-3 border-0"
-            :class="{ 'bg-primary text-white fw-bold': activeSection === 'system' }"
-          >
-            <div class="d-flex align-items-center gap-3">
-              <i class="pi pi-server fs-5"></i>
-              <span>API & System Info</span>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-              <span v-if="isApiDown" class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">Offline</span>
-              <i class="pi pi-chevron-right small"></i>
-            </div>
-          </button>
+            <button 
+              @click="activeSection = 'system'" 
+              class="list-group-item list-group-item-action d-flex align-items-center justify-content-between p-3 border-0"
+              :class="{ 'bg-primary text-white fw-bold': activeSection === 'system' }"
+            >
+              <div class="d-flex align-items-center gap-3">
+                <i class="pi pi-server fs-5"></i>
+                <span>API & System Info</span>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <span v-if="isApiDown" class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">Offline</span>
+                <i class="pi pi-chevron-right small"></i>
+              </div>
+            </button>
+
+            <button
+              v-if="canManageIntegrations"
+              @click="activeSection = 'integrations'"
+              class="list-group-item list-group-item-action d-flex align-items-center justify-content-between p-3 border-0"
+              :class="{ 'bg-primary text-white fw-bold': activeSection === 'integrations' }"
+            >
+              <div class="d-flex align-items-center gap-3">
+                <i class="pi pi-key fs-5"></i>
+                <span>Email &amp; SMS Integrations</span>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <span v-if="isApiDown" class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">Offline</span>
+                <i class="pi pi-chevron-right small"></i>
+              </div>
+            </button>
         </div>
       </div>
 
@@ -1400,6 +1416,11 @@
           </div>
         </div>
 
+        <!-- 5. Email & SMS Integrations (Super Admin & Admin only) -->
+        <div v-else-if="activeSection === 'integrations' && canManageIntegrations">
+          <CommunicationSettingsPanel />
+        </div>
+
       </div>
     </div>
 
@@ -1661,6 +1682,7 @@ import DeveloperServerInfoCard from '../components/DeveloperServerInfoCard.vue'
 // Gene - Dec, 11, 2026: card and composable for admin Live/Staging quick switch
 import EnvironmentQuickSwitchCard from '../components/EnvironmentQuickSwitchCard.vue'
 import MenuSettingsPanel from '../components/MenuSettingsPanel.vue'
+import CommunicationSettingsPanel from '../components/CommunicationSettingsPanel.vue'
 import { useEnvironmentSwitch } from '../composables/useEnvironmentSwitch'
 import {
   fetchRuntimeServerInfo,
@@ -1712,7 +1734,7 @@ const {
 } = useTheme()
 // const { canAccessTheme, canAccessSettings, isSuperAdmin, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
 // Gene - Dec, 11, 2026: include canSwitchEnvironment for admin quick-switch controls
-const { canAccessTheme, canAccessSettings, isSuperAdmin, canSwitchEnvironment, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
+const { canAccessTheme, canAccessSettings, isSuperAdmin, canManageIntegrations, canSwitchEnvironment, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
 const toast = useToast()
 
 const isRetrying = ref(false)
@@ -1753,6 +1775,11 @@ const activeSection = ref(canAccessTheme.value ? 'theme' : (isApiDown.value ? 's
 watch(canAccessTheme, (allowed) => {
   if (!allowed && activeSection.value === 'theme') {
     activeSection.value = isApiDown.value ? 'system' : 'profile'
+  }
+})
+watch(canManageIntegrations, (allowed) => {
+  if (!allowed && activeSection.value === 'integrations') {
+    activeSection.value = canAccessTheme.value ? 'theme' : (isApiDown.value ? 'system' : 'profile')
   }
 })
 const user = computed(() => authStore.user)
