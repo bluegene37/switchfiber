@@ -67,6 +67,7 @@ const ROUTE_TITLES = {
   // Gene - Nov, 25, 2026: Added route titles for Status File Maintenance
   status: 'Status',
   statuses: 'Status',
+  'sms-templates': 'SMS Templates',
   user: 'User',
   // Gene - Nov, 23, 2026: Route title for Tech menu under Users Management
   tech: 'Tech',
@@ -294,6 +295,12 @@ const router = createRouter({
     {
       path: '/statuses',
       redirect: '/status'
+    },
+    {
+      path: '/sms-templates',
+      name: 'sms-templates',
+      component: () => import('../views/SmsTemplatesView.vue'),
+      meta: { requiresAuth: true, title: 'SMS Templates' }
     },
     {
       path: '/application',

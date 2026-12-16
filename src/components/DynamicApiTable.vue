@@ -1364,7 +1364,7 @@
       <!-- Gene - Dec, 13, 2026: widen JobOrders Actions column for View Application and View Subscriber icons -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 15, 2026: combine menu CRUD pill width with JO/SO Stop Clock action width -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '208px' : (isAuditedEndpoint ? '135px' : '105px')))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '208px' : (isAuditedEndpoint ? '135px' : '105px')))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1479,6 +1479,14 @@
               v-tooltip.top="'Assign Team / User'"
               aria-label="Assign Team or User"
               @click="openWorkAssignmentDialog(slotProps.data)"
+            />
+            <Button
+              v-if="isServiceOrderEndpoint || isRadiusUserEndpoint"
+              icon="pi pi-comment"
+              class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-row-sms-btn"
+              v-tooltip.top="'Send SMS'"
+              aria-label="Send SMS"
+              @click="openSendSmsDialog(slotProps.data)"
             />
             <!-- Gene - Nov, 16, 2026: Per-row action button on Applications to auto-locate and view the linked Job Order -->
             <!--
@@ -5872,6 +5880,15 @@
               class="p-button-outlined p-button-info p-button-sm rounded-3 px-3 sfa-tracker-view-assign-btn"
               @click="openWorkAssignmentDialog(viewFormData.value || viewFormData)"
             />
+            <Button
+              v-if="isServiceOrderEndpoint || isRadiusUserEndpoint"
+              label="Send SMS"
+              icon="pi pi-comment"
+              severity="info"
+              outlined
+              class="p-button-outlined p-button-info p-button-sm rounded-3 px-3 sfa-tracker-view-sms-btn"
+              @click="openSendSmsDialog(viewFormData)"
+            />
             <!-- Gene - Dec, 15, 2026: Subscription Agreement PDF preview and email resend buttons for Completed / Activated Job Orders -->
             <template v-if="isJobOrderEndpoint && isJobOrderContractEligible(viewFormData)">
               <Button
@@ -9439,6 +9456,12 @@
       @confirm="onServiceOrderVisitRemarksConfirm"
       @cancel="onServiceOrderVisitRemarksCancel"
     />
+
+    <SendSmsDialog
+      v-model:visible="smsDialog.visible"
+      :entity-type="smsDialog.entityType"
+      :record="smsDialog.record"
+    />
   </div>
 </template>
 
@@ -9784,6 +9807,7 @@ import { getResidualV2ClientFilters, fetchV2WindowForResidualFilters } from '../
 // Gene - Dec, 15, 2026: Job Order / Service Order Dec 15 workflow helpers and Status Remarks / Visit Details modals
 import JobOrderStatusRemarksDialog from './JobOrderStatusRemarksDialog.vue'
 import ServiceOrderVisitRemarksDialog from './ServiceOrderVisitRemarksDialog.vue'
+import SendSmsDialog from './SendSmsDialog.vue'
 import {
   JOB_ORDER_STATUS_REMARK_REASONS,
   isRescheduledOrFailedStatus,
@@ -10196,6 +10220,23 @@ const openWorkAssignmentDialog = (record) => {
     entityId: rowId,
     title: `Assign ${kind} #${rowId}`,
     subtitle: name ? `Select 1 Team, 1 User, or multiple assignees (${name}).` : ''
+  }
+}
+const smsDialog = ref({
+  visible: false,
+  entityType: 'SERVICE_ORDER',
+  record: null
+})
+const openSendSmsDialog = (record) => {
+  if (!record || (!isServiceOrderEndpoint.value && !isRadiusUserEndpoint.value)) return
+  const targetRecord =
+    record?.value && typeof record.value === 'object' && !record.id && !record.accountNo
+      ? record.value
+      : record
+  smsDialog.value = {
+    visible: true,
+    entityType: isRadiusUserEndpoint.value ? 'SUBSCRIBER' : 'SERVICE_ORDER',
+    record: targetRecord
   }
 }
 const onWorkAssignmentSaved = (res) => {

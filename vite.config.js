@@ -241,7 +241,17 @@ export default defineConfig(({ mode }) => {
         '/api/': {
           target: env.VITE_API_URL || 'https://api.switchfiber.ph',
           changeOrigin: true,
-          secure: true
+          secure: true,
+          configure: (proxy) => {
+            const smsInternalKey = String(env.SMS_INTERNAL_API_KEY || '').trim()
+            if (!smsInternalKey) return
+            proxy.on('proxyReq', (proxyReq, req) => {
+              const pathOnly = String(req.url || '').split(/[?#]/, 1)[0].toLowerCase()
+              if (pathOnly === '/api/v2/sms' || pathOnly.startsWith('/api/v2/sms/')) {
+                proxyReq.setHeader('X-Sms-Api-Key', smsInternalKey)
+              }
+            })
+          }
         },
         '/openapi/': {
           target: env.VITE_API_URL || 'https://api.switchfiber.ph',

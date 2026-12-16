@@ -704,6 +704,15 @@ export const MENU_CATALOG = [
         aliases: ['Status', 'Statuses', 'Status Maintenance', 'System Statuses', 'Status Codes', 'File Maintenance - Status'],
         path: '/status',
         icon: 'pi-flag'
+      },
+      {
+        code: 'file-maintenance.sms-templates',
+        shortCode: 'SMS1',
+        codeAliases: ['FMSMS', 'SMS_TEMPLATES', 'SMSTEMPLATES', 'SMS', 'FM_SMS'],
+        name: 'SMS Templates',
+        aliases: ['SMS Templates', 'SMS Template', 'Text Templates', 'SMS', 'SMS Logs', 'File Maintenance - SMS Templates'],
+        path: '/sms-templates',
+        icon: 'pi-comments'
       }
     ]
   },

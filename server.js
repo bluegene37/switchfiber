@@ -110,7 +110,8 @@ const SAFE_UPSTREAM_DIAG_HEADERS = [
   ['x-elapsed-ms', 'X-Elapsed-Ms'],
   ['etag', 'ETag'],
   ['x-total-count', 'X-Total-Count'],
-  ['x-cache-status', 'X-Cache-Status']
+  ['x-cache-status', 'X-Cache-Status'],
+  ['x-sms-notification', 'X-Sms-Notification']
 ]
 
 function maskRuntimeIpv4Host(host) {
@@ -267,6 +268,7 @@ const FORWARDED_HEADER_MAP = [
   ['accept-language', 'Accept-Language'],
   ['x-requested-with', 'X-Requested-With'],
   ['x-actor-email', 'X-Actor-Email'],
+  ['x-actor-id', 'X-Actor-Id'],
   ['x-app-source', 'X-App-Source'],
   ['if-none-match', 'If-None-Match'],
   ['if-modified-since', 'If-Modified-Since']
@@ -675,7 +677,7 @@ function readBodyBuffer(req, maxBytes) {
 // Gene - Dec, 12, 2026: ask upstream for identity encoding and stream proxy responses with fast gzip
 const FAILOVER_INSPECT_STATUSES = new Set([403, 502, 503, 504])
 
-function buildProxyHeaders(req, payload) {
+function buildProxyHeaders(req, payload, { upstreamPath = '', smsInternalApiKey = '' } = {}) {
   const headers = {
     Accept: String(req.headers?.accept || 'application/json, */*'),
     'Accept-Encoding': 'identity',
@@ -687,6 +689,12 @@ function buildProxyHeaders(req, payload) {
     if (typeof val === 'string' && val.length > 0) {
       headers[outgoingKey] = val
     }
+  }
+
+  const trimmedSmsKey = typeof smsInternalApiKey === 'string' ? smsInternalApiKey.trim() : ''
+  const pathLower = String(upstreamPath || req.url || '').split(/[?#]/, 1)[0].toLowerCase()
+  if (trimmedSmsKey && (pathLower === '/api/v2/sms' || pathLower.startsWith('/api/v2/sms/'))) {
+    headers['X-Sms-Api-Key'] = trimmedSmsKey
   }
 
   if (payload !== null) {
@@ -997,7 +1005,7 @@ async function handleProxyRequest(
   req,
   res,
   upstreamPath,
-  { backendBaseUrl, fallbackBackendUrl, upstreamTimeoutMs, maxBodyBytes }
+  { backendBaseUrl, fallbackBackendUrl, upstreamTimeoutMs, maxBodyBytes, smsInternalApiKey = '' }
 ) {
   res.setHeader('Vary', 'Origin')
   // res.setHeader('Cache-Control', 'no-store')
@@ -1024,7 +1032,7 @@ async function handleProxyRequest(
   }
 
   const primaryUrl = new URL(upstreamPath, backendBaseUrl)
-  const headers = buildProxyHeaders(req, payload)
+  const headers = buildProxyHeaders(req, payload, { upstreamPath, smsInternalApiKey })
 
   let fallbackOrigin = ''
   if (fallbackBackendUrl) {
@@ -1204,7 +1212,8 @@ export function createAppServer({
   appEnv,
   env = process.env,
   upstreamTimeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
-  maxBodyBytes = MAX_BODY_BYTES
+  maxBodyBytes = MAX_BODY_BYTES,
+  smsInternalApiKey
 } = {}) {
   const resolvedDist = path.resolve(distDir)
   const envConfig = resolveServerProxyConfig(env, appEnv)
@@ -1214,6 +1223,10 @@ export function createAppServer({
     backendBaseUrl !== undefined ? backendBaseUrl : envConfig.backendBaseUrl
   const resolvedFallbackBackendUrl =
     fallbackBackendUrl !== undefined ? fallbackBackendUrl : envConfig.fallbackBackendUrl
+  const resolvedSmsInternalApiKey =
+    typeof (smsInternalApiKey !== undefined ? smsInternalApiKey : env?.SMS_INTERNAL_API_KEY) === 'string'
+      ? String(smsInternalApiKey !== undefined ? smsInternalApiKey : env?.SMS_INTERNAL_API_KEY).trim()
+      : ''
 
   return http.createServer(async (req, res) => {
     // applySecurityHeaders(res)
@@ -1308,7 +1321,8 @@ export function createAppServer({
           backendBaseUrl: resolvedBackendBaseUrl,
           fallbackBackendUrl: resolvedFallbackBackendUrl,
           upstreamTimeoutMs,
-          maxBodyBytes
+          maxBodyBytes,
+          smsInternalApiKey: resolvedSmsInternalApiKey
         })
       } catch (err) {
         if (err?.statusCode === 413) {
