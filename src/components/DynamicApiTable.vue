@@ -1365,7 +1365,7 @@
       <!-- Gene - Dec, 13, 2026: widen JobOrders Actions column for View Application and View Subscriber icons -->
       <!-- <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '240px' : (isWorkAssignableEndpoint ? '168px' : (isRadiusUserEndpoint ? '178px' : (isAuditedEndpoint ? '135px' : '105px'))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions"> -->
       <!-- Gene - Dec, 15, 2026: combine menu CRUD pill width with JO/SO Stop Clock action width -->
-      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '272px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
+      <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '304px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '304px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
           <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
@@ -1490,7 +1490,7 @@
               @click="openSendSmsDialog(slotProps.data)"
             />
             <Button
-              v-if="isRadiusUserEndpoint"
+              v-if="isRadiusUserEndpoint || isJobOrderEndpoint"
               icon="pi pi-envelope"
               class="p-button-text p-button-sm p-button-rounded p-button-success p-0 action-row-btn sfa-tracker-row-email-btn"
               v-tooltip.top="'Email & Contract'"
@@ -9483,7 +9483,9 @@
 
     <SendEmailDialog
       v-model:visible="emailDialog.visible"
+      :entity-type="emailDialog.entityType"
       :record="emailDialog.record"
+      @sent="onEmailDialogSent"
     />
   </div>
 </template>
@@ -10267,17 +10269,39 @@ const openSendSmsDialog = (record) => {
 }
 const emailDialog = ref({
   visible: false,
+  entityType: 'SUBSCRIBER',
   record: null
 })
-const openSendEmailDialog = (record) => {
-  if (!record || !isRadiusUserEndpoint.value) return
+const openSendEmailDialog = (record, explicitEntityType = null) => {
+  const canOpen =
+    isRadiusUserEndpoint.value ||
+    isJobOrderEndpoint.value ||
+    explicitEntityType === 'JOB_ORDER' ||
+    explicitEntityType === 'SUBSCRIBER'
+  if (!record || !canOpen) return
   const targetRecord =
-    record?.value && typeof record.value === 'object' && !record.id && !record.accountNo
+    record?.value && typeof record.value === 'object' && !record.id && !record.Id && !record.ID && !record.accountNo
       ? record.value
       : record
+  const entityType = explicitEntityType || (isJobOrderEndpoint.value ? 'JOB_ORDER' : 'SUBSCRIBER')
   emailDialog.value = {
     visible: true,
+    entityType,
     record: targetRecord
+  }
+}
+const onEmailDialogSent = (res) => {
+  if (!isJobOrderEndpoint.value || !res?.contractLink || !res?.jobOrderId) return
+  const targetId = String(res.jobOrderId)
+  if (Array.isArray(data.value)) {
+    data.value = data.value.map(r =>
+      String(getRecordId(r)) === targetId
+        ? { ...r, contractLink: res.contractLink }
+        : r
+    )
+  }
+  if (viewFormData.value && String(viewingRecordId.value) === targetId) {
+    viewFormData.value = { ...viewFormData.value, contractLink: res.contractLink }
   }
 }
 const onWorkAssignmentSaved = (res) => {
@@ -17635,50 +17659,14 @@ const openJobOrderContractPdf = async (row) => {
   }
 }
 
-const resendJobOrderContractEmail = async (row) => {
+const resendJobOrderContractEmail = (row) => {
   const target = row?.value || row
   const joId = getRecordId(target) ?? viewingRecordId.value
-  if (!joId || sendingJobOrderContractEmail.value) return
-  sendingJobOrderContractEmail.value = true
-  try {
-    const res = await JobOrderService.sendJobOrderContract(joId, { force: true }, { cancelOnNavigate: false })
-    const result = unwrapApiPayload(res) || {}
-    if (result.sent) {
-      if (result.contractLink && viewFormData.value && String(viewingRecordId.value) === String(joId)) {
-        viewFormData.value = { ...viewFormData.value, contractLink: result.contractLink }
-      }
-      toast.add({
-        severity: 'success',
-        summary: 'Contract emailed',
-        detail: `Subscription Agreement PDF sent to ${result.recipientEmail || 'customer'}.`,
-        life: 5000
-      })
-    } else if (result.skippedReason) {
-      toast.add({
-        severity: 'warn',
-        summary: 'Contract email skipped',
-        detail: result.skippedReason,
-        life: 5000
-      })
-    } else {
-      toast.add({
-        severity: 'error',
-        summary: 'Contract email failed',
-        detail: result.error || 'Unable to email Subscription Agreement PDF.',
-        life: 5000
-      })
-    }
-  } catch (err) {
-    console.error('[DynamicApiTable] Contract email resend error:', err)
-    toast.add({
-      severity: 'error',
-      summary: 'Contract email failed',
-      detail: err?.message || 'Unable to email Subscription Agreement PDF.',
-      life: 5000
-    })
-  } finally {
-    sendingJobOrderContractEmail.value = false
-  }
+  if (!joId) return
+  const recordWithId = target && typeof target === 'object'
+    ? { ...target, id: target.id ?? target.Id ?? target.ID ?? joId }
+    : { id: joId }
+  openSendEmailDialog(recordWithId, 'JOB_ORDER')
 }
 
 const fieldSearchOptions = { labelFor: formatLabel, aliasesFor: fieldSearchAliases }

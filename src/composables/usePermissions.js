@@ -20,7 +20,8 @@ import {
   getAccessLevelShortCode,
   getAccessLevelCode,
   hasAccessLevel,
-  isSuperAdminAccessLevel
+  isSuperAdminAccessLevel,
+  isAdminAccessLevel
 } from '../constants/accessLevelCatalog.js'
 // Gene - Dec, 11, 2026: role helper for Live/Staging quick-switch visibility
 import { isEnvironmentSwitchAdminRole } from '../utils/appEnvironment.js'
@@ -131,6 +132,17 @@ const isSuperAdmin = computed(() => {
     isSuperAdminName(user?.role) ||
     isSuperAdminName(user?.accessLevelName)
   )
+})
+
+const isAdmin = computed(() => {
+  const user = currentUser()
+  return isAdminAccessLevel(resolvedLevelName.value) || isAdminAccessLevel(user)
+})
+
+const canManageIntegrations = computed(() => {
+  const authStore = useAuthStore()
+  if (!authStore.isAuthenticated) return false
+  return isSuperAdmin.value || isAdmin.value
 })
 
 // Gene - Oct 13, 2026: Reactive current user access level shortCode ('SA1') and code slug ('super_admin')
@@ -698,6 +710,8 @@ export function usePermissions() {
     unmatchedServerMenus,
     unresolvedMenuCodes,
     isSuperAdmin,
+    isAdmin,
+    canManageIntegrations,
     fetchPermissions,
     serverIdForCode,
     canAccess,

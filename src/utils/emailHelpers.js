@@ -164,12 +164,96 @@ export function isRecipientAllowed(email, allowedList = []) {
 }
 
 export function isEmailBlockedByAllowlist(email, emailStatus) {
+  if (emailStatus?.allowManualRecipientOverride) return false
   if (!emailStatus?.hasRecipientAllowlist || emailStatus?.hasRedirectOverride) return false
   const target = cleanText(email)
   if (!target) return false
   const allowed = normalizeAllowedRecipients(emailStatus.allowedRecipients)
   if (allowed.length === 0) return true
   return !allowed.some(addr => addr.toLowerCase() === target.toLowerCase())
+}
+
+export function parseRecipientEmailList(raw, { allowMultiple = false, maxCount = 10 } = {}) {
+  const text = cleanText(raw)
+  if (!text) {
+    return {
+      emails: [],
+      invalid: [],
+      duplicatesRemoved: 0,
+      tooMany: false,
+      hasDisallowedSeparator: false
+    }
+  }
+
+  if (!allowMultiple) {
+    if (/[\r\n,;]/.test(text)) {
+      return {
+        emails: [],
+        invalid: [],
+        duplicatesRemoved: 0,
+        tooMany: false,
+        hasDisallowedSeparator: true
+      }
+    }
+    if (isValidEmailAddress(text)) {
+      return {
+        emails: [text],
+        invalid: [],
+        duplicatesRemoved: 0,
+        tooMany: false,
+        hasDisallowedSeparator: false
+      }
+    }
+    return {
+      emails: [],
+      invalid: [text],
+      duplicatesRemoved: 0,
+      tooMany: false,
+      hasDisallowedSeparator: false
+    }
+  }
+
+  if (/[\r\n;]/.test(text)) {
+    return {
+      emails: [],
+      invalid: [],
+      duplicatesRemoved: 0,
+      tooMany: false,
+      hasDisallowedSeparator: true
+    }
+  }
+
+  const parts = text
+    .split(',')
+    .map(part => cleanText(part))
+    .filter(Boolean)
+
+  const emails = []
+  const invalid = []
+  const seen = new Set()
+  let duplicatesRemoved = 0
+
+  for (const part of parts) {
+    if (!isValidEmailAddress(part)) {
+      invalid.push(part)
+      continue
+    }
+    const lower = part.toLowerCase()
+    if (seen.has(lower)) {
+      duplicatesRemoved += 1
+      continue
+    }
+    seen.add(lower)
+    emails.push(part)
+  }
+
+  return {
+    emails,
+    invalid,
+    duplicatesRemoved,
+    tooMany: emails.length > maxCount,
+    hasDisallowedSeparator: false
+  }
 }
 
 export function extractSubscriberEmailCandidates(subscriber, jobOrder = null) {
@@ -269,19 +353,40 @@ export function buildSubscriberEmailVariables(subscriber, jobOrder = null) {
     : {}
   const jo = jobOrder && typeof jobOrder === 'object' ? jobOrder : {}
 
+  const joName = [
+    cleanText(jo.firstName ?? jo.FirstName),
+    cleanText(jo.middleInitial ?? jo.MiddleInitial),
+    cleanText(jo.lastName ?? jo.LastName)
+  ].filter(Boolean).join(' ')
+
   const fullName = cleanText(
-    flat.fullName ?? flat.FullName ?? [jo.firstName, jo.lastName].filter(Boolean).join(' '),
+    flat.fullName ??
+      flat.FullName ??
+      (joName || cleanText(jo.fullName ?? jo.FullName ?? jo.customerName ?? jo.applicantName)),
     'Valued Subscriber'
   )
   const accountNumber = cleanText(
-    flat.accountNo ?? flat.accountNumber ?? flat.AccountNo ?? jo.accountNo,
+    flat.accountNo ?? flat.accountNumber ?? flat.AccountNo ?? jo.accountNo ?? jo.AccountNo,
     'N/A'
   )
-  const username = cleanText(flat.username ?? flat.name ?? jo.username, 'N/A')
-  const plan = cleanText(flat.plan ?? flat.Plan ?? jo.choosePlan ?? jo.planId, 'SwitchFiber Internet Plan')
+  const username = cleanText(
+    flat.username ?? flat.name ?? jo.username ?? jo.Username,
+    'N/A'
+  )
+  const plan = cleanText(
+    flat.plan ??
+      flat.Plan ??
+      jo.choosePlan ??
+      jo.ChoosePlan ??
+      jo.planName ??
+      jo.PlanName ??
+      jo.planId ??
+      jo.PlanId,
+    'SwitchFiber Internet Plan'
+  )
   const accountBalance = formatMoneyForEmail(flat.accountBalance ?? flat.AccountBalance ?? 0)
-  const barangay = cleanText(flat.barangay ?? flat.Barangay ?? jo.barangay, 'your area')
-  const city = cleanText(flat.city ?? flat.City ?? jo.city, 'your area')
+  const barangay = cleanText(flat.barangay ?? flat.Barangay ?? jo.barangay ?? jo.Barangay, 'your area')
+  const city = cleanText(flat.city ?? flat.City ?? jo.city ?? jo.City, 'your area')
 
   return {
     fullName,
@@ -323,6 +428,22 @@ export function formatEmailTimestamp(utcValue) {
     hour: 'numeric',
     minute: '2-digit'
   })
+}
+
+export function formatEmailProviderLabel(provider) {
+  const raw = cleanText(provider, 'Smtp')
+  const lower = raw.toLowerCase()
+  if (lower === 'smtp') return 'Gmail SMTP'
+  if (
+    lower === 'azureemail' ||
+    lower === 'azure' ||
+    lower === 'acs' ||
+    lower === 'azurecommunicationservices'
+  ) {
+    return 'Azure Email'
+  }
+  if (lower === 'resend') return 'Resend'
+  return raw
 }
 
 export function unwrapApiPayload(res) {

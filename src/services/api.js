@@ -354,7 +354,7 @@ apiClient.interceptors.response.use((response) => {
     return Promise.reject(timeoutError)
   }
   
-  if (error.response?.status === 401) {
+  if (error.response?.status === 401 && !error.config?.skipAuthRedirect) {
     console.warn('Unauthorized access - cleaning session and redirecting')
     localStorage.removeItem('token')
     localStorage.removeItem('user')

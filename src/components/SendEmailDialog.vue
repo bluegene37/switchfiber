@@ -64,7 +64,7 @@
       <!-- Loading & Gateway Readiness Notices -->
       <div v-if="loadingContext" class="small text-secondary py-1">
         <i class="pi pi-spin pi-spinner me-1.5" aria-hidden="true"></i>
-        Loading email settings and subscriber history...
+        Loading email settings and {{ isJobOrderMode ? 'job order' : 'subscriber' }} history...
       </div>
 
       <div
@@ -94,13 +94,16 @@
       </div>
 
       <div
-        v-else-if="hasStagingAllowlistOnly"
+        v-else-if="hasStagingAllowlistOnly || hasStagingManualOverride"
         class="alert alert-warning py-2 px-3 mb-0 small d-flex flex-column gap-1.5"
         role="status"
       >
         <div class="d-flex align-items-start gap-2">
           <i class="pi pi-shield mt-0.5 flex-shrink-0" aria-hidden="true"></i>
-          <span v-if="allowedRecipients.length > 0">
+          <span v-if="hasStagingManualOverride">
+            <strong>Staging Test Mode:</strong> Automatic emails and one-click sends still block unlisted customer addresses. In this popup, type any email address(es) separated by commas (up to {{ maxManualRecipients }}) to test, or click to add a preset test email (never saved to the {{ isJobOrderMode ? 'job order' : 'subscriber' }} record):
+          </span>
+          <span v-else-if="allowedRecipients.length > 0">
             <strong>Staging Allowlist Active:</strong> Original customer emails are blocked from sending. Enter an allowed test email below:
           </span>
           <span v-else>
@@ -298,7 +301,12 @@
               Recipient Email <span class="text-danger" aria-hidden="true">*</span>
             </label>
             <span :id="recipientHintId" class="text-secondary" style="font-size: 0.74rem;">
-              Format: you@example.com. Select a detected email chip or type another address.
+              <template v-if="allowMultipleRecipients">
+                Separate multiple test emails with commas (e.g. you@example.com, team@example.com). Customer emails are not auto-filled in Staging.
+              </template>
+              <template v-else>
+                Format: you@example.com. Select a detected email chip or type another address.
+              </template>
             </span>
 
             <div v-if="emailCandidates.length > 0" class="d-flex flex-wrap align-items-center gap-1.5">
@@ -307,12 +315,16 @@
                 :key="cand.key"
                 type="button"
                 class="btn btn-sm py-0.5 px-2 rounded-pill d-inline-flex align-items-center gap-1"
-                :class="isCandidateSelected(cand.email)
-                  ? 'btn-primary'
-                  : (cand.isInternal ? 'btn-outline-warning' : 'btn-outline-secondary')"
+                :class="[
+                  isCandidateSelected(cand.email)
+                    ? 'btn-primary'
+                    : (cand.isInternal ? 'btn-outline-warning' : 'btn-outline-secondary'),
+                  { 'opacity-75': isOnFileCandidateDisabled(cand.email) }
+                ]"
                 style="font-size: 0.73rem;"
-                :disabled="sending"
-                @click="selectRecipientCandidate(cand.email)"
+                :disabled="sending || isOnFileCandidateDisabled(cand.email)"
+                :title="isOnFileCandidateDisabled(cand.email) ? 'Customer email on file — disabled for one-click selection in Staging' : undefined"
+                @click="!isOnFileCandidateDisabled(cand.email) && selectRecipientCandidate(cand.email)"
               >
                 <span>{{ cand.label }}:</span>
                 <span class="fw-semibold">{{ cand.email }}</span>
@@ -323,14 +335,14 @@
               :id="recipientInputId"
               ref="recipientInputRef"
               v-model="recipientEmail"
-              type="email"
+              :type="allowMultipleRecipients ? 'text' : 'email'"
               inputmode="email"
               autocomplete="email"
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
               required
-              placeholder="customer@example.com"
+              :placeholder="allowMultipleRecipients ? 'admin1@example.com, admin2@example.com' : 'customer@example.com'"
               class="w-100 p-inputtext-sm"
               :disabled="sending"
               :invalid="Boolean(recipientError || isRecipientBlockedByAllowlist)"
@@ -346,6 +358,15 @@
             >
               <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
               <span>This is an internal <code>@switchfiber.ph</code> address (staff/agent). Verify before sending to a customer.</span>
+            </div>
+
+            <div
+              v-if="matchedOnFileRecipients.length > 0 && !recipientError"
+              class="small text-warning-emphasis d-flex align-items-start gap-1.5"
+              role="status"
+            >
+              <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+              <span>Staging notice: {{ matchedOnFileRecipients.join(', ') }} matches the customer email on file. Make sure you only send to your own test inbox.</span>
             </div>
 
             <div
@@ -373,7 +394,7 @@
               Optional Note (Included above the contract email message)
             </label>
             <span :id="contractNoteHintId" class="text-secondary" style="font-size: 0.74rem;">
-              Optional short note for the subscriber (max 1,000 characters).
+              Optional short note for the recipient (max 1,000 characters).
             </span>
             <Textarea
               :id="contractNoteId"
@@ -441,7 +462,12 @@
             Recipient Email <span class="text-danger" aria-hidden="true">*</span>
           </label>
           <span :id="recipientHintId" class="text-secondary" style="font-size: 0.74rem;">
-            Format: you@example.com. Select a detected email chip or type another address.
+            <template v-if="allowMultipleRecipients">
+              Separate multiple test emails with commas (e.g. you@example.com, team@example.com). Customer emails are not auto-filled in Staging.
+            </template>
+            <template v-else>
+              Format: you@example.com. Select a detected email chip or type another address.
+            </template>
           </span>
 
           <div v-if="emailCandidates.length > 0" class="d-flex flex-wrap align-items-center gap-1.5">
@@ -450,12 +476,16 @@
               :key="cand.key"
               type="button"
               class="btn btn-sm py-0.5 px-2 rounded-pill d-inline-flex align-items-center gap-1"
-              :class="isCandidateSelected(cand.email)
-                ? 'btn-primary'
-                : (cand.isInternal ? 'btn-outline-warning' : 'btn-outline-secondary')"
+              :class="[
+                isCandidateSelected(cand.email)
+                  ? 'btn-primary'
+                  : (cand.isInternal ? 'btn-outline-warning' : 'btn-outline-secondary'),
+                { 'opacity-75': isOnFileCandidateDisabled(cand.email) }
+              ]"
               style="font-size: 0.73rem;"
-              :disabled="sending"
-              @click="selectRecipientCandidate(cand.email)"
+              :disabled="sending || isOnFileCandidateDisabled(cand.email)"
+              :title="isOnFileCandidateDisabled(cand.email) ? 'Customer email on file — disabled for one-click selection in Staging' : undefined"
+              @click="!isOnFileCandidateDisabled(cand.email) && selectRecipientCandidate(cand.email)"
             >
               <span>{{ cand.label }}:</span>
               <span class="fw-semibold">{{ cand.email }}</span>
@@ -466,14 +496,14 @@
             :id="recipientInputId"
             ref="recipientInputRef"
             v-model="recipientEmail"
-            type="email"
+            :type="allowMultipleRecipients ? 'text' : 'email'"
             inputmode="email"
             autocomplete="email"
             autocorrect="off"
             autocapitalize="none"
             spellcheck="false"
             required
-            placeholder="customer@example.com"
+            :placeholder="allowMultipleRecipients ? 'admin1@example.com, admin2@example.com' : 'customer@example.com'"
             class="w-100 p-inputtext-sm"
             :disabled="sending"
             :invalid="Boolean(recipientError || isRecipientBlockedByAllowlist)"
@@ -489,6 +519,15 @@
           >
             <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
             <span>This is an internal <code>@switchfiber.ph</code> address (staff/agent). Verify before sending to a customer.</span>
+          </div>
+
+          <div
+            v-if="matchedOnFileRecipients.length > 0 && !recipientError"
+            class="small text-warning-emphasis d-flex align-items-start gap-1.5"
+            role="status"
+          >
+            <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+            <span>Staging notice: {{ matchedOnFileRecipients.join(', ') }} matches the customer email on file. Make sure you only send to your own test inbox.</span>
           </div>
 
           <div
@@ -718,7 +757,7 @@
           Loading email history...
         </div>
         <div v-else-if="logs.length === 0" class="small text-secondary fst-italic py-1">
-          No emails logged yet for this subscriber.
+          No emails logged yet for this {{ isJobOrderMode ? 'job order' : 'subscriber' }}.
         </div>
         <div v-else class="d-flex flex-column gap-1.5" style="max-height: 240px; overflow-y: auto;">
           <div
@@ -811,7 +850,7 @@
               <div class="d-flex flex-wrap gap-3">
                 <span v-if="log.fromEmail"><strong>From:</strong> {{ log.fromEmail }}</span>
                 <span v-if="log.effectiveRecipient"><strong>Effective To:</strong> {{ log.effectiveRecipient }}</span>
-                <span v-if="log.provider"><strong>Provider:</strong> {{ log.provider }}</span>
+                <span v-if="log.provider"><strong>Provider:</strong> {{ formatEmailProviderLabel(log.provider) }}</span>
                 <span><strong>Sent By:</strong> {{ log.sentByName || log.sentByEmail || log.source }}</span>
               </div>
               <div v-if="log.attachmentName">
@@ -875,12 +914,14 @@ import {
   SUBSCRIBER_EMAIL_PRESETS,
   buildSubscriberEmailVariables,
   extractSubscriberEmailCandidates,
+  formatEmailProviderLabel,
   formatEmailTimestamp,
   isEmailBlockedByAllowlist,
   isInternalSwitchFiberEmail,
   isValidEmailAddress,
   normalizeAllowedRecipients,
   parseContractLinkStatus,
+  parseRecipientEmailList,
   pickDefaultSubscriberEmail,
   renderEmailTemplate,
   unwrapApiBlob,
@@ -889,6 +930,7 @@ import {
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
+  entityType: { type: String, default: 'SUBSCRIBER' },
   record: { type: Object, default: null }
 })
 
@@ -965,14 +1007,65 @@ const historyFilterOptions = [
   { label: 'Customer', value: 'CUSTOMER' }
 ]
 
+const isJobOrderMode = computed(() =>
+  String(props.entityType || 'SUBSCRIBER').trim().toUpperCase() === 'JOB_ORDER'
+)
+
+const resolvedEntityType = computed(() =>
+  isJobOrderMode.value ? 'JOB_ORDER' : 'SUBSCRIBER'
+)
+
+const cleanOptionalValue = (value) => {
+  if (value === null || value === undefined) return ''
+  const trimmed = String(value).trim()
+  if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'undefined') {
+    return ''
+  }
+  return trimmed
+}
+
+const normalizeJobOrderForDialog = (rec) => {
+  if (!rec || typeof rec !== 'object') return null
+  const rawId = rec.id ?? rec.Id ?? rec.ID
+  const numId = Number(rawId)
+  const resolvedId = Number.isFinite(numId) && numId > 0 ? numId : (cleanOptionalValue(rawId) || null)
+  if (!resolvedId) return null
+
+  return {
+    ...rec,
+    id: resolvedId,
+    status: cleanOptionalValue(rec.status ?? rec.Status),
+    applicationId: cleanOptionalValue(rec.applicationId ?? rec.ApplicationId),
+    accountNo: cleanOptionalValue(rec.accountNo ?? rec.AccountNo ?? rec.accountNumber ?? rec.AccountNumber),
+    contractLink: cleanOptionalValue(rec.contractLink ?? rec.ContractLink),
+    applicantEmailAddress: cleanOptionalValue(rec.applicantEmailAddress ?? rec.ApplicantEmailAddress),
+    emailAddress: cleanOptionalValue(rec.emailAddress ?? rec.EmailAddress),
+    firstName: cleanOptionalValue(rec.firstName ?? rec.FirstName),
+    middleInitial: cleanOptionalValue(rec.middleInitial ?? rec.MiddleInitial),
+    lastName: cleanOptionalValue(rec.lastName ?? rec.LastName),
+    choosePlan: cleanOptionalValue(rec.choosePlan ?? rec.ChoosePlan ?? rec.planName ?? rec.PlanName),
+    planId: cleanOptionalValue(rec.planId ?? rec.PlanId),
+    username: cleanOptionalValue(rec.username ?? rec.Username),
+    barangay: cleanOptionalValue(rec.barangay ?? rec.Barangay),
+    city: cleanOptionalValue(rec.city ?? rec.City),
+    dateInstalled: rec.dateInstalled ?? rec.DateInstalled ?? null,
+    installationDate: rec.installationDate ?? rec.InstallationDate ?? null,
+    endTimeStamp: rec.endTimeStamp ?? rec.EndTimeStamp ?? null
+  }
+}
+
 const normalizedRecord = computed(() => {
   const rec = props.record
   if (!rec || typeof rec !== 'object') return {}
+  if (isJobOrderMode.value) return rec
   return (rec.radiusUser || rec.billingDetails) ? normalizeRadiusUserRow(rec) : rec
 })
 
 const entityId = computed(() => {
   const rec = normalizedRecord.value
+  if (isJobOrderMode.value) {
+    return String(rec.id ?? rec.Id ?? rec.ID ?? '').trim()
+  }
   return String(rec.id ?? rec.Id ?? rec.ID ?? rec.accountNo ?? '').trim()
 })
 
@@ -983,56 +1076,105 @@ const accountNumber = computed(() => {
 
 const customerDisplayName = computed(() => {
   const rec = normalizedRecord.value
+  if (isJobOrderMode.value) {
+    const joined = [
+      cleanOptionalValue(rec.firstName ?? rec.FirstName),
+      cleanOptionalValue(rec.middleInitial ?? rec.MiddleInitial),
+      cleanOptionalValue(rec.lastName ?? rec.LastName)
+    ].filter(Boolean).join(' ')
+    if (joined) return joined
+    const named = cleanOptionalValue(rec.fullName ?? rec.FullName ?? rec.customerName ?? rec.applicantName)
+    if (named) return named
+    return entityId.value ? `Job Order #${entityId.value}` : 'Job Order'
+  }
   return String(rec.fullName ?? rec.FullName ?? rec.name ?? rec.username ?? 'Subscriber').trim() || 'Subscriber'
 })
 
 const recordPlan = computed(() => {
   const rec = normalizedRecord.value
-  return String(rec.plan ?? rec.Plan ?? '').trim()
+  return cleanOptionalValue(
+    rec.plan ?? rec.Plan ?? rec.choosePlan ?? rec.ChoosePlan ?? rec.planName ?? rec.PlanName
+  )
 })
 
 const recordBillingStatus = computed(() => {
+  if (isJobOrderMode.value) return ''
   const rec = normalizedRecord.value
   return String(rec.billingStatus ?? rec.BillingStatus ?? rec.group ?? '').trim()
 })
 
-const dialogHeader = computed(() =>
-  accountNumber.value ? `Email & Contract — ${accountNumber.value}` : 'Email & Contract — Subscriber'
-)
+const dialogHeader = computed(() => {
+  if (isJobOrderMode.value) {
+    return entityId.value ? `Email & Contract — JO #${entityId.value}` : 'Email & Contract — Job Order'
+  }
+  return accountNumber.value ? `Email & Contract — ${accountNumber.value}` : 'Email & Contract — Subscriber'
+})
 
 const gatewayModeLabel = computed(() => {
   if (!emailStatus.value) return ''
   if (!emailStatus.value.enabled) return 'Disabled'
-  const provider = String(emailStatus.value.provider || 'Smtp')
-  if (provider.toLowerCase() === 'smtp') return 'Live (Gmail SMTP)'
-  return `Live (${provider})`
+  return `Live (${formatEmailProviderLabel(emailStatus.value.provider)})`
 })
 
 const allowedRecipients = computed(() =>
   normalizeAllowedRecipients(emailStatus.value?.allowedRecipients)
 )
 
+const hasStagingManualOverride = computed(() =>
+  Boolean(emailStatus.value?.allowManualRecipientOverride)
+)
+
+const allowMultipleRecipients = computed(() => hasStagingManualOverride.value)
+
+const maxManualRecipients = computed(() =>
+  Math.max(1, Number(emailStatus.value?.maxManualRecipients) || 10)
+)
+
 const hasStagingAllowlistOnly = computed(() =>
   Boolean(emailStatus.value?.hasRecipientAllowlist && !emailStatus.value?.hasRedirectOverride)
 )
 
+const parsedRecipientInfo = computed(() =>
+  parseRecipientEmailList(recipientEmail.value, {
+    allowMultiple: allowMultipleRecipients.value,
+    maxCount: maxManualRecipients.value
+  })
+)
+
 const isRecipientBlockedByAllowlist = computed(() =>
   hasStagingAllowlistOnly.value &&
+  !hasStagingManualOverride.value &&
   Boolean(recipientEmail.value.trim()) &&
   isEmailBlockedByAllowlist(recipientEmail.value, emailStatus.value)
 )
 
 const isEmailSendingDisabled = computed(() =>
-  Boolean((emailStatus.value && !emailStatus.value.enabled) || isRecipientBlockedByAllowlist.value)
+  Boolean(loadingContext.value || (emailStatus.value && !emailStatus.value.enabled) || isRecipientBlockedByAllowlist.value)
 )
 
 const emailCandidates = computed(() =>
-  extractSubscriberEmailCandidates(normalizedRecord.value, linkedJobOrder.value)
+  extractSubscriberEmailCandidates(isJobOrderMode.value ? null : normalizedRecord.value, linkedJobOrder.value)
 )
 
 const isInternalRecipientSelected = computed(() =>
-  isInternalSwitchFiberEmail(recipientEmail.value)
+  parsedRecipientInfo.value.emails.some(isInternalSwitchFiberEmail)
 )
+
+const isAllowedPresetEmail = (email) =>
+  allowedRecipients.value.some(a => a.toLowerCase() === String(email || '').trim().toLowerCase())
+
+const isOnFileCandidateDisabled = (email) =>
+  hasStagingManualOverride.value && !isAllowedPresetEmail(email)
+
+const matchedOnFileRecipients = computed(() => {
+  if (!hasStagingManualOverride.value) return []
+  const onFile = new Set(
+    emailCandidates.value
+      .map(c => c.email.toLowerCase())
+      .filter(e => !isAllowedPresetEmail(e))
+  )
+  return parsedRecipientInfo.value.emails.filter(e => onFile.has(e.toLowerCase()))
+})
 
 const isJoContractEligible = computed(() =>
   Boolean(linkedJobOrder.value && isJobOrderContractEligible(linkedJobOrder.value))
@@ -1102,15 +1244,41 @@ const selectedPresetObj = computed(() =>
 )
 
 const templateVariables = computed(() =>
-  buildSubscriberEmailVariables(normalizedRecord.value, linkedJobOrder.value)
+  buildSubscriberEmailVariables(isJobOrderMode.value ? null : normalizedRecord.value, linkedJobOrder.value)
 )
 
-const isCandidateSelected = (email) =>
-  recipientEmail.value.trim().toLowerCase() === String(email || '').trim().toLowerCase()
+const isCandidateSelected = (email) => {
+  const target = String(email || '').trim().toLowerCase()
+  if (!target) return false
+  if (allowMultipleRecipients.value) {
+    return parsedRecipientInfo.value.emails.some(addr => addr.toLowerCase() === target)
+  }
+  return recipientEmail.value.trim().toLowerCase() === target
+}
 
 const selectRecipientCandidate = (email) => {
   recipientEdited.value = true
-  recipientEmail.value = email
+  if (allowMultipleRecipients.value) {
+    const target = String(email || '').trim()
+    const targetLower = target.toLowerCase()
+    const currentTokens = recipientEmail.value
+      .split(',')
+      .map(part => part.trim())
+      .filter(Boolean)
+    const alreadyPresent = currentTokens.some(part => part.toLowerCase() === targetLower)
+    if (alreadyPresent) {
+      recipientEmail.value = currentTokens
+        .filter(part => part.toLowerCase() !== targetLower)
+        .join(', ')
+    } else {
+      if (parsedRecipientInfo.value.emails.length < maxManualRecipients.value) {
+        currentTokens.push(target)
+      }
+      recipientEmail.value = currentTokens.join(', ')
+    }
+  } else {
+    recipientEmail.value = email
+  }
   recipientError.value = ''
   submitError.value = ''
 }
@@ -1123,18 +1291,51 @@ const validateRecipient = ({ showErrors = true } = {}) => {
     }
     return false
   }
-  if (!isValidEmailAddress(trimmed)) {
+
+  const parsed = parseRecipientEmailList(trimmed, {
+    allowMultiple: allowMultipleRecipients.value,
+    maxCount: maxManualRecipients.value
+  })
+
+  if (parsed.hasDisallowedSeparator) {
     if (showErrors) {
-      recipientError.value = 'Enter an email address in the format you@example.com.'
+      recipientError.value = allowMultipleRecipients.value
+        ? 'Separate multiple email addresses with commas only (no semicolons or line breaks).'
+        : 'Enter an email address in the format you@example.com.'
     }
     return false
   }
-  if (hasStagingAllowlistOnly.value && isEmailBlockedByAllowlist(trimmed, emailStatus.value)) {
+
+  if (parsed.emails.length === 0 && parsed.invalid.length === 0) {
+    if (showErrors) {
+      recipientError.value = 'Enter a recipient email address (e.g. customer@example.com).'
+    }
+    return false
+  }
+
+  if (parsed.invalid.length > 0) {
+    if (showErrors) {
+      recipientError.value = allowMultipleRecipients.value
+        ? `Invalid email address: ${parsed.invalid[0]}. Separate multiple addresses with commas.`
+        : 'Enter an email address in the format you@example.com.'
+    }
+    return false
+  }
+
+  if (parsed.tooMany) {
+    if (showErrors) {
+      recipientError.value = `Enter at most ${maxManualRecipients.value} comma-separated email addresses.`
+    }
+    return false
+  }
+
+  if (hasStagingAllowlistOnly.value && !hasStagingManualOverride.value && isEmailBlockedByAllowlist(trimmed, emailStatus.value)) {
     if (showErrors) {
       recipientError.value = 'Blocked in Staging. Enter or pick an allowed test email address.'
     }
     return false
   }
+
   recipientError.value = ''
   return true
 }
@@ -1319,7 +1520,7 @@ const loadEmailHistory = async ({ reset = true, seq = loadSeq } = {}) => {
     pageSize: 20
   }
   if (entityId.value) {
-    params.entityType = 'SUBSCRIBER'
+    params.entityType = resolvedEntityType.value
     params.entityId = entityId.value
   }
   if (accountNumber.value) {
@@ -1390,9 +1591,7 @@ const initializeDialog = async () => {
   recipientEdited.value = false
   recipientBlurred.value = false
   recipientError.value = ''
-  recipientEmail.value = pickDefaultSubscriberEmail(
-    extractSubscriberEmailCandidates(normalizedRecord.value, null)
-  )
+  recipientEmail.value = ''
 
   contractNote.value = ''
   contractNoteError.value = ''
@@ -1413,31 +1612,44 @@ const initializeDialog = async () => {
   expandedLogIds.value = []
 
   loadingContext.value = true
-  loadingJobOrder.value = true
+  loadingJobOrder.value = !isJobOrderMode.value
 
   try {
-    const [statusRes, joRes] = await Promise.allSettled([
-      EmailService.getStatus(),
-      findJobOrderForSubscriber(normalizedRecord.value, {
-        fetchJobOrdersPaged: (p) => JobOrderService.getJobOrdersPaged(p, { cancelOnNavigate: false })
-      })
-    ])
+    if (isJobOrderMode.value) {
+      linkedJobOrder.value = normalizeJobOrderForDialog(normalizedRecord.value)
+      const [statusRes] = await Promise.allSettled([EmailService.getStatus()])
 
-    if (currentSeq !== loadSeq) return
+      if (currentSeq !== loadSeq) return
 
-    if (statusRes.status === 'fulfilled') {
-      emailStatus.value = unwrapApiPayload(statusRes.value)
-    }
+      if (statusRes.status === 'fulfilled') {
+        emailStatus.value = unwrapApiPayload(statusRes.value)
+      }
 
-    if (joRes.status === 'fulfilled') {
-      linkedJobOrder.value = joRes.value?.jobOrder || null
-      if (!recipientEdited.value && !recipientEmail.value) {
-        recipientEmail.value = pickDefaultSubscriberEmail(
-          extractSubscriberEmailCandidates(normalizedRecord.value, linkedJobOrder.value)
-        )
+      if (!recipientEdited.value && !recipientEmail.value && !hasStagingManualOverride.value && statusRes.status === 'fulfilled') {
+        recipientEmail.value = pickDefaultSubscriberEmail(emailCandidates.value)
       }
     } else {
-      joLookupError.value = joRes.reason?.message || 'Unable to look up linked Job Order.'
+      const [statusRes, joRes] = await Promise.allSettled([
+        EmailService.getStatus(),
+        findJobOrderForSubscriber(normalizedRecord.value, {
+          fetchJobOrdersPaged: (p) => JobOrderService.getJobOrdersPaged(p, { cancelOnNavigate: false })
+        })
+      ])
+
+      if (currentSeq !== loadSeq) return
+
+      if (statusRes.status === 'fulfilled') {
+        emailStatus.value = unwrapApiPayload(statusRes.value)
+      }
+
+      if (joRes.status === 'fulfilled') {
+        linkedJobOrder.value = joRes.value?.jobOrder || null
+        if (!recipientEdited.value && !recipientEmail.value && !hasStagingManualOverride.value && statusRes.status === 'fulfilled') {
+          recipientEmail.value = pickDefaultSubscriberEmail(emailCandidates.value)
+        }
+      } else {
+        joLookupError.value = joRes.reason?.message || 'Unable to look up linked Job Order.'
+      }
     }
   } finally {
     if (currentSeq === loadSeq) {
@@ -1452,7 +1664,7 @@ const initializeDialog = async () => {
 }
 
 watch(
-  () => [props.visible, props.record],
+  () => [props.visible, props.record, props.entityType],
   ([isVisible]) => {
     if (isVisible && props.record) {
       initializeDialog()
@@ -1535,7 +1747,9 @@ const handleSendContract = async () => {
   try {
     const raw = await EmailService.sendContract({
       jobOrderId: linkedJobOrder.value.id,
-      toEmail: recipientEmail.value.trim(),
+      toEmail: allowMultipleRecipients.value
+        ? parsedRecipientInfo.value.emails.join(', ')
+        : recipientEmail.value.trim(),
       accountNumber: accountNumber.value || null,
       entityId: entityId.value || null,
       note: contractNote.value.trim() || null,
@@ -1556,7 +1770,7 @@ const handleSendContract = async () => {
           : `Subscription Agreement PDF sent to ${res.recipientEmail || recipientEmail.value.trim()}.`,
         life: 5000
       })
-      emit('sent', res)
+      emit('sent', { ...res, jobOrderId: linkedJobOrder.value?.id ?? null })
     } else if (res.skippedReason) {
       submitError.value = res.skippedReason
       toast.add({
@@ -1618,12 +1832,14 @@ const handleSendCustomerEmail = async () => {
   sending.value = true
   try {
     const raw = await EmailService.sendEmail({
-      entityType: 'SUBSCRIBER',
+      entityType: resolvedEntityType.value,
       entityId: entityId.value || null,
       accountNumber: accountNumber.value || null,
       jobOrderId: linkedJobOrder.value?.id ?? null,
       recipientName: customerDisplayName.value,
-      toEmail: recipientEmail.value.trim(),
+      toEmail: allowMultipleRecipients.value
+        ? parsedRecipientInfo.value.emails.join(', ')
+        : recipientEmail.value.trim(),
       subject: subject.value.trim(),
       message: messageText.value.trim(),
       attachContract: Boolean(attachContract.value && linkedJobOrder.value?.id),
@@ -1646,7 +1862,7 @@ const handleSendCustomerEmail = async () => {
           : `Email sent to ${res.recipientEmail || recipientEmail.value.trim()}.`,
         life: 5000
       })
-      emit('sent', res)
+      emit('sent', { ...res, jobOrderId: linkedJobOrder.value?.id ?? null })
     } else if (res.skippedReason) {
       submitError.value = res.skippedReason
       toast.add({

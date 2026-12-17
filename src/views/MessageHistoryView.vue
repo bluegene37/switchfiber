@@ -75,7 +75,7 @@
             v-else-if="emailStatus?.hasRecipientAllowlist"
             class="badge rounded-pill bg-warning bg-opacity-15 text-warning-emphasis px-2.5 py-1.5"
           >
-            Email Allowlist Active
+            {{ emailAllowlistBadgeLabel }}
           </span>
           <span
             v-if="emailStatus"
@@ -372,7 +372,7 @@
                 >
                   {{ slotProps.data.triggerMode === 'AUTO' ? 'Auto' : 'Manual' }}
                 </span>
-                <span v-if="slotProps.data.provider" class="text-secondary">{{ slotProps.data.provider }}</span>
+                <span v-if="slotProps.data.provider" class="text-secondary">{{ formatEmailProviderLabel(slotProps.data.provider) }}</span>
               </div>
             </div>
           </template>
@@ -687,7 +687,11 @@
 
           <div class="col-sm-6">
             <div class="text-secondary" style="font-size: 0.74rem;">Provider</div>
-            <div class="fw-medium text-body">{{ detailDialog.item.provider || '-' }}</div>
+            <div class="fw-medium text-body">
+              {{ detailDialog.channel === 'email'
+                ? (detailDialog.item.provider ? formatEmailProviderLabel(detailDialog.item.provider) : '-')
+                : (detailDialog.item.provider || '-') }}
+            </div>
           </div>
 
           <div class="col-sm-6">
@@ -747,7 +751,7 @@ import Dialog from 'primevue/dialog'
 import Select from 'primevue/select'
 import { EmailService } from '../services/email'
 import { SmsService } from '../services/sms'
-import { EMAIL_CATEGORY_LABELS, unwrapApiPayload } from '../utils/emailHelpers'
+import { EMAIL_CATEGORY_LABELS, formatEmailProviderLabel, unwrapApiPayload } from '../utils/emailHelpers'
 import {
   EMAIL_STATUS_FILTER_OPTIONS,
   SMS_STATUS_FILTER_OPTIONS,
@@ -839,9 +843,14 @@ const emailCategoryOptions = [
 const emailGatewayLabel = computed(() => {
   if (!emailStatus.value) return ''
   if (!emailStatus.value.enabled) return 'Email: Disabled'
-  const provider = String(emailStatus.value.provider || 'Smtp')
-  return provider.toLowerCase() === 'smtp' ? 'Email: Live (Gmail SMTP)' : `Email: Live (${provider})`
+  return `Email: Live (${formatEmailProviderLabel(emailStatus.value.provider)})`
 })
+
+const emailAllowlistBadgeLabel = computed(() =>
+  emailStatus.value?.allowManualRecipientOverride
+    ? 'Email Allowlist (Popup Test Enabled)'
+    : 'Email Allowlist Active'
+)
 
 const smsGatewayLabel = computed(() => {
   if (!smsStatus.value) return ''

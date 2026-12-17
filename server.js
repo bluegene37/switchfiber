@@ -270,6 +270,7 @@ const FORWARDED_HEADER_MAP = [
   ['x-actor-email', 'X-Actor-Email'],
   ['x-actor-id', 'X-Actor-Id'],
   ['x-app-source', 'X-App-Source'],
+  ['x-settings-token', 'X-Settings-Token'],
   ['if-none-match', 'If-None-Match'],
   ['if-modified-since', 'If-Modified-Since']
 ]

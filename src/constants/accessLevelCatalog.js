@@ -75,6 +75,15 @@ export const ACCESS_LEVEL_CATALOG = [
     description: 'Full system control with unrestricted access to all modules, settings, and user management.'
   },
   {
+    id: null,
+    code: 'admin',
+    shortCode: 'ADM1',
+    codeAliases: ['ADM', 'ADMINISTRATOR'],
+    name: 'Admin',
+    aliases: ['Admin', 'Administrator'],
+    description: 'Administrative role with access to system operations and integration configuration.'
+  },
+  {
     id: 4,
     code: 'developer',
     shortCode: 'DEV1',
@@ -234,7 +243,9 @@ const ACCESS_LEVEL_LOOKUP = new Map()
 
 // Populate lookup map with id, code, shortCode, aliases, and name
 ACCESS_LEVEL_CATALOG.forEach(entry => {
-  ACCESS_LEVEL_LOOKUP.set(String(entry.id), entry)
+  if (entry.id !== null && entry.id !== undefined) {
+    ACCESS_LEVEL_LOOKUP.set(String(entry.id), entry)
+  }
   ACCESS_LEVEL_LOOKUP.set(normalizeAccessLevelKey(entry.code), entry)
   ACCESS_LEVEL_LOOKUP.set(normalizeAccessLevelKey(entry.shortCode), entry)
   ACCESS_LEVEL_LOOKUP.set(normalizeAccessLevelKey(entry.name), entry)
@@ -273,7 +284,7 @@ export const getAccessLevelCatalogEntry = (itemOrNameOrCodeOrId) => {
 
   // If already an object with id, shortCode, or name
   if (typeof itemOrNameOrCodeOrId === 'object') {
-    const directCode = itemOrNameOrCodeOrId.shortCode || itemOrNameOrCodeOrId.code
+    const directCode = itemOrNameOrCodeOrId.shortCode || itemOrNameOrCodeOrId.ShortCode || itemOrNameOrCodeOrId.code || itemOrNameOrCodeOrId.Code
     if (directCode && ACCESS_LEVEL_LOOKUP.has(normalizeAccessLevelKey(directCode))) {
       return ACCESS_LEVEL_LOOKUP.get(normalizeAccessLevelKey(directCode))
     }
@@ -282,6 +293,10 @@ export const getAccessLevelCatalogEntry = (itemOrNameOrCodeOrId) => {
       const stripped = stripAccessLevelCodeFromName(name)
       const found = ACCESS_LEVEL_LOOKUP.get(normalizeAccessLevelKey(stripped)) || ACCESS_LEVEL_LOOKUP.get(normalizeAccessLevelKey(name))
       if (found) return found
+      const extracted = extractAccessLevelCode(name)
+      if (extracted && ACCESS_LEVEL_LOOKUP.has(normalizeAccessLevelKey(extracted))) {
+        return ACCESS_LEVEL_LOOKUP.get(normalizeAccessLevelKey(extracted))
+      }
     }
     const id = itemOrNameOrCodeOrId.id || itemOrNameOrCodeOrId.accesslevel_id || itemOrNameOrCodeOrId.accessLevelId
     if (id && ACCESS_LEVEL_LOOKUP.has(String(id))) {
@@ -445,4 +460,12 @@ export const hasAccessLevel = (targetUserOrLevel, ...allowedCodes) => {
  */
 export const isSuperAdminAccessLevel = (targetUserOrLevel) => {
   return hasAccessLevel(targetUserOrLevel, 'SA1', 'super_admin')
+}
+
+export const isAdminAccessLevel = (targetUserOrLevel) => {
+  return hasAccessLevel(targetUserOrLevel, 'ADM1', 'admin')
+}
+
+export const isAdminOrSuperAdminAccessLevel = (targetUserOrLevel) => {
+  return isSuperAdminAccessLevel(targetUserOrLevel) || isAdminAccessLevel(targetUserOrLevel)
 }
