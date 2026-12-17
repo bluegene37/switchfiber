@@ -358,7 +358,7 @@
 
             <div class="small text-secondary d-flex align-items-start gap-2 pt-1">
               <i class="pi pi-info-circle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
-              <span>Note: Legacy API v1 emails (password reset and web portal registration notifications) still read the server file configuration.</span>
+              <span>Note: These settings apply to Job Order emails (auto-send on Completed/Activated and Email &amp; Contract popup) and the Subscriber email popup. Service Order emails (v2), legacy API v1 emails, and host email services still read the server file configuration.</span>
             </div>
           </div>
 

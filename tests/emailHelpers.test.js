@@ -330,3 +330,70 @@ describe('emailHelpers manual recipient override & comma-separated list parsing'
     assert.ok(historySrc.includes('allowManualRecipientOverride'))
   })
 })
+
+describe('Job Order Email & Contract popup wiring & Settings scope', () => {
+  test('extractSubscriberEmailCandidates(null, jo) classifies JO applicant vs internal staff emails', () => {
+    const jo = {
+      id: 42,
+      applicantEmailAddress: 'applicant@gmail.com',
+      emailAddress: 'tech@switchfiber.ph'
+    }
+    const candidates = extractSubscriberEmailCandidates(null, jo)
+    assert.equal(candidates.length, 2)
+    assert.deepEqual(
+      candidates.map(c => ({ key: c.key, label: c.label, isInternal: c.isInternal })),
+      [
+        { key: 'joApplicant', label: 'JO Applicant Email', isInternal: false },
+        { key: 'joEmail', label: 'JO Email (Staff)', isInternal: true }
+      ]
+    )
+    assert.equal(pickDefaultSubscriberEmail(candidates), 'applicant@gmail.com')
+
+    const staffOnly = extractSubscriberEmailCandidates(null, {
+      id: 43,
+      emailAddress: 'installer@switchfiber.ph'
+    })
+    assert.equal(pickDefaultSubscriberEmail(staffOnly), '')
+  })
+
+  test('buildSubscriberEmailVariables(null, jo) resolves middleInitial and PascalCase JO fields', () => {
+    const vars = buildSubscriberEmailVariables(null, {
+      FirstName: 'Maria',
+      MiddleInitial: 'C.',
+      LastName: 'Santos',
+      AccountNo: '20260042',
+      Username: 'msantos',
+      ChoosePlan: 'SwitchFiber 1500',
+      Barangay: 'San Roque',
+      City: 'Antipolo'
+    })
+    assert.equal(vars.fullName, 'Maria C. Santos')
+    assert.equal(vars.accountNumber, '20260042')
+    assert.equal(vars.username, 'msantos')
+    assert.equal(vars.plan, 'SwitchFiber 1500')
+    assert.equal(vars.barangay, 'San Roque')
+    assert.equal(vars.city, 'Antipolo')
+  })
+
+  test('DynamicApiTable.vue wires JO Email & Contract row button, 304px width, entityType prop, and popup route', () => {
+    const tableSrc = readRepo('src/components/DynamicApiTable.vue')
+    assert.ok(tableSrc.includes('v-if="isRadiusUserEndpoint || isJobOrderEndpoint"'))
+    assert.ok(tableSrc.includes("isJobOrderEndpoint ? '304px'"))
+    assert.ok(tableSrc.includes(':entity-type="emailDialog.entityType"'))
+    assert.ok(tableSrc.includes('@sent="onEmailDialogSent"'))
+    assert.ok(tableSrc.includes("openSendEmailDialog(recordWithId, 'JOB_ORDER')"))
+  })
+
+  test('SendEmailDialog.vue supports JOB_ORDER mode and CommunicationSettingsPanel clarifies SO v2 scope', () => {
+    const dialogSrc = readRepo('src/components/SendEmailDialog.vue')
+    assert.ok(dialogSrc.includes('isJobOrderMode'))
+    assert.ok(dialogSrc.includes('resolvedEntityType'))
+    assert.ok(dialogSrc.includes('normalizeJobOrderForDialog'))
+    assert.ok(
+      dialogSrc.includes('extractSubscriberEmailCandidates(isJobOrderMode.value ? null : normalizedRecord.value, linkedJobOrder.value)')
+    )
+
+    const panelSrc = readRepo('src/components/CommunicationSettingsPanel.vue')
+    assert.ok(panelSrc.includes('Service Order emails (v2)'))
+  })
+})

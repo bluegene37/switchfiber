@@ -64,7 +64,7 @@
       <!-- Loading & Gateway Readiness Notices -->
       <div v-if="loadingContext" class="small text-secondary py-1">
         <i class="pi pi-spin pi-spinner me-1.5" aria-hidden="true"></i>
-        Loading email settings and subscriber history...
+        Loading email settings and {{ isJobOrderMode ? 'job order' : 'subscriber' }} history...
       </div>
 
       <div
@@ -101,7 +101,7 @@
         <div class="d-flex align-items-start gap-2">
           <i class="pi pi-shield mt-0.5 flex-shrink-0" aria-hidden="true"></i>
           <span v-if="hasStagingManualOverride">
-            <strong>Staging Test Mode:</strong> Automatic emails and one-click sends still block unlisted customer addresses. In this popup, type any email address(es) separated by commas (up to {{ maxManualRecipients }}) to test, or click to add a preset test email (never saved to the subscriber record):
+            <strong>Staging Test Mode:</strong> Automatic emails and one-click sends still block unlisted customer addresses. In this popup, type any email address(es) separated by commas (up to {{ maxManualRecipients }}) to test, or click to add a preset test email (never saved to the {{ isJobOrderMode ? 'job order' : 'subscriber' }} record):
           </span>
           <span v-else-if="allowedRecipients.length > 0">
             <strong>Staging Allowlist Active:</strong> Original customer emails are blocked from sending. Enter an allowed test email below:
@@ -394,7 +394,7 @@
               Optional Note (Included above the contract email message)
             </label>
             <span :id="contractNoteHintId" class="text-secondary" style="font-size: 0.74rem;">
-              Optional short note for the subscriber (max 1,000 characters).
+              Optional short note for the recipient (max 1,000 characters).
             </span>
             <Textarea
               :id="contractNoteId"
@@ -757,7 +757,7 @@
           Loading email history...
         </div>
         <div v-else-if="logs.length === 0" class="small text-secondary fst-italic py-1">
-          No emails logged yet for this subscriber.
+          No emails logged yet for this {{ isJobOrderMode ? 'job order' : 'subscriber' }}.
         </div>
         <div v-else class="d-flex flex-column gap-1.5" style="max-height: 240px; overflow-y: auto;">
           <div
@@ -930,6 +930,7 @@ import {
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
+  entityType: { type: String, default: 'SUBSCRIBER' },
   record: { type: Object, default: null }
 })
 
@@ -1006,14 +1007,65 @@ const historyFilterOptions = [
   { label: 'Customer', value: 'CUSTOMER' }
 ]
 
+const isJobOrderMode = computed(() =>
+  String(props.entityType || 'SUBSCRIBER').trim().toUpperCase() === 'JOB_ORDER'
+)
+
+const resolvedEntityType = computed(() =>
+  isJobOrderMode.value ? 'JOB_ORDER' : 'SUBSCRIBER'
+)
+
+const cleanOptionalValue = (value) => {
+  if (value === null || value === undefined) return ''
+  const trimmed = String(value).trim()
+  if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'undefined') {
+    return ''
+  }
+  return trimmed
+}
+
+const normalizeJobOrderForDialog = (rec) => {
+  if (!rec || typeof rec !== 'object') return null
+  const rawId = rec.id ?? rec.Id ?? rec.ID
+  const numId = Number(rawId)
+  const resolvedId = Number.isFinite(numId) && numId > 0 ? numId : (cleanOptionalValue(rawId) || null)
+  if (!resolvedId) return null
+
+  return {
+    ...rec,
+    id: resolvedId,
+    status: cleanOptionalValue(rec.status ?? rec.Status),
+    applicationId: cleanOptionalValue(rec.applicationId ?? rec.ApplicationId),
+    accountNo: cleanOptionalValue(rec.accountNo ?? rec.AccountNo ?? rec.accountNumber ?? rec.AccountNumber),
+    contractLink: cleanOptionalValue(rec.contractLink ?? rec.ContractLink),
+    applicantEmailAddress: cleanOptionalValue(rec.applicantEmailAddress ?? rec.ApplicantEmailAddress),
+    emailAddress: cleanOptionalValue(rec.emailAddress ?? rec.EmailAddress),
+    firstName: cleanOptionalValue(rec.firstName ?? rec.FirstName),
+    middleInitial: cleanOptionalValue(rec.middleInitial ?? rec.MiddleInitial),
+    lastName: cleanOptionalValue(rec.lastName ?? rec.LastName),
+    choosePlan: cleanOptionalValue(rec.choosePlan ?? rec.ChoosePlan ?? rec.planName ?? rec.PlanName),
+    planId: cleanOptionalValue(rec.planId ?? rec.PlanId),
+    username: cleanOptionalValue(rec.username ?? rec.Username),
+    barangay: cleanOptionalValue(rec.barangay ?? rec.Barangay),
+    city: cleanOptionalValue(rec.city ?? rec.City),
+    dateInstalled: rec.dateInstalled ?? rec.DateInstalled ?? null,
+    installationDate: rec.installationDate ?? rec.InstallationDate ?? null,
+    endTimeStamp: rec.endTimeStamp ?? rec.EndTimeStamp ?? null
+  }
+}
+
 const normalizedRecord = computed(() => {
   const rec = props.record
   if (!rec || typeof rec !== 'object') return {}
+  if (isJobOrderMode.value) return rec
   return (rec.radiusUser || rec.billingDetails) ? normalizeRadiusUserRow(rec) : rec
 })
 
 const entityId = computed(() => {
   const rec = normalizedRecord.value
+  if (isJobOrderMode.value) {
+    return String(rec.id ?? rec.Id ?? rec.ID ?? '').trim()
+  }
   return String(rec.id ?? rec.Id ?? rec.ID ?? rec.accountNo ?? '').trim()
 })
 
@@ -1024,22 +1076,39 @@ const accountNumber = computed(() => {
 
 const customerDisplayName = computed(() => {
   const rec = normalizedRecord.value
+  if (isJobOrderMode.value) {
+    const joined = [
+      cleanOptionalValue(rec.firstName ?? rec.FirstName),
+      cleanOptionalValue(rec.middleInitial ?? rec.MiddleInitial),
+      cleanOptionalValue(rec.lastName ?? rec.LastName)
+    ].filter(Boolean).join(' ')
+    if (joined) return joined
+    const named = cleanOptionalValue(rec.fullName ?? rec.FullName ?? rec.customerName ?? rec.applicantName)
+    if (named) return named
+    return entityId.value ? `Job Order #${entityId.value}` : 'Job Order'
+  }
   return String(rec.fullName ?? rec.FullName ?? rec.name ?? rec.username ?? 'Subscriber').trim() || 'Subscriber'
 })
 
 const recordPlan = computed(() => {
   const rec = normalizedRecord.value
-  return String(rec.plan ?? rec.Plan ?? '').trim()
+  return cleanOptionalValue(
+    rec.plan ?? rec.Plan ?? rec.choosePlan ?? rec.ChoosePlan ?? rec.planName ?? rec.PlanName
+  )
 })
 
 const recordBillingStatus = computed(() => {
+  if (isJobOrderMode.value) return ''
   const rec = normalizedRecord.value
   return String(rec.billingStatus ?? rec.BillingStatus ?? rec.group ?? '').trim()
 })
 
-const dialogHeader = computed(() =>
-  accountNumber.value ? `Email & Contract — ${accountNumber.value}` : 'Email & Contract — Subscriber'
-)
+const dialogHeader = computed(() => {
+  if (isJobOrderMode.value) {
+    return entityId.value ? `Email & Contract — JO #${entityId.value}` : 'Email & Contract — Job Order'
+  }
+  return accountNumber.value ? `Email & Contract — ${accountNumber.value}` : 'Email & Contract — Subscriber'
+})
 
 const gatewayModeLabel = computed(() => {
   if (!emailStatus.value) return ''
@@ -1084,7 +1153,7 @@ const isEmailSendingDisabled = computed(() =>
 )
 
 const emailCandidates = computed(() =>
-  extractSubscriberEmailCandidates(normalizedRecord.value, linkedJobOrder.value)
+  extractSubscriberEmailCandidates(isJobOrderMode.value ? null : normalizedRecord.value, linkedJobOrder.value)
 )
 
 const isInternalRecipientSelected = computed(() =>
@@ -1175,7 +1244,7 @@ const selectedPresetObj = computed(() =>
 )
 
 const templateVariables = computed(() =>
-  buildSubscriberEmailVariables(normalizedRecord.value, linkedJobOrder.value)
+  buildSubscriberEmailVariables(isJobOrderMode.value ? null : normalizedRecord.value, linkedJobOrder.value)
 )
 
 const isCandidateSelected = (email) => {
@@ -1451,7 +1520,7 @@ const loadEmailHistory = async ({ reset = true, seq = loadSeq } = {}) => {
     pageSize: 20
   }
   if (entityId.value) {
-    params.entityType = 'SUBSCRIBER'
+    params.entityType = resolvedEntityType.value
     params.entityId = entityId.value
   }
   if (accountNumber.value) {
@@ -1543,31 +1612,44 @@ const initializeDialog = async () => {
   expandedLogIds.value = []
 
   loadingContext.value = true
-  loadingJobOrder.value = true
+  loadingJobOrder.value = !isJobOrderMode.value
 
   try {
-    const [statusRes, joRes] = await Promise.allSettled([
-      EmailService.getStatus(),
-      findJobOrderForSubscriber(normalizedRecord.value, {
-        fetchJobOrdersPaged: (p) => JobOrderService.getJobOrdersPaged(p, { cancelOnNavigate: false })
-      })
-    ])
+    if (isJobOrderMode.value) {
+      linkedJobOrder.value = normalizeJobOrderForDialog(normalizedRecord.value)
+      const [statusRes] = await Promise.allSettled([EmailService.getStatus()])
 
-    if (currentSeq !== loadSeq) return
+      if (currentSeq !== loadSeq) return
 
-    if (statusRes.status === 'fulfilled') {
-      emailStatus.value = unwrapApiPayload(statusRes.value)
-    }
+      if (statusRes.status === 'fulfilled') {
+        emailStatus.value = unwrapApiPayload(statusRes.value)
+      }
 
-    if (joRes.status === 'fulfilled') {
-      linkedJobOrder.value = joRes.value?.jobOrder || null
       if (!recipientEdited.value && !recipientEmail.value && !hasStagingManualOverride.value && statusRes.status === 'fulfilled') {
-        recipientEmail.value = pickDefaultSubscriberEmail(
-          extractSubscriberEmailCandidates(normalizedRecord.value, linkedJobOrder.value)
-        )
+        recipientEmail.value = pickDefaultSubscriberEmail(emailCandidates.value)
       }
     } else {
-      joLookupError.value = joRes.reason?.message || 'Unable to look up linked Job Order.'
+      const [statusRes, joRes] = await Promise.allSettled([
+        EmailService.getStatus(),
+        findJobOrderForSubscriber(normalizedRecord.value, {
+          fetchJobOrdersPaged: (p) => JobOrderService.getJobOrdersPaged(p, { cancelOnNavigate: false })
+        })
+      ])
+
+      if (currentSeq !== loadSeq) return
+
+      if (statusRes.status === 'fulfilled') {
+        emailStatus.value = unwrapApiPayload(statusRes.value)
+      }
+
+      if (joRes.status === 'fulfilled') {
+        linkedJobOrder.value = joRes.value?.jobOrder || null
+        if (!recipientEdited.value && !recipientEmail.value && !hasStagingManualOverride.value && statusRes.status === 'fulfilled') {
+          recipientEmail.value = pickDefaultSubscriberEmail(emailCandidates.value)
+        }
+      } else {
+        joLookupError.value = joRes.reason?.message || 'Unable to look up linked Job Order.'
+      }
     }
   } finally {
     if (currentSeq === loadSeq) {
@@ -1582,7 +1664,7 @@ const initializeDialog = async () => {
 }
 
 watch(
-  () => [props.visible, props.record],
+  () => [props.visible, props.record, props.entityType],
   ([isVisible]) => {
     if (isVisible && props.record) {
       initializeDialog()
@@ -1688,7 +1770,7 @@ const handleSendContract = async () => {
           : `Subscription Agreement PDF sent to ${res.recipientEmail || recipientEmail.value.trim()}.`,
         life: 5000
       })
-      emit('sent', res)
+      emit('sent', { ...res, jobOrderId: linkedJobOrder.value?.id ?? null })
     } else if (res.skippedReason) {
       submitError.value = res.skippedReason
       toast.add({
@@ -1750,7 +1832,7 @@ const handleSendCustomerEmail = async () => {
   sending.value = true
   try {
     const raw = await EmailService.sendEmail({
-      entityType: 'SUBSCRIBER',
+      entityType: resolvedEntityType.value,
       entityId: entityId.value || null,
       accountNumber: accountNumber.value || null,
       jobOrderId: linkedJobOrder.value?.id ?? null,
@@ -1780,7 +1862,7 @@ const handleSendCustomerEmail = async () => {
           : `Email sent to ${res.recipientEmail || recipientEmail.value.trim()}.`,
         life: 5000
       })
-      emit('sent', res)
+      emit('sent', { ...res, jobOrderId: linkedJobOrder.value?.id ?? null })
     } else if (res.skippedReason) {
       submitError.value = res.skippedReason
       toast.add({

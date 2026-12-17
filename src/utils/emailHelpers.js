@@ -353,19 +353,40 @@ export function buildSubscriberEmailVariables(subscriber, jobOrder = null) {
     : {}
   const jo = jobOrder && typeof jobOrder === 'object' ? jobOrder : {}
 
+  const joName = [
+    cleanText(jo.firstName ?? jo.FirstName),
+    cleanText(jo.middleInitial ?? jo.MiddleInitial),
+    cleanText(jo.lastName ?? jo.LastName)
+  ].filter(Boolean).join(' ')
+
   const fullName = cleanText(
-    flat.fullName ?? flat.FullName ?? [jo.firstName, jo.lastName].filter(Boolean).join(' '),
+    flat.fullName ??
+      flat.FullName ??
+      (joName || cleanText(jo.fullName ?? jo.FullName ?? jo.customerName ?? jo.applicantName)),
     'Valued Subscriber'
   )
   const accountNumber = cleanText(
-    flat.accountNo ?? flat.accountNumber ?? flat.AccountNo ?? jo.accountNo,
+    flat.accountNo ?? flat.accountNumber ?? flat.AccountNo ?? jo.accountNo ?? jo.AccountNo,
     'N/A'
   )
-  const username = cleanText(flat.username ?? flat.name ?? jo.username, 'N/A')
-  const plan = cleanText(flat.plan ?? flat.Plan ?? jo.choosePlan ?? jo.planId, 'SwitchFiber Internet Plan')
+  const username = cleanText(
+    flat.username ?? flat.name ?? jo.username ?? jo.Username,
+    'N/A'
+  )
+  const plan = cleanText(
+    flat.plan ??
+      flat.Plan ??
+      jo.choosePlan ??
+      jo.ChoosePlan ??
+      jo.planName ??
+      jo.PlanName ??
+      jo.planId ??
+      jo.PlanId,
+    'SwitchFiber Internet Plan'
+  )
   const accountBalance = formatMoneyForEmail(flat.accountBalance ?? flat.AccountBalance ?? 0)
-  const barangay = cleanText(flat.barangay ?? flat.Barangay ?? jo.barangay, 'your area')
-  const city = cleanText(flat.city ?? flat.City ?? jo.city, 'your area')
+  const barangay = cleanText(flat.barangay ?? flat.Barangay ?? jo.barangay ?? jo.Barangay, 'your area')
+  const city = cleanText(flat.city ?? flat.City ?? jo.city ?? jo.City, 'your area')
 
   return {
     fullName,
