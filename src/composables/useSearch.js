@@ -2,7 +2,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTheme } from './useTheme'
 import { menuCodeForPath } from '../constants/menuCatalog'
-import { canAccess } from './usePermissions'
+import { canAccess, usePermissions } from './usePermissions'
 // import { ApplicationService } from '../services/applications'
 // import { JobOrderService } from '../services/jobOrders'
 // Gene - Dec, 12, 2026: use v2 search endpoints for Applications and JobOrders in global search
@@ -17,6 +17,7 @@ const MAX_RECENT_ITEMS = 5
 export function useSearch() {
   const router = useRouter()
   const { toggleTheme, isDark } = useTheme()
+  const { canManageIntegrations } = usePermissions()
 
   const searchQuery = ref('')
   const isSearchOpen = ref(false)
@@ -71,7 +72,8 @@ export function useSearch() {
     { id: 'nav-api-viewer', category: 'Navigation', title: 'API Data Viewer', subtitle: 'Inspect raw JSON endpoints & API tables', icon: 'pi pi-database', route: '/data-viewer' },
     { id: 'nav-models', category: 'Navigation', title: 'Models', subtitle: 'Table columns, data types, & required fields', icon: 'pi pi-table', route: '/models' },
     { id: 'nav-api-services', category: 'Navigation', title: 'API Services', subtitle: 'Configure, toggle, & monitor API microservices', icon: 'pi pi-server', route: '/api-management/services' },
-    { id: 'nav-settings', category: 'Navigation', title: 'Settings', subtitle: 'Account settings & preference management', icon: 'pi pi-cog', route: '/settings' }
+    { id: 'nav-settings', category: 'Navigation', title: 'Settings', subtitle: 'Account settings & preference management', icon: 'pi pi-cog', route: '/settings' },
+    { id: 'nav-settings-sms', category: 'Navigation', title: 'Text / SMS Settings (iTexMo)', subtitle: 'Configure iTexMo, Semaphore, M360 & turn Text/SMS on or off', icon: 'pi pi-comment', route: '/settings?section=sms', requiresIntegrationsAdmin: true }
   ]
 
   // 2. System Quick Actions
@@ -153,6 +155,9 @@ export function useSearch() {
   // sidebar and the route guard.
   const permittedNavigationItems = computed(() =>
     navigationItems.filter(item => {
+      if (item.requiresIntegrationsAdmin && !canManageIntegrations.value) {
+        return false
+      }
       const code = menuCodeForPath(item.route)
       return !code || canAccess(code)
     })

@@ -41,6 +41,17 @@
         </div>
 
         <Button
+          v-if="canManageIntegrations"
+          type="button"
+          icon="pi pi-cog"
+          label="Text / SMS Settings"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="router.push('/settings?section=sms')"
+        />
+
+        <Button
           v-if="activeTab === 'templates'"
           type="button"
           icon="pi pi-plus"
@@ -722,6 +733,7 @@
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePermissions } from '../composables/usePermissions'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
@@ -741,6 +753,7 @@ import {
 } from '../utils/smsHelpers'
 
 const router = useRouter()
+const { canManageIntegrations } = usePermissions()
 const toast = useToast()
 
 const activeTab = ref('templates')

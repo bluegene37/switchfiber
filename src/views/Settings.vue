@@ -271,11 +271,35 @@
               :class="{ 'bg-primary text-white fw-bold': activeSection === 'integrations' }"
             >
               <div class="d-flex align-items-center gap-3">
-                <i class="pi pi-key fs-5"></i>
-                <span>Email &amp; SMS Integrations</span>
+                <i class="pi pi-envelope fs-5"></i>
+                <span>Email Integrations</span>
               </div>
               <div class="d-flex align-items-center gap-2">
                 <span v-if="isApiDown" class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">Offline</span>
+                <i class="pi pi-chevron-right small"></i>
+              </div>
+            </button>
+
+            <button
+              v-if="canManageIntegrations"
+              @click="activeSection = 'sms-settings'"
+              class="list-group-item list-group-item-action d-flex align-items-center justify-content-between p-3 border-0"
+              :class="{ 'bg-primary text-white fw-bold': activeSection === 'sms-settings' }"
+            >
+              <div class="d-flex align-items-center gap-3">
+                <i class="pi pi-comment fs-5"></i>
+                <span>Text / SMS Settings</span>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <span v-if="isApiDown" class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">Offline</span>
+                <span
+                  v-else
+                  class="badge rounded-pill px-2 py-0.5"
+                  :class="activeSection === 'sms-settings' ? 'bg-white text-primary' : 'bg-primary bg-opacity-10 text-primary'"
+                  style="font-size: 0.68rem;"
+                >
+                  iTexMo
+                </span>
                 <i class="pi pi-chevron-right small"></i>
               </div>
             </button>
@@ -1416,9 +1440,12 @@
           </div>
         </div>
 
-        <!-- 5. Email & SMS Integrations (Super Admin & Admin only) -->
-        <div v-else-if="activeSection === 'integrations' && canManageIntegrations">
-          <CommunicationSettingsPanel />
+        <!-- 5. Email & Text / SMS Integrations (Super Admin & Admin only) -->
+        <div v-else-if="(activeSection === 'integrations' || activeSection === 'sms-settings') && canManageIntegrations">
+          <CommunicationSettingsPanel
+            :initial-channel="activeSection === 'sms-settings' ? 'sms' : 'email'"
+            @update:channel="onCommunicationChannelChange"
+          />
         </div>
 
       </div>
@@ -1672,6 +1699,7 @@ const toast = useToast()
 // import { ref, computed, onMounted, watch, nextTick } from 'vue'
 // Gene - Dec, 11, 2026: add onUnmounted and developer server/DB diagnostic imports
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useAppConfigStore } from '../stores/appConfig'
 import { useTheme } from '../composables/useTheme'
@@ -1770,7 +1798,27 @@ const handleRetryConnection = async () => {
   }
 }
 
-const activeSection = ref(canAccessTheme.value ? 'theme' : (isApiDown.value ? 'system' : 'profile'))
+const route = useRoute()
+const resolveRequestedSettingsSection = (query) => {
+  if (!canManageIntegrations.value) return null
+  const sec = String(query?.section || '').trim().toLowerCase()
+  const ch = String(query?.channel || '').trim().toLowerCase()
+  if (sec === 'sms' || sec === 'sms-settings' || (sec === 'integrations' && ch === 'sms')) {
+    return 'sms-settings'
+  }
+  if (sec === 'integrations' || sec === 'email' || sec === 'email-settings') {
+    return 'integrations'
+  }
+  return null
+}
+
+const initialRequestedSection = resolveRequestedSettingsSection(route.query)
+const activeSection = ref(initialRequestedSection || (canAccessTheme.value ? 'theme' : (isApiDown.value ? 'system' : 'profile')))
+
+const onCommunicationChannelChange = (channel) => {
+  if (!canManageIntegrations.value) return
+  activeSection.value = channel === 'sms' ? 'sms-settings' : 'integrations'
+}
 
 watch(canAccessTheme, (allowed) => {
   if (!allowed && activeSection.value === 'theme') {
@@ -1778,10 +1826,24 @@ watch(canAccessTheme, (allowed) => {
   }
 })
 watch(canManageIntegrations, (allowed) => {
-  if (!allowed && activeSection.value === 'integrations') {
+  if (!allowed && (activeSection.value === 'integrations' || activeSection.value === 'sms-settings')) {
     activeSection.value = canAccessTheme.value ? 'theme' : (isApiDown.value ? 'system' : 'profile')
+    return
+  }
+  const requested = resolveRequestedSettingsSection(route.query)
+  if (requested) {
+    activeSection.value = requested
   }
 })
+watch(
+  () => route.query,
+  (nextQuery) => {
+    const requested = resolveRequestedSettingsSection(nextQuery)
+    if (requested) {
+      activeSection.value = requested
+    }
+  }
+)
 const user = computed(() => authStore.user)
 
 // const apiUrl = ref(import.meta.env.VITE_API_URL || 'https://103.249.198.50:8090')
