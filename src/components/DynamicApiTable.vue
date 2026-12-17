@@ -5270,9 +5270,15 @@
           </div>
 
           <template v-if="isSectionBodyExpanded('view', sec)">
-            <!-- Specialized Materials & Items Table for View Modal -->
+          <!-- Specialized Materials & Items Table for View Modal -->
           <div v-if="sec.key === 'items'" class="w-100">
-            <div v-if="viewMaterialsList.length > 0" class="table-responsive rounded-3 border overflow-hidden">
+            <OrderInventoryPanel
+              v-if="(isJobOrderEndpoint || isServiceOrderEndpoint) && (viewFormData?.id ?? viewFormData?.Id)"
+              :entity-type="isJobOrderEndpoint ? 'JOB_ORDER' : 'SERVICE_ORDER'"
+              :entity-id="viewFormData?.id ?? viewFormData?.Id"
+              :legacy-materials="viewMaterialsList"
+            />
+            <div v-else-if="viewMaterialsList.length > 0" class="table-responsive rounded-3 border overflow-hidden">
               <table class="table table-sm table-hover mb-0">
                 <thead class="bg-body-tertiary">
                   <tr class="small text-secondary fw-semibold">
@@ -9552,6 +9558,7 @@ import defaultCities from '../../public/data/philippines/cities.json'
 import ImageDropzone from './ImageDropzone.vue'
 import CoordinatePicker from './CoordinatePicker.vue'
 import ExifPanel from './ExifPanel.vue'
+import OrderInventoryPanel from './OrderInventoryPanel.vue'
 import { parseCoordinates } from '../services/lcpNapLocations'
 import { reverseGeocode, geocodeAddress, buildAddressQueries } from '../services/geocoding'
 // import { downloadImage, openImageInNewTab } from '../utils/imageActions'

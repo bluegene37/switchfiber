@@ -521,7 +521,12 @@ const runFetch = async () => {
               }
             }
 
-            if (isDevOrAdmin || hasSiblingAccess || !belongsToParent) {
+            const hasInventoryRoleOrLegacy = code.startsWith('inventory.') && (
+              hasRole('WIO1', 'warehouse_inventory_officer', 'ADM1', 'admin', 'NOC1', 'FPE1', 'ACO1') ||
+              ['file-maintenance.inventory-category', 'file-maintenance.inventory-item', 'file-maintenance.inventory-logs'].some(c => allowed.has(c))
+            )
+
+            if (isDevOrAdmin || hasSiblingAccess || !belongsToParent || hasInventoryRoleOrLegacy) {
               allowed.add(code)
               if (shortCode) allowed.add(shortCode)
             }

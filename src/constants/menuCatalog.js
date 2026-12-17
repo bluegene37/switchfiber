@@ -592,6 +592,88 @@ export const MENU_CATALOG = [
     ]
   },
   {
+    code: 'inventory',
+    shortCode: 'INVMG1',
+    codeAliases: ['INVENTORY', 'WAREHOUSE', 'INV_MGMT'],
+    name: 'Inventory',
+    aliases: ['Inventory', 'Warehouse Inventory', 'Stock Management', 'Materials Inventory'],
+    icon: 'pi-warehouse',
+    children: [
+      {
+        code: 'inventory.dashboard',
+        shortCode: 'INVD1',
+        codeAliases: ['INV_DASHBOARD', 'INVENTORY_DASHBOARD'],
+        name: 'Overview & Alerts',
+        aliases: ['Overview & Alerts', 'Inventory Dashboard', 'Inventory Overview'],
+        path: '/inventory/dashboard',
+        icon: 'pi-chart-bar'
+      },
+      {
+        code: 'inventory.items',
+        shortCode: 'INVI1',
+        codeAliases: ['INV_CATALOG', 'MASTER_CATALOG'],
+        name: 'Master Catalog',
+        aliases: ['Master Catalog', 'Inventory Catalog', 'Stock Items'],
+        path: '/inventory/items',
+        icon: 'pi-box'
+      },
+      {
+        code: 'inventory.operations',
+        shortCode: 'INVO1',
+        codeAliases: ['INV_OPS', 'WAREHOUSE_OPERATIONS'],
+        name: 'Warehouse Operations',
+        aliases: ['Warehouse Operations', 'Stock In', 'Issue to Team', 'Cycle Count'],
+        path: '/inventory/operations',
+        icon: 'pi-arrow-right-arrow-left'
+      },
+      {
+        code: 'inventory.serialized',
+        shortCode: 'INVS1',
+        codeAliases: ['INV_SERIALS', 'MODEM_SERIALS'],
+        name: 'Modem & ONT Serials',
+        aliases: ['Modem & ONT Serials', 'Serialized Units', 'Serial Tracking'],
+        path: '/inventory/serialized',
+        icon: 'pi-barcode'
+      },
+      {
+        code: 'inventory.borrowed',
+        shortCode: 'INVB1',
+        codeAliases: ['INV_BORROWED', 'BORROWED_TOOLS'],
+        name: 'Borrowed Tools',
+        aliases: ['Borrowed Tools', 'Borrowed Logs', 'Tool Custody'],
+        path: '/inventory/borrowed',
+        icon: 'pi-wrench'
+      },
+      {
+        code: 'inventory.defective',
+        shortCode: 'INVF1',
+        codeAliases: ['INV_DEFECTIVE', 'DEFECTIVE_RMA'],
+        name: 'Defective & RMA',
+        aliases: ['Defective & RMA', 'Defective Log', 'RMA'],
+        path: '/inventory/defective',
+        icon: 'pi-exclamation-triangle'
+      },
+      {
+        code: 'inventory.monitoring',
+        shortCode: 'INVM1',
+        codeAliases: ['INV_MONITORING', 'USAGE_VARIANCE'],
+        name: 'Usage & Variance',
+        aliases: ['Usage & Variance', 'Material Usage Ledger', 'Team Variance', 'Inventory Monitoring'],
+        path: '/inventory/monitoring',
+        icon: 'pi-chart-line'
+      },
+      {
+        code: 'inventory.setup',
+        shortCode: 'INVU1',
+        codeAliases: ['INV_SETUP', 'CATEGORIES_SUPPLIERS_KITS'],
+        name: 'Categories, Suppliers & Kits',
+        aliases: ['Categories, Suppliers & Kits', 'Suppliers', 'Material Kits', 'Inventory Setup'],
+        path: '/inventory/setup',
+        icon: 'pi-sliders-h'
+      }
+    ]
+  },
+  {
     code: 'file-maintenance',
     shortCode: 'FM1',
     codeAliases: ['FM', 'FILE_MAINTENANCE'],
@@ -1030,7 +1112,8 @@ const PATH_CODE_ALIASES = new Map([
   ['/message-history', 'communications.email-history'],
   ['/email-templates', 'communications.email-templates'],
   ['/sms-templates', 'communications.sms-templates'],
-  ['/text-templates', 'communications.sms-templates']
+  ['/text-templates', 'communications.sms-templates'],
+  ['/inventory', 'inventory']
 ])
 
 /**
