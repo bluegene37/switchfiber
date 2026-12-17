@@ -20,6 +20,18 @@ export const FIELD_SCOPE_OPTIONS = Object.freeze([
 
 export const UNIT_OPTIONS = Object.freeze(['PCS', 'METER', 'DRUM', 'PACK', 'ROLL', 'BOX', 'SET'])
 
+export const TRANSFER_TYPE_OPTIONS = Object.freeze([
+  { value: 'ISSUE_TO_TEAM', label: 'Issue to Team Van', severity: 'info' },
+  { value: 'SITE_OUT', label: 'Site / Project Out', severity: 'warn' },
+  { value: 'RETURN_TO_WAREHOUSE', label: 'Return from Team Van', severity: 'success' }
+])
+
+export const TRANSFER_STATUS_META = Object.freeze({
+  PENDING_RECEIPT: { label: 'Pending Tech Sign-Off', severity: 'warn' },
+  RECEIVED: { label: 'Received', severity: 'success' },
+  CANCELLED: { label: 'Cancelled', severity: 'danger' }
+})
+
 export function formatBaseAndStockQty(item) {
   if (!item) return '0'
   const base = Number(item.totalAvailableBase ?? item.qtyOnHandBase ?? 0)
@@ -105,6 +117,23 @@ export const InventoryV2Service = {
     return apiClient.post(`${BASE}/cycle-count`, payload, v2WriteConfig())
   },
 
+  // Materials Transfer Forms (MTF)
+  getTransfers(params = {}) {
+    return apiClient.get(`${BASE}/transfers`, { params: { fresh: true, ...params } })
+  },
+  getTransferById(idOrUid) {
+    return apiClient.get(`${BASE}/transfers/${encodeURIComponent(idOrUid)}`, { params: { fresh: true } })
+  },
+  createTransfer(payload) {
+    return apiClient.post(`${BASE}/transfers`, payload, v2WriteConfig())
+  },
+  acknowledgeTransfer(idOrUid, payload) {
+    return apiClient.post(`${BASE}/transfers/${encodeURIComponent(idOrUid)}/acknowledge`, payload, v2WriteConfig())
+  },
+  cancelTransfer(id, reason) {
+    return apiClient.post(`${BASE}/transfers/${id}/cancel`, { reason }, v2WriteConfig())
+  },
+
   // Serialized Units
   getSerializedUnits(params = {}) {
     return apiClient.get(`${BASE}/serialized`, { params: { fresh: true, ...params } })
@@ -159,6 +188,9 @@ export const InventoryV2Service = {
   },
 
   // Monitoring & Reports
+  getStockSummary(params = {}) {
+    return apiClient.get(`${BASE}/reports/stock-summary`, { params: { fresh: true, ...params } })
+  },
   getMovements(params = {}) {
     return apiClient.get(`${BASE}/movements`, { params: { fresh: true, ...params } })
   },

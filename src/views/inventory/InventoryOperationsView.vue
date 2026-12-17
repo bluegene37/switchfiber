@@ -3,9 +3,9 @@
     <!-- Header -->
     <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
       <div>
-        <h1 class="fs-3 fw-bold text-body mb-0">Warehouse Operations</h1>
+        <h1 class="fs-3 fw-bold text-body mb-0">Warehouse Operations &amp; Transfers</h1>
         <p class="small text-secondary mt-1 mb-0">
-          Receive supplier deliveries, issue kits and ONTs to field team vans, inspect pulled-out modems, and run cycle counts.
+          Receive supplier deliveries, issue Materials Transfer Forms (MTF) with Tech App sign-off, inspect pulled-out modems, and run cycle counts.
         </p>
       </div>
       <Button type="button" icon="pi pi-refresh" label="Reload Catalog" severity="secondary" outlined size="small" :loading="loading" @click="reload" />
@@ -15,9 +15,10 @@
       <Tabs v-model:value="activeTab">
         <TabList>
           <Tab value="stock-in">Stock IN (Supplier)</Tab>
-          <Tab value="issue">Issue to Team Van</Tab>
-          <Tab value="returns">Returns & Pullout Inspection ({{ pendingPullouts.length }})</Tab>
-          <Tab value="cycle">Cycle Count & Adjustment</Tab>
+          <Tab value="issue">Materials Transfer Form (MTF)</Tab>
+          <Tab value="transfers">MTF History ({{ pendingTransferCount }} pending)</Tab>
+          <Tab value="returns">Returns &amp; Pullout Inspection ({{ pendingPullouts.length }})</Tab>
+          <Tab value="cycle">Cycle Count &amp; Adjustment</Tab>
         </TabList>
 
         <TabPanels>
@@ -74,69 +75,217 @@
             </div>
           </TabPanel>
 
-          <!-- 2. Issue to Team Van -->
+          <!-- 2. Materials Transfer Form (MTF) Creation -->
           <TabPanel value="issue">
             <div class="row g-3 pt-2">
-              <div class="col-12 col-md-4">
-                <label class="form-label small fw-semibold">Target Field Team *</label>
-                <Select v-model="issueForm.teamId" :options="store.fieldTeams" optionLabel="name" optionValue="id" placeholder="Select Tech Team" class="w-100 p-inputtext-sm" @change="loadAvailableSerialsForTeamIssue" />
+              <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold">Transfer Type *</label>
+                <Select
+                  v-model="mtfForm.transferType"
+                  :options="TRANSFER_TYPE_OPTIONS"
+                  optionLabel="label"
+                  optionValue="value"
+                  class="w-100 p-inputtext-sm"
+                />
               </div>
+
+              <div v-if="mtfForm.transferType !== 'SITE_OUT'" class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">
+                  {{ mtfForm.transferType === 'RETURN_TO_WAREHOUSE' ? 'Source Field Team *' : 'Target Field Team *' }}
+                </label>
+                <Select
+                  v-model="mtfForm.teamId"
+                  :options="store.fieldTeams"
+                  optionLabel="name"
+                  optionValue="id"
+                  placeholder="Select Tech Team"
+                  class="w-100 p-inputtext-sm"
+                />
+              </div>
+
+              <div v-else class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Site / OSP Project Destination *</label>
+                <input
+                  v-model="mtfForm.destinationLabel"
+                  type="text"
+                  class="form-control form-control-sm"
+                  placeholder="e.g. Brgy. San Jose OSP Backbone Build"
+                />
+              </div>
+
+              <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold">Transfer Date *</label>
+                <input v-model="mtfForm.transferDate" type="date" class="form-control form-control-sm" />
+              </div>
+
+              <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold">Reference # (Optional)</label>
+                <input v-model="mtfForm.referenceNo" type="text" class="form-control form-control-sm font-monospace" placeholder="Auto (MTF-2026-####)" />
+              </div>
+
               <div class="col-12 col-md-4">
                 <label class="form-label small fw-semibold">Load Material Kit Preset</label>
                 <div class="d-flex gap-2">
                   <Select v-model="selectedKitId" :options="store.kits" optionLabel="name" optionValue="id" placeholder="Optional kit preset" class="flex-grow-1 p-inputtext-sm" />
-                  <Button type="button" label="Apply" size="small" outlined :disabled="!selectedKitId" @click="applyKitToIssue" />
+                  <Button type="button" label="Apply" size="small" outlined :disabled="!selectedKitId" @click="applyKitToMtf" />
                 </div>
               </div>
+
               <div class="col-12 col-md-4">
-                <label class="form-label small fw-semibold">Handover Reference / Remarks</label>
-                <input v-model="issueForm.remarks" type="text" class="form-control form-control-sm" placeholder="Morning dispatch restock" />
+                <label class="form-label small fw-semibold">Released By (Name)</label>
+                <input v-model="mtfForm.releasedByName" type="text" class="form-control form-control-sm" placeholder="Warehouse Custodian" />
+              </div>
+
+              <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">General Remarks</label>
+                <input v-model="mtfForm.remarks" type="text" class="form-control form-control-sm" placeholder="Morning dispatch / OSP rollout" />
+              </div>
+
+              <div v-if="mtfForm.transferType === 'ISSUE_TO_TEAM'" class="col-12 d-flex flex-wrap align-items-center gap-3 pt-1">
+                <div class="form-check form-switch mb-0">
+                  <input id="immediateReceiptToggle" v-model="mtfForm.immediateReceipt" class="form-check-input" type="checkbox" />
+                  <label class="form-check-label small fw-medium" for="immediateReceiptToggle">
+                    Immediate Receipt (signed on paper / in person instead of waiting for Tech App sign-off)
+                  </label>
+                </div>
+                <div v-if="mtfForm.immediateReceipt" style="min-width: 240px;">
+                  <input v-model="mtfForm.receivedByName" type="text" class="form-control form-control-sm" placeholder="Received By (Technician Name)" />
+                </div>
               </div>
             </div>
 
             <div class="mt-3 d-flex flex-column gap-2">
               <div class="d-flex justify-content-between align-items-center">
-                <h3 class="fs-6 fw-bold mb-0">Items to Issue from Main Warehouse</h3>
-                <Button type="button" icon="pi pi-plus" label="Add Line" size="small" outlined @click="addIssueLine" />
+                <h3 class="fs-6 fw-bold mb-0">
+                  Transfer Line Items ({{ mtfForm.transferType === 'RETURN_TO_WAREHOUSE' ? 'Team Van → Warehouse' : 'From Main Warehouse' }})
+                </h3>
+                <Button type="button" icon="pi pi-plus" label="Add Line" size="small" outlined @click="addMtfLine" />
               </div>
 
-              <div v-for="(line, idx) in issueForm.lines" :key="idx" class="border rounded-3 p-3 bg-body-tertiary">
+              <div v-for="(line, idx) in mtfForm.lines" :key="idx" class="border rounded-3 p-3 bg-body-tertiary">
                 <div class="row g-2 align-items-end">
-                  <div class="col-12 col-md-5">
-                    <label class="form-label small fw-medium mb-1">Item *</label>
+                  <div class="col-12 col-md-4">
+                    <label class="form-label small fw-medium mb-1">#{{ idx + 1 }} · Material / SKU *</label>
                     <Select v-model="line.itemId" :options="consumableAndCpeItems" optionLabel="displayName" optionValue="id" filter placeholder="Select item" class="w-100 p-inputtext-sm" @change="onLineItemPicked(line, 'consumeUnit')" />
                   </div>
-                  <div class="col-6 col-md-2">
-                    <label class="form-label small fw-medium mb-1">Qty *</label>
-                    <input v-model.number="line.quantity" type="number" min="0" step="0.01" class="form-control form-control-sm" />
+                  <div class="col-4 col-md-2">
+                    <label class="form-label small fw-medium mb-1">Requested Qty *</label>
+                    <input v-model.number="line.requestedQty" type="number" min="0" step="0.01" class="form-control form-control-sm" @input="syncIssuedWithRequested(line)" />
                   </div>
-                  <div class="col-6 col-md-2">
-                    <label class="form-label small fw-medium mb-1">Unit</label>
+                  <div class="col-4 col-md-2">
+                    <label class="form-label small fw-medium mb-1">Actual Issued *</label>
+                    <input v-model.number="line.actualIssuedQty" type="number" min="0" step="0.01" class="form-control form-control-sm" @input="line.issuedDirty = true" />
+                  </div>
+                  <div class="col-4 col-md-1">
+                    <label class="form-label small fw-medium mb-1">UOM</label>
                     <Select v-model="line.unit" :options="unitChoicesFor(line.itemId)" class="w-100 p-inputtext-sm" />
                   </div>
-                  <div class="col-12 col-md-3 d-flex align-items-center justify-content-between">
-                    <span class="small text-secondary" v-if="line.itemId">WH: {{ warehouseQtyText(line.itemId) }}</span>
-                    <Button v-if="issueForm.lines.length > 1" type="button" icon="pi pi-trash" severity="danger" text size="small" @click="issueForm.lines.splice(idx, 1)" />
+                  <div class="col-12 col-md-3 d-flex align-items-end gap-2">
+                    <div class="flex-grow-1">
+                      <label class="form-label small fw-medium mb-1">
+                        Remarks <span v-if="line.itemId" class="text-secondary">(WH: {{ warehouseQtyText(line.itemId) }})</span>
+                      </label>
+                      <input v-model="line.remarks" type="text" class="form-control form-control-sm" placeholder="Line notes" />
+                    </div>
+                    <Button v-if="mtfForm.lines.length > 1" type="button" icon="pi pi-trash" severity="danger" text size="small" @click="mtfForm.lines.splice(idx, 1)" />
                   </div>
                   <div v-if="isSerializedItem(line.itemId)" class="col-12 mt-2">
-                    <label class="form-label small fw-medium mb-1">Modem Serial Numbers (from Warehouse or scan list)</label>
+                    <label class="form-label small fw-medium mb-1">Modem / ONT Serial Numbers (one per line or comma-separated)</label>
                     <textarea v-model="line.serialText" rows="2" class="form-control form-control-sm font-monospace" placeholder="Enter serials separated by newline or comma"></textarea>
                   </div>
                 </div>
               </div>
 
-              <div class="d-flex justify-content-end mt-2">
-                <Button type="button" icon="pi pi-send" label="Issue to Team Van" :loading="submitting" @click="submitIssueToTeam" />
+              <div class="d-flex justify-content-end gap-2 mt-2">
+                <Button type="button" icon="pi pi-file-check" label="Create Materials Transfer Form & Open Slip" :loading="submitting" @click="submitMtfForm" />
               </div>
             </div>
           </TabPanel>
 
-          <!-- 3. Returns & Pullout Inspection -->
+          <!-- 3. Materials Transfer Form History -->
+          <TabPanel value="transfers">
+            <div class="d-flex flex-wrap align-items-center gap-2 py-2">
+              <div class="input-group input-group-sm" style="max-width: 280px;">
+                <span class="input-group-text bg-body border-end-0 text-secondary"><i class="pi pi-search"></i></span>
+                <input v-model="transferFilters.search" type="text" class="form-control border-start-0 shadow-none" placeholder="Search MTF #, team, site, receiver..." @keyup.enter="loadTransfers" />
+              </div>
+              <Select
+                v-model="transferFilters.status"
+                :options="MTF_STATUS_FILTER_OPTIONS"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="All Statuses"
+                showClear
+                class="p-inputtext-sm"
+                style="min-width: 190px;"
+                @change="loadTransfers"
+              />
+              <Select
+                v-model="transferFilters.transferType"
+                :options="TRANSFER_TYPE_OPTIONS"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="All Types"
+                showClear
+                class="p-inputtext-sm"
+                style="min-width: 190px;"
+                @change="loadTransfers"
+              />
+              <Button type="button" label="Apply" size="small" outlined @click="loadTransfers" />
+            </div>
+
+            <DataTable :value="transfers" :loading="loading" paginator :rows="20" rowHover class="p-datatable-sm small mt-2">
+              <template #empty>
+                <div class="text-center py-5 text-secondary">No Materials Transfer Forms match your filters.</div>
+              </template>
+              <Column field="referenceNo" header="Reference #" sortable>
+                <template #body="{ data }">
+                  <button type="button" class="btn btn-link btn-sm p-0 font-monospace fw-bold text-decoration-none" @click="openSlip(data.id)">
+                    {{ data.referenceNo }}
+                  </button>
+                </template>
+              </Column>
+              <Column field="transferDate" header="Date" sortable>
+                <template #body="{ data }">{{ formatDateOnly(data.transferDate) }}</template>
+              </Column>
+              <Column field="transferType" header="Type">
+                <template #body="{ data }">
+                  <Tag :value="transferTypeLabel(data.transferType)" :severity="transferTypeSeverity(data.transferType)" />
+                </template>
+              </Column>
+              <Column header="Route">
+                <template #body="{ data }">
+                  {{ data.fromLocationName }} → <strong>{{ data.destinationLabel || data.toLocationName }}</strong>
+                </template>
+              </Column>
+              <Column field="lineCount" header="Lines" class="text-end" />
+              <Column field="releasedByName" header="Released By" />
+              <Column header="Received By">
+                <template #body="{ data }">
+                  <span v-if="data.receivedByName">{{ data.receivedByName }}</span>
+                  <span v-else class="text-secondary">—</span>
+                  <i v-if="data.hasReceivedSignature" class="pi pi-verified text-success ms-1" title="Digital signature captured"></i>
+                </template>
+              </Column>
+              <Column field="status" header="Custody Status" sortable>
+                <template #body="{ data }">
+                  <Tag :value="transferStatusMeta(data.status).label" :severity="transferStatusMeta(data.status).severity" />
+                </template>
+              </Column>
+              <Column header="Slip" class="text-end">
+                <template #body="{ data }">
+                  <Button type="button" icon="pi pi-print" label="View / Print" size="small" outlined @click="openSlip(data.id)" />
+                </template>
+              </Column>
+            </DataTable>
+          </TabPanel>
+
+          <!-- 4. Returns & Pullout Inspection -->
           <TabPanel value="returns">
             <div class="row g-4 pt-2">
               <div class="col-12 col-lg-5">
                 <div class="border rounded-3 p-3 bg-body-tertiary d-flex flex-column gap-3">
-                  <h3 class="fs-6 fw-bold mb-0">Return Unused Stock from Team Van</h3>
+                  <h3 class="fs-6 fw-bold mb-0">Quick Return Unused Stock from Team Van</h3>
                   <div>
                     <label class="form-label small fw-medium mb-1">From Team *</label>
                     <Select v-model="returnForm.teamId" :options="store.fieldTeams" optionLabel="name" optionValue="id" placeholder="Select Team" class="w-100 p-inputtext-sm" />
@@ -201,7 +350,7 @@
             </div>
           </TabPanel>
 
-          <!-- 4. Cycle Count & Adjustment -->
+          <!-- 5. Cycle Count & Adjustment -->
           <TabPanel value="cycle">
             <div class="row g-3 pt-2">
               <div class="col-12 col-md-4">
@@ -252,30 +401,61 @@
         </TabPanels>
       </Tabs>
     </div>
+
+    <MaterialsTransferSlipModal v-model:visible="slipOpen" :transferId="activeSlipId" @updated="onSlipUpdated" />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
+import Column from 'primevue/column'
+import DataTable from 'primevue/datatable'
 import Select from 'primevue/select'
 import Tab from 'primevue/tab'
 import TabList from 'primevue/tablist'
 import TabPanel from 'primevue/tabpanel'
 import TabPanels from 'primevue/tabpanels'
 import Tabs from 'primevue/tabs'
+import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
-import InventoryV2Service from '../../services/inventory.js'
+import MaterialsTransferSlipModal from '../../components/MaterialsTransferSlipModal.vue'
+import InventoryV2Service, { TRANSFER_STATUS_META, TRANSFER_TYPE_OPTIONS } from '../../services/inventory.js'
+import { useAuthStore } from '../../stores/auth.js'
 import { useInventoryStore } from '../../stores/inventory.js'
 
 const toast = useToast()
+const auth = useAuthStore()
 const store = useInventoryStore()
 
-const activeTab = ref('stock-in')
+const MTF_STATUS_FILTER_OPTIONS = [
+  { value: 'PENDING_RECEIPT', label: 'Pending Tech Sign-Off' },
+  { value: 'RECEIVED', label: 'Received' },
+  { value: 'CANCELLED', label: 'Cancelled' }
+]
+
+const todayIso = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+const defaultReleasedBy = () => {
+  const u = auth.user
+  if (!u) return 'Warehouse'
+  const full = `${u.fname || ''} ${u.lname || ''}`.trim()
+  return full || u.username || u.email || 'Warehouse'
+}
+
+const activeTab = ref('issue')
 const loading = ref(false)
 const submitting = ref(false)
 const selectedKitId = ref(null)
 const pendingPullouts = ref([])
+const transfers = ref([])
+const slipOpen = ref(false)
+const activeSlipId = ref(null)
+
+const transferFilters = ref({
+  search: '',
+  status: null,
+  transferType: null
+})
 
 const stockInForm = ref({
   supplierId: null,
@@ -284,10 +464,27 @@ const stockInForm = ref({
   lines: [{ itemId: null, quantity: 1, unit: 'PCS', serialText: '' }]
 })
 
-const issueForm = ref({
+const makeMtfLine = () => ({
+  itemId: null,
+  requestedQty: 1,
+  actualIssuedQty: 1,
+  issuedDirty: false,
+  unit: 'PCS',
+  serialText: '',
+  remarks: ''
+})
+
+const mtfForm = ref({
+  transferType: 'ISSUE_TO_TEAM',
   teamId: null,
+  destinationLabel: '',
+  transferDate: todayIso(),
+  referenceNo: '',
+  releasedByName: defaultReleasedBy(),
+  receivedByName: '',
+  immediateReceipt: false,
   remarks: '',
-  lines: [{ itemId: null, quantity: 1, unit: 'PCS', serialText: '' }]
+  lines: [makeMtfLine()]
 })
 
 const returnForm = ref({
@@ -310,6 +507,10 @@ const consumableAndCpeItems = computed(() =>
   store.items.filter(i => i.trackingMode === 'CONSUMABLE' || i.trackingMode === 'SERIALIZED_CPE')
 )
 
+const pendingTransferCount = computed(() =>
+  transfers.value.filter(t => t.status === 'PENDING_RECEIPT').length
+)
+
 const findItem = (id) => store.items.find(i => i.id === id)
 const isSerializedItem = (id) => findItem(id)?.trackingMode === 'SERIALIZED_CPE'
 const warehouseQtyText = (id) => {
@@ -322,10 +523,21 @@ const unitChoicesFor = (id) => {
   return item.stockUnit === item.consumeUnit ? [item.consumeUnit] : [item.consumeUnit, item.stockUnit]
 }
 
+const formatDateOnly = (iso) => (iso ? String(iso).slice(0, 10) : '—')
+const transferStatusMeta = (s) => TRANSFER_STATUS_META[s] || { label: s, severity: 'secondary' }
+const transferTypeLabel = (t) => TRANSFER_TYPE_OPTIONS.find(x => x.value === t)?.label || t
+const transferTypeSeverity = (t) => TRANSFER_TYPE_OPTIONS.find(x => x.value === t)?.severity || 'secondary'
+
 function onLineItemPicked(line, preferField) {
   const item = findItem(line.itemId)
   if (item) {
     line.unit = item[preferField] || item.consumeUnit
+  }
+}
+
+function syncIssuedWithRequested(line) {
+  if (!line.issuedDirty) {
+    line.actualIssuedQty = line.requestedQty
   }
 }
 
@@ -340,27 +552,44 @@ function addStockInLine() {
   stockInForm.value.lines.push({ itemId: null, quantity: 1, unit: 'PCS', serialText: '' })
 }
 
-function addIssueLine() {
-  issueForm.value.lines.push({ itemId: null, quantity: 1, unit: 'PCS', serialText: '' })
+function addMtfLine() {
+  mtfForm.value.lines.push(makeMtfLine())
 }
 
 function addCycleLine() {
   cycleForm.value.lines.push({ itemId: null, countedQuantity: 0, unit: 'PCS' })
 }
 
-function applyKitToIssue() {
+function applyKitToMtf() {
   const kit = store.kits.find(k => k.id === selectedKitId.value)
   if (!kit) return
-  issueForm.value.lines = kit.items.map(k => ({
+  mtfForm.value.lines = kit.items.map(k => ({
     itemId: k.itemId,
-    quantity: Number(k.defaultQuantity),
+    requestedQty: Number(k.defaultQuantity),
+    actualIssuedQty: Number(k.defaultQuantity),
+    issuedDirty: false,
     unit: k.unit,
-    serialText: ''
+    serialText: '',
+    remarks: ''
   }))
 }
 
-async function loadAvailableSerialsForTeamIssue() {
-  // Hook kept for optional filtering; manual/scanner paste works immediately
+function openSlip(id) {
+  activeSlipId.value = id
+  slipOpen.value = true
+}
+
+async function onSlipUpdated() {
+  await reload()
+}
+
+async function loadTransfers() {
+  transfers.value = await InventoryV2Service.getTransfers({
+    search: transferFilters.value.search.trim() || undefined,
+    status: transferFilters.value.status || undefined,
+    transferType: transferFilters.value.transferType || undefined,
+    limit: 200
+  })
 }
 
 async function submitStockIn() {
@@ -392,33 +621,56 @@ async function submitStockIn() {
   }
 }
 
-async function submitIssueToTeam() {
-  if (!issueForm.value.teamId) {
+async function submitMtfForm() {
+  if (mtfForm.value.transferType !== 'SITE_OUT' && !mtfForm.value.teamId) {
     toast.add({ severity: 'warn', summary: 'Validation', detail: 'Select a target field team.', life: 3000 })
     return
   }
-  const valid = issueForm.value.lines.filter(l => l.itemId && (l.quantity > 0 || parseSerials(l.serialText).length > 0))
+  if (mtfForm.value.transferType === 'SITE_OUT' && !mtfForm.value.destinationLabel.trim()) {
+    toast.add({ severity: 'warn', summary: 'Validation', detail: 'Enter the Site / OSP Project destination.', life: 3000 })
+    return
+  }
+  const valid = mtfForm.value.lines.filter(l => l.itemId && (l.actualIssuedQty > 0 || l.requestedQty > 0 || parseSerials(l.serialText).length > 0))
   if (!valid.length) {
-    toast.add({ severity: 'warn', summary: 'Validation', detail: 'Add at least one item.', life: 3000 })
+    toast.add({ severity: 'warn', summary: 'Validation', detail: 'Add at least one material line.', life: 3000 })
     return
   }
   submitting.value = true
   try {
-    const res = await InventoryV2Service.issueToTeam({
-      teamId: issueForm.value.teamId,
-      remarks: issueForm.value.remarks,
+    const created = await InventoryV2Service.createTransfer({
+      transferType: mtfForm.value.transferType,
+      teamId: mtfForm.value.transferType === 'SITE_OUT' ? null : mtfForm.value.teamId,
+      destinationLabel: mtfForm.value.transferType === 'SITE_OUT' ? mtfForm.value.destinationLabel.trim() : undefined,
+      transferDate: mtfForm.value.transferDate || undefined,
+      referenceNo: mtfForm.value.referenceNo.trim() || undefined,
+      releasedByName: mtfForm.value.releasedByName.trim() || undefined,
+      receivedByName: mtfForm.value.immediateReceipt ? mtfForm.value.receivedByName.trim() || undefined : undefined,
+      immediateReceipt: mtfForm.value.immediateReceipt,
+      remarks: mtfForm.value.remarks.trim() || undefined,
       lines: valid.map(l => ({
         itemId: l.itemId,
-        quantity: l.quantity,
+        requestedQty: Number(l.requestedQty ?? 0),
+        actualIssuedQty: Number(l.actualIssuedQty ?? 0),
         unit: l.unit,
-        serialNumbers: parseSerials(l.serialText)
+        serialNumbers: parseSerials(l.serialText),
+        remarks: l.remarks?.trim() || undefined
       }))
     })
-    toast.add({ severity: 'success', summary: 'Issued to Team Van', detail: `Ref ${res.referenceNo} (${res.processedLines} lines)`, life: 3500 })
-    issueForm.value.lines = [{ itemId: null, quantity: 1, unit: 'PCS', serialText: '' }]
+    toast.add({
+      severity: 'success',
+      summary: 'MTF Created',
+      detail: `${created.referenceNo} (${created.lineCount} lines) posted.`,
+      life: 3500
+    })
+    mtfForm.value.lines = [makeMtfLine()]
+    mtfForm.value.referenceNo = ''
+    mtfForm.value.remarks = ''
+    mtfForm.value.receivedByName = ''
+    mtfForm.value.destinationLabel = ''
     await reload()
+    openSlip(created.id)
   } catch (err) {
-    toast.add({ severity: 'error', summary: 'Issue Failed', detail: err?.response?.data?.error || err?.message, life: 4500 })
+    toast.add({ severity: 'error', summary: 'MTF Creation Failed', detail: err?.response?.data?.error || err?.message, life: 4500 })
   } finally {
     submitting.value = false
   }
@@ -500,7 +752,11 @@ async function reload() {
   loading.value = true
   try {
     await store.loadReferenceData(true)
-    pendingPullouts.value = await InventoryV2Service.getSerializedUnits({ status: 'PULLED_OUT_IN_TRANSIT', limit: 200 })
+    const [pullouts] = await Promise.all([
+      InventoryV2Service.getSerializedUnits({ status: 'PULLED_OUT_IN_TRANSIT', limit: 200 }),
+      loadTransfers()
+    ])
+    pendingPullouts.value = pullouts
   } catch (err) {
     toast.add({ severity: 'error', summary: 'Load Failed', detail: err?.message, life: 4000 })
   } finally {

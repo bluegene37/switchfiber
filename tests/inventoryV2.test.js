@@ -12,7 +12,10 @@ import {
 import {
   TRACKING_MODE_OPTIONS,
   FIELD_SCOPE_OPTIONS,
-  formatBaseAndStockQty
+  TRANSFER_TYPE_OPTIONS,
+  TRANSFER_STATUS_META,
+  formatBaseAndStockQty,
+  InventoryV2Service
 } from '../src/services/inventory.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -75,5 +78,35 @@ describe('Inventory v2 Admin Integration', () => {
       formatBaseAndStockQty({ totalAvailableBase: 43, consumeUnit: 'PCS', stockUnit: 'PCS', conversionFactor: 1 }),
       '43 PCS'
     )
+  })
+
+  test('MaterialsTransferSlipModal, MTF operations, and Bin Card ledger match form & spreadsheet specs', () => {
+    const slipSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/MaterialsTransferSlipModal.vue'), 'utf8')
+    const opsSrc = fs.readFileSync(path.resolve(__dirname, '../src/views/inventory/InventoryOperationsView.vue'), 'utf8')
+    const monSrc = fs.readFileSync(path.resolve(__dirname, '../src/views/inventory/InventoryMonitoringView.vue'), 'utf8')
+
+    // Service API surface
+    assert.equal(TRANSFER_TYPE_OPTIONS.length, 3)
+    assert.ok(TRANSFER_STATUS_META.PENDING_RECEIPT && TRANSFER_STATUS_META.RECEIVED && TRANSFER_STATUS_META.CANCELLED)
+    for (const fn of ['getTransfers', 'getTransferById', 'createTransfer', 'acknowledgeTransfer', 'cancelTransfer', 'getStockSummary']) {
+      assert.equal(typeof InventoryV2Service[fn], 'function', `InventoryV2Service.${fn} must exist`)
+    }
+
+    // Printable Switch Fiber MTF slip
+    assert.ok(slipSrc.includes("maxWidth: '94vw'"))
+    assert.equal(slipSrc.includes('min(94vw'), false)
+    for (const label of ['MATERIALS TRANSFER FORM', 'REFERENCE #', 'ITEM NO.', 'MATERIALS DESCRIPTION', 'REQUESTED QTY', 'ACTUAL ISSUED', 'RELEASED BY:', 'RECEIVED BY:']) {
+      assert.ok(slipSrc.includes(label), `MTF modal missing ${label}`)
+    }
+
+    // Operations MTF tab & history
+    assert.ok(opsSrc.includes('MaterialsTransferSlipModal'))
+    assert.ok(opsSrc.includes('requestedQty') && opsSrc.includes('actualIssuedQty'))
+    assert.ok(opsSrc.includes('MTF History'))
+
+    // Monitoring Bin Card & Logs 2-sheet Excel
+    for (const col of ['Beginning Balance', 'Total Stock-In', 'Total Transfer (Out)', 'Total Return (In)', 'Current Balance', 'Running Balance', 'INVENTORY ITEMS', 'INVENTORY LOGS']) {
+      assert.ok(monSrc.includes(col), `Monitoring view missing ${col}`)
+    }
   })
 })
