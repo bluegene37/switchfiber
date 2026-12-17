@@ -301,7 +301,8 @@ test('Stop Clock and GPS Tracking are grouped under Field Operations right after
 
   const gpsViewSrc = readRepo('src/views/GpsTrackingView.vue')
   assert.ok(gpsViewSrc.includes('GPS Tracking'))
-  assert.ok(gpsViewSrc.includes('In Progress'))
+  assert.ok(gpsViewSrc.includes('GpsService'))
+  assert.ok(gpsViewSrc.includes('Route Replay'))
 
   const tableSrc = readRepo('src/components/DynamicApiTable.vue')
   assert.ok(tableSrc.includes('isWorkClockEndpoint'))
