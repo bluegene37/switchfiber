@@ -7589,14 +7589,15 @@
               <!-- Confirm Password Field -->
               <div v-else-if="getFieldType(col) === 'confirm_password'">
                 <div class="position-relative w-100">
-                  <input 
+                  <input
                     :id="`edit-${col}`"
                     :type="showPasswordState['edit_' + col] ? 'text' : 'password'"
                     v-model="editFormData[col]"
                     class="form-control form-control-sm pe-5"
                     :disabled="!userPermissions.canModifyPassword"
                     :class="{ 'is-invalid': passwordsMismatch('edit') }"
-                    :placeholder="userPermissions.canModifyPassword ? 'Confirm password' : 'Password modification disabled'"
+                    autocomplete="new-password"
+                    :placeholder="userPermissions.canModifyPassword ? (isUserEndpoint ? 'Confirm new password (optional)' : 'Confirm password') : 'Password modification disabled'"
                   />
                   <button 
                     v-if="userPermissions.canUnmaskPassword"
@@ -7620,18 +7621,20 @@
               <!-- Password Field -->
               <div v-else-if="getFieldType(col) === 'password'">
                 <div class="position-relative w-100">
-                  <input 
+                  <input
                     :id="`edit-${col}`"
                     :type="showPasswordState['edit_' + col] ? 'text' : 'password'"
                     v-model="editFormData[col]"
                     class="form-control form-control-sm pe-5"
                     :disabled="!userPermissions.canModifyPassword"
-                    :placeholder="userPermissions.canModifyPassword ? 'Enter password' : 'Password modification disabled'"
+                    autocomplete="new-password"
+                    :aria-describedby="isUserEndpoint && userPermissions.canModifyPassword ? `edit-${col}-help` : undefined"
+                    :placeholder="userPermissions.canModifyPassword ? (isUserEndpoint ? 'Leave blank to keep current password' : 'Enter password') : 'Password modification disabled'"
                   />
-                  <button 
+                  <button
                     v-if="userPermissions.canUnmaskPassword"
-                    type="button" 
-                    class="btn btn-link position-absolute end-0 top-50 translate-middle-y me-1 p-1 text-secondary text-decoration-none shadow-none border-0 eye-toggle-btn" 
+                    type="button"
+                    class="btn btn-link position-absolute end-0 top-50 translate-middle-y me-1 p-1 text-secondary text-decoration-none shadow-none border-0 eye-toggle-btn"
                     @click="showPasswordState['edit_' + col] = !showPasswordState['edit_' + col]"
                     :title="showPasswordState['edit_' + col] ? 'Hide password' : 'Show password'"
                     style="line-height: 1; z-index: 5;"
@@ -7641,6 +7644,9 @@
                 </div>
                 <div v-if="!userPermissions.canModifyPassword" class="text-muted small mt-1" style="font-size: 0.75rem;">
                   <i class="pi pi-lock me-1"></i> You do not have permission to modify passwords.
+                </div>
+                <div v-else-if="isUserEndpoint" :id="`edit-${col}-help`" class="text-muted small mt-1" style="font-size: 0.75rem;">
+                  Leave blank to keep the current password.
                 </div>
               </div>
 
@@ -20981,6 +20987,8 @@ const eitherOrGroups = computed(() => resolveEitherOrGroups(props.endpoint, form
 // Gene - Dec, 15, 2026: check runtime effectiveArchivedFieldSet for required and either-or checks
 const isFieldRequired = (col, scope = 'create') => {
   if (scope === 'edit' && isFieldDisabledInEdit(col)) return false
+  // Gene - Dec, 17, 2026: password is optional on edit (API preserves existing hash when omitted)
+  if (scope === 'edit' && ['password', 'confirm_password'].includes(getFieldType(col))) return false
   if (isReadOnlyField(col)) return false
   if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return false
   if (!requiredColumns.value.has(col)) return false
