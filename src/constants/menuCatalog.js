@@ -412,6 +412,26 @@ export const MENU_CATALOG = [
         path: '/communications/sms-history',
         icon: 'pi-comments',
         description: 'View sent, not sent, dry-run, and failed outbound SMS (text) history.'
+      },
+      {
+        code: 'communications.email-templates',
+        shortCode: 'EMT1',
+        codeAliases: ['EMAIL_TEMPLATES', 'EMAILTEMPLATES', 'EMT', 'EMAIL_TPL'],
+        name: 'Email Templates',
+        aliases: ['Email Templates', 'Email Template', 'Mail Templates', 'Communications - Email Templates'],
+        path: '/communications/email-templates',
+        icon: 'pi-file-edit',
+        description: 'Manage reusable email templates for Subscribers, Job Orders, and Service Orders.'
+      },
+      {
+        code: 'communications.sms-templates',
+        shortCode: 'SMS1',
+        codeAliases: ['FMSMS', 'SMS_TEMPLATES', 'SMSTEMPLATES', 'SMS', 'FM_SMS', 'TEXT_TEMPLATES', 'SMT', 'SMT1'],
+        name: 'SMS Templates',
+        aliases: ['SMS Templates', 'SMS Template', 'Text Templates', 'Text Template', 'SMS / Text Templates', 'SMS', 'SMS Logs', 'Communications - SMS Templates', 'File Maintenance - SMS Templates'],
+        path: '/communications/sms-templates',
+        icon: 'pi-comment',
+        description: 'Manage reusable SMS (text) templates for Service Orders and Subscribers.'
       }
     ]
   },
@@ -734,15 +754,6 @@ export const MENU_CATALOG = [
         aliases: ['Status', 'Statuses', 'Status Maintenance', 'System Statuses', 'Status Codes', 'File Maintenance - Status'],
         path: '/status',
         icon: 'pi-flag'
-      },
-      {
-        code: 'file-maintenance.sms-templates',
-        shortCode: 'SMS1',
-        codeAliases: ['FMSMS', 'SMS_TEMPLATES', 'SMSTEMPLATES', 'SMS', 'FM_SMS'],
-        name: 'SMS Templates',
-        aliases: ['SMS Templates', 'SMS Template', 'Text Templates', 'SMS', 'SMS Logs', 'File Maintenance - SMS Templates'],
-        path: '/sms-templates',
-        icon: 'pi-comments'
       }
     ]
   },
@@ -1016,7 +1027,10 @@ const PATH_CODE_ALIASES = new Map([
   ['/communications', 'communications'],
   ['/email-history', 'communications.email-history'],
   ['/sms-history', 'communications.sms-history'],
-  ['/message-history', 'communications.email-history']
+  ['/message-history', 'communications.email-history'],
+  ['/email-templates', 'communications.email-templates'],
+  ['/sms-templates', 'communications.sms-templates'],
+  ['/text-templates', 'communications.sms-templates']
 ])
 
 /**

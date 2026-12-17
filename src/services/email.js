@@ -36,6 +36,31 @@ export const EmailService = {
     })
   },
 
+  getTemplates(params = {}) {
+    return apiClient.get(`${EMAIL_V2_PATH}/templates`, {
+      params,
+      cancelOnNavigate: false
+    })
+  },
+
+  createTemplate(payload) {
+    return apiClient.post(`${EMAIL_V2_PATH}/templates`, payload, {
+      headers: buildEmailHeaders()
+    })
+  },
+
+  updateTemplate(id, payload) {
+    return apiClient.put(`${EMAIL_V2_PATH}/templates/${encodeURIComponent(id)}`, payload, {
+      headers: buildEmailHeaders()
+    })
+  },
+
+  deleteTemplate(id) {
+    return apiClient.delete(`${EMAIL_V2_PATH}/templates/${encodeURIComponent(id)}`, {
+      headers: buildEmailHeaders()
+    })
+  },
+
   sendEmail(payload) {
     return apiClient.post(`${EMAIL_V2_PATH}/send`, payload, {
       headers: buildEmailHeaders(),

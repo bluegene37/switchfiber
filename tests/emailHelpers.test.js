@@ -4,15 +4,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  EMAIL_PLACEHOLDER_REFERENCE,
+  EMAIL_TEMPLATE_SCOPE_LABELS,
   SUBSCRIBER_EMAIL_PRESETS,
   buildSubscriberEmailVariables,
   extractSubscriberEmailCandidates,
+  filterEmailTemplatesForContext,
   formatEmailProviderLabel,
   isEmailBlockedByAllowlist,
   isInternalSwitchFiberEmail,
   isRecipientAllowed,
   isValidEmailAddress,
   normalizeAllowedRecipients,
+  normalizeEmailTemplateRecord,
   parseContractLinkStatus,
   parseRecipientEmailList,
   pickDefaultSubscriberEmail,
@@ -395,5 +399,119 @@ describe('Job Order Email & Contract popup wiring & Settings scope', () => {
 
     const panelSrc = readRepo('src/components/CommunicationSettingsPanel.vue')
     assert.ok(panelSrc.includes('Service Order emails (v2)'))
+  })
+})
+
+describe('emailHelpers DB template normalization, filtering & EmailTemplatesView wiring', () => {
+  test('EMAIL_PLACEHOLDER_REFERENCE and EMAIL_TEMPLATE_SCOPE_LABELS cover expected scopes and tokens', () => {
+    assert.equal(EMAIL_TEMPLATE_SCOPE_LABELS.SUBSCRIBER, 'Subscribers')
+    assert.equal(EMAIL_TEMPLATE_SCOPE_LABELS.JOB_ORDER, 'Job Orders')
+    assert.equal(EMAIL_TEMPLATE_SCOPE_LABELS.SERVICE_ORDER, 'Service Orders')
+    assert.equal(EMAIL_TEMPLATE_SCOPE_LABELS.GENERAL, 'General')
+
+    const tokens = new Set(EMAIL_PLACEHOLDER_REFERENCE.map(item => item.token))
+    for (const expected of ['{{fullName}}', '{{accountNumber}}', '{{jobOrderId}}', '{{serviceOrderId}}', '{{hotline}}']) {
+      assert.ok(tokens.has(expected), `Missing token ${expected}`)
+    }
+  })
+
+  test('normalizeEmailTemplateRecord normalizes DB DTOs and legacy SUBSCRIBER_EMAIL_PRESETS', () => {
+    const fromPreset = normalizeEmailTemplateRecord(SUBSCRIBER_EMAIL_PRESETS[0])
+    assert.deepEqual(
+      {
+        code: fromPreset.code,
+        name: fromPreset.name,
+        scope: fromPreset.scope,
+        category: fromPreset.category,
+        attachContractDefault: fromPreset.attachContractDefault,
+        isActive: fromPreset.isActive
+      },
+      {
+        code: 'BILLING_REMINDER',
+        name: 'Billing Balance Reminder',
+        scope: 'SUBSCRIBER',
+        category: 'CUSTOMER',
+        attachContractDefault: false,
+        isActive: true
+      }
+    )
+    assert.ok(fromPreset.subjectTemplate.includes('{{accountNumber}}'))
+    assert.ok(fromPreset.bodyTemplate.includes('{{fullName}}'))
+
+    const fromDto = normalizeEmailTemplateRecord({
+      Id: 12,
+      Code: 'jo_contract',
+      Name: 'JO Welcome',
+      Scope: 'JOB_ORDER',
+      Category: 'CONTRACT',
+      SubjectTemplate: 'Welcome JO #{{jobOrderId}}',
+      BodyTemplate: 'Body text',
+      AttachContractDefault: true,
+      IsActive: false,
+      IsDefault: true,
+      SortOrder: 5
+    })
+    assert.equal(fromDto.id, 12)
+    assert.equal(fromDto.code, 'JO_CONTRACT')
+    assert.equal(fromDto.scope, 'JOB_ORDER')
+    assert.equal(fromDto.category, 'CONTRACT')
+    assert.equal(fromDto.attachContractDefault, true)
+    assert.equal(fromDto.isActive, false)
+    assert.equal(fromDto.isDefault, true)
+    assert.equal(fromDto.sortOrder, 5)
+  })
+
+  test('filterEmailTemplatesForContext orders by context priority and excludes inactive unless requested', () => {
+    const mixed = [
+      { id: 1, code: 'GEN_1', name: 'General', scope: 'GENERAL', subjectTemplate: 'S', bodyTemplate: 'B', isActive: true, sortOrder: 10 },
+      { id: 2, code: 'SUB_2', name: 'Sub B', scope: 'SUBSCRIBER', subjectTemplate: 'S', bodyTemplate: 'B', isActive: true, sortOrder: 20 },
+      { id: 3, code: 'SUB_1', name: 'Sub A', scope: 'SUBSCRIBER', subjectTemplate: 'S', bodyTemplate: 'B', isActive: true, sortOrder: 10 },
+      { id: 4, code: 'JO_1', name: 'JO Active', scope: 'JOB_ORDER', subjectTemplate: 'S', bodyTemplate: 'B', isActive: true, sortOrder: 10 },
+      { id: 5, code: 'JO_OFF', name: 'JO Inactive', scope: 'JOB_ORDER', subjectTemplate: 'S', bodyTemplate: 'B', isActive: false, sortOrder: 1 },
+      { id: 6, code: 'SO_1', name: 'SO Active', scope: 'SERVICE_ORDER', subjectTemplate: 'S', bodyTemplate: 'B', isActive: true, sortOrder: 10 }
+    ]
+
+    assert.deepEqual(
+      filterEmailTemplatesForContext(mixed, 'JOB_ORDER').map(t => t.code),
+      ['JO_1', 'SUB_1', 'SUB_2', 'GEN_1']
+    )
+    assert.deepEqual(
+      filterEmailTemplatesForContext(mixed, 'SUBSCRIBER').map(t => t.code),
+      ['SUB_1', 'SUB_2', 'GEN_1']
+    )
+    assert.deepEqual(
+      filterEmailTemplatesForContext(mixed, 'SERVICE_ORDER').map(t => t.code),
+      ['SO_1', 'SUB_1', 'SUB_2', 'GEN_1']
+    )
+    assert.deepEqual(
+      filterEmailTemplatesForContext(mixed, 'JOB_ORDER', { includeInactive: true }).map(t => t.code),
+      ['JO_OFF', 'JO_1', 'SUB_1', 'SUB_2', 'GEN_1']
+    )
+  })
+
+  test('buildSubscriberEmailVariables resolves jobOrderId when JO is provided', () => {
+    const vars = buildSubscriberEmailVariables(null, { id: 5251, AccountNo: '20260042' })
+    assert.equal(vars.jobOrderId, '5251')
+  })
+
+  test('EmailService, EmailTemplatesView, and SendEmailDialog wire DB templates CRUD with fallback', () => {
+    const svcSrc = readRepo('src/services/email.js')
+    assert.ok(svcSrc.includes('getTemplates'))
+    assert.ok(svcSrc.includes('createTemplate'))
+    assert.ok(svcSrc.includes('updateTemplate'))
+    assert.ok(svcSrc.includes('deleteTemplate'))
+    assert.ok(svcSrc.includes('/templates'))
+
+    const viewSrc = readRepo('src/views/EmailTemplatesView.vue')
+    assert.ok(viewSrc.includes('EmailService.getTemplates'))
+    assert.ok(viewSrc.includes('EmailService.createTemplate'))
+    assert.ok(viewSrc.includes('EmailService.updateTemplate'))
+    assert.ok(viewSrc.includes('EmailService.deleteTemplate'))
+
+    const dialogSrc = readRepo('src/components/SendEmailDialog.vue')
+    assert.ok(dialogSrc.includes('EmailService.getTemplates'))
+    assert.ok(dialogSrc.includes('filterEmailTemplatesForContext'))
+    assert.ok(dialogSrc.includes('SUBSCRIBER_EMAIL_PRESETS'))
+    assert.ok(dialogSrc.includes('usingFallbackTemplates'))
   })
 })

@@ -48,6 +48,8 @@ export function useSearch() {
     { id: 'nav-subscribers', category: 'Navigation', title: 'Subscribers', subtitle: 'Subscriber accounts & directory (In Progress)', icon: 'pi pi-id-card', route: '/subscribers' },
     { id: 'nav-email-history', category: 'Navigation', title: 'Email History', subtitle: 'Sent, not sent, and failed outbound email logs', icon: 'pi pi-envelope', route: '/communications/email-history' },
     { id: 'nav-sms-history', category: 'Navigation', title: 'SMS History', subtitle: 'Sent, not sent, and failed outbound SMS (text) logs', icon: 'pi pi-comments', route: '/communications/sms-history' },
+    { id: 'nav-email-templates', category: 'Navigation', title: 'Email Templates', subtitle: 'Manage reusable email templates for Subscribers, Job Orders, and Service Orders', icon: 'pi pi-file-edit', route: '/communications/email-templates' },
+    { id: 'nav-sms-templates', category: 'Navigation', title: 'SMS Templates', subtitle: 'Manage reusable SMS (text) templates & logs', icon: 'pi pi-comment', route: '/communications/sms-templates' },
     { id: 'nav-billing', category: 'Navigation', title: 'Billing & Payments', subtitle: 'Customer billing details & invoices', icon: 'pi pi-credit-card', route: '/billing' },
     { id: 'nav-invoice', category: 'Navigation', title: 'Invoices', subtitle: 'Generated billing invoices & statements', icon: 'pi pi-receipt', route: '/invoice' },
     { id: 'nav-lcp', category: 'Navigation', title: 'LCP Maintenance', subtitle: 'Local Control Point cabinets', icon: 'pi pi-server', route: '/lcp' },

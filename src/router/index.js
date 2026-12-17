@@ -67,6 +67,7 @@ const ROUTE_TITLES = {
   // Gene - Nov, 25, 2026: Added route titles for Status File Maintenance
   status: 'Status',
   statuses: 'Status',
+  'email-templates': 'Email Templates',
   'sms-templates': 'SMS Templates',
   user: 'User',
   // Gene - Nov, 23, 2026: Route title for Tech menu under Users Management
@@ -300,12 +301,6 @@ const router = createRouter({
       redirect: '/status'
     },
     {
-      path: '/sms-templates',
-      name: 'sms-templates',
-      component: () => import('../views/SmsTemplatesView.vue'),
-      meta: { requiresAuth: true, title: 'SMS Templates' }
-    },
-    {
       path: '/communications',
       redirect: '/communications/email-history'
     },
@@ -322,6 +317,18 @@ const router = createRouter({
       meta: { requiresAuth: true, title: 'SMS History', channel: 'sms' }
     },
     {
+      path: '/communications/email-templates',
+      name: 'email-templates',
+      component: () => import('../views/EmailTemplatesView.vue'),
+      meta: { requiresAuth: true, title: 'Email Templates' }
+    },
+    {
+      path: '/communications/sms-templates',
+      name: 'sms-templates',
+      component: () => import('../views/SmsTemplatesView.vue'),
+      meta: { requiresAuth: true, title: 'SMS Templates' }
+    },
+    {
       path: '/email-history',
       redirect: '/communications/email-history'
     },
@@ -332,6 +339,18 @@ const router = createRouter({
     {
       path: '/message-history',
       redirect: '/communications/email-history'
+    },
+    {
+      path: '/email-templates',
+      redirect: '/communications/email-templates'
+    },
+    {
+      path: '/sms-templates',
+      redirect: '/communications/sms-templates'
+    },
+    {
+      path: '/text-templates',
+      redirect: '/communications/sms-templates'
     },
     {
       path: '/application',

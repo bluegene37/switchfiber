@@ -573,6 +573,7 @@
             :options="presetOptions"
             option-label="label"
             option-value="value"
+            :loading="loadingTemplates"
             :disabled="sending"
             placeholder="Choose a starter template..."
             class="w-100 p-inputtext-sm"
@@ -914,12 +915,14 @@ import {
   SUBSCRIBER_EMAIL_PRESETS,
   buildSubscriberEmailVariables,
   extractSubscriberEmailCandidates,
+  filterEmailTemplatesForContext,
   formatEmailProviderLabel,
   formatEmailTimestamp,
   isEmailBlockedByAllowlist,
   isInternalSwitchFiberEmail,
   isValidEmailAddress,
   normalizeAllowedRecipients,
+  normalizeEmailTemplateRecord,
   parseContractLinkStatus,
   parseRecipientEmailList,
   pickDefaultSubscriberEmail,
@@ -987,6 +990,10 @@ const contractNote = ref('')
 const contractNoteError = ref('')
 
 const selectedPresetCode = ref('__CUSTOM__')
+const dbTemplates = ref([])
+const loadingTemplates = ref(false)
+const templatesLoadedFromServer = ref(false)
+const usingFallbackTemplates = ref(false)
 const subject = ref('')
 const subjectBlurred = ref(false)
 const subjectError = ref('')
@@ -1234,13 +1241,31 @@ const joInstalledDateLabel = computed(() => {
   return parsed.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
 })
 
+const fallbackTemplates = computed(() =>
+  SUBSCRIBER_EMAIL_PRESETS.map(normalizeEmailTemplateRecord).filter(Boolean)
+)
+
+const sourceTemplates = computed(() => {
+  if (templatesLoadedFromServer.value && !usingFallbackTemplates.value) {
+    return dbTemplates.value
+  }
+  return fallbackTemplates.value
+})
+
+const availableTemplates = computed(() =>
+  filterEmailTemplatesForContext(sourceTemplates.value, resolvedEntityType.value)
+)
+
 const presetOptions = computed(() => [
   { label: 'Blank / Custom Email', value: '__CUSTOM__' },
-  ...SUBSCRIBER_EMAIL_PRESETS.map(p => ({ label: p.label, value: p.code }))
+  ...availableTemplates.value.map(p => ({
+    label: p.isDefault ? `${p.name} (Default)` : p.name,
+    value: p.code
+  }))
 ])
 
 const selectedPresetObj = computed(() =>
-  SUBSCRIBER_EMAIL_PRESETS.find(p => p.code === selectedPresetCode.value) || null
+  availableTemplates.value.find(p => p.code === selectedPresetCode.value) || null
 )
 
 const templateVariables = computed(() =>
@@ -1432,10 +1457,11 @@ const onMessageBlur = () => {
 
 const applyPresetByCode = (code) => {
   if (!code || code === '__CUSTOM__') return
-  const preset = SUBSCRIBER_EMAIL_PRESETS.find(p => p.code === code)
-  if (!preset) return
-  subject.value = renderEmailTemplate(preset.subject, templateVariables.value)
-  messageText.value = renderEmailTemplate(preset.body, templateVariables.value)
+  const tpl = availableTemplates.value.find(p => p.code === code)
+  if (!tpl) return
+  subject.value = renderEmailTemplate(tpl.subjectTemplate, templateVariables.value)
+  messageText.value = renderEmailTemplate(tpl.bodyTemplate, templateVariables.value)
+  attachContract.value = Boolean(tpl.attachContractDefault && linkedJobOrder.value)
   subjectError.value = ''
   messageError.value = ''
 }
@@ -1597,6 +1623,10 @@ const initializeDialog = async () => {
   contractNoteError.value = ''
 
   selectedPresetCode.value = '__CUSTOM__'
+  dbTemplates.value = []
+  templatesLoadedFromServer.value = false
+  usingFallbackTemplates.value = false
+  loadingTemplates.value = true
   subject.value = ''
   subjectBlurred.value = false
   subjectError.value = ''
@@ -1614,23 +1644,50 @@ const initializeDialog = async () => {
   loadingContext.value = true
   loadingJobOrder.value = !isJobOrderMode.value
 
+  const applyTemplatesResult = (templatesRes) => {
+    if (templatesRes?.status === 'fulfilled' && emailStatus.value?.templatesSchemaReady !== false) {
+      const tplPayload = unwrapApiPayload(templatesRes.value)
+      if (Array.isArray(tplPayload)) {
+        const normalized = tplPayload.map(normalizeEmailTemplateRecord).filter(Boolean)
+        if (normalized.length === 0 && emailStatus.value?.templatesSchemaReady === false) {
+          dbTemplates.value = []
+          templatesLoadedFromServer.value = false
+          usingFallbackTemplates.value = true
+        } else {
+          dbTemplates.value = normalized
+          templatesLoadedFromServer.value = true
+          usingFallbackTemplates.value = false
+        }
+        return
+      }
+    }
+    dbTemplates.value = []
+    templatesLoadedFromServer.value = false
+    usingFallbackTemplates.value = true
+  }
+
   try {
     if (isJobOrderMode.value) {
       linkedJobOrder.value = normalizeJobOrderForDialog(normalizedRecord.value)
-      const [statusRes] = await Promise.allSettled([EmailService.getStatus()])
+      const [statusRes, templatesRes] = await Promise.allSettled([
+        EmailService.getStatus(),
+        EmailService.getTemplates({ includeInactive: false })
+      ])
 
       if (currentSeq !== loadSeq) return
 
       if (statusRes.status === 'fulfilled') {
         emailStatus.value = unwrapApiPayload(statusRes.value)
       }
+      applyTemplatesResult(templatesRes)
 
       if (!recipientEdited.value && !recipientEmail.value && !hasStagingManualOverride.value && statusRes.status === 'fulfilled') {
         recipientEmail.value = pickDefaultSubscriberEmail(emailCandidates.value)
       }
     } else {
-      const [statusRes, joRes] = await Promise.allSettled([
+      const [statusRes, templatesRes, joRes] = await Promise.allSettled([
         EmailService.getStatus(),
+        EmailService.getTemplates({ includeInactive: false }),
         findJobOrderForSubscriber(normalizedRecord.value, {
           fetchJobOrdersPaged: (p) => JobOrderService.getJobOrdersPaged(p, { cancelOnNavigate: false })
         })
@@ -1641,6 +1698,7 @@ const initializeDialog = async () => {
       if (statusRes.status === 'fulfilled') {
         emailStatus.value = unwrapApiPayload(statusRes.value)
       }
+      applyTemplatesResult(templatesRes)
 
       if (joRes.status === 'fulfilled') {
         linkedJobOrder.value = joRes.value?.jobOrder || null
@@ -1655,6 +1713,7 @@ const initializeDialog = async () => {
     if (currentSeq === loadSeq) {
       loadingContext.value = false
       loadingJobOrder.value = false
+      loadingTemplates.value = false
     }
   }
 
@@ -1843,7 +1902,7 @@ const handleSendCustomerEmail = async () => {
       subject: subject.value.trim(),
       message: messageText.value.trim(),
       attachContract: Boolean(attachContract.value && linkedJobOrder.value?.id),
-      category: 'CUSTOMER'
+      category: selectedPresetObj.value?.category || 'CUSTOMER'
     })
     const res = unwrapApiPayload(raw) || {}
 

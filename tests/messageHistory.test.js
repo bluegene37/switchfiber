@@ -87,7 +87,7 @@ describe('messageStatus helpers', () => {
 })
 
 describe('Communications menu catalog and routing', () => {
-  test('registers Communications (COM1) with Email History and SMS History without breaking Field Operations ordering', () => {
+  test('registers Communications (COM1) with Email/SMS History and Templates without breaking Field Operations ordering', () => {
     const comm = MENU_CATALOG.find(item => item.code === 'communications')
     assert.ok(comm)
     assert.equal(comm.shortCode, 'COM1')
@@ -96,16 +96,31 @@ describe('Communications menu catalog and routing', () => {
 
     const emailChild = comm.children.find(c => c.code === 'communications.email-history')
     const smsChild = comm.children.find(c => c.code === 'communications.sms-history')
+    const emailTplChild = comm.children.find(c => c.code === 'communications.email-templates')
+    const smsTplChild = comm.children.find(c => c.code === 'communications.sms-templates')
     assert.ok(emailChild)
     assert.equal(emailChild.shortCode, 'EMH1')
     assert.equal(emailChild.path, '/communications/email-history')
     assert.ok(smsChild)
     assert.equal(smsChild.shortCode, 'SMH1')
     assert.equal(smsChild.path, '/communications/sms-history')
+    assert.ok(emailTplChild)
+    assert.equal(emailTplChild.shortCode, 'EMT1')
+    assert.equal(emailTplChild.path, '/communications/email-templates')
+    assert.ok(smsTplChild)
+    assert.equal(smsTplChild.shortCode, 'SMS1')
+    assert.equal(smsTplChild.path, '/communications/sms-templates')
+
+    const fmGroup = MENU_CATALOG.find(item => item.code === 'file-maintenance')
+    assert.ok(fmGroup)
+    assert.ok(!fmGroup.children.some(c => c.code === 'file-maintenance.sms-templates'))
 
     assert.ok(!LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'communications'))
+    assert.ok(!LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'file-maintenance.sms-templates'))
     assert.ok(LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'communications.email-history'))
     assert.ok(LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'communications.sms-history'))
+    assert.ok(LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'communications.email-templates'))
+    assert.ok(LEAF_MENU_CATALOG_ENTRIES.some(e => e.code === 'communications.sms-templates'))
 
     const soIdx = MENU_CATALOG.findIndex(item => item.code === 'service-orders')
     const foIdx = MENU_CATALOG.findIndex(item => item.code === 'field-operations')
@@ -113,9 +128,14 @@ describe('Communications menu catalog and routing', () => {
 
     assert.equal(menuCodeForPath('/communications/email-history'), 'communications.email-history')
     assert.equal(menuCodeForPath('/communications/sms-history'), 'communications.sms-history')
+    assert.equal(menuCodeForPath('/communications/email-templates'), 'communications.email-templates')
+    assert.equal(menuCodeForPath('/communications/sms-templates'), 'communications.sms-templates')
     assert.equal(menuCodeForPath('/email-history'), 'communications.email-history')
     assert.equal(menuCodeForPath('/sms-history'), 'communications.sms-history')
     assert.equal(menuCodeForPath('/message-history'), 'communications.email-history')
+    assert.equal(menuCodeForPath('/email-templates'), 'communications.email-templates')
+    assert.equal(menuCodeForPath('/sms-templates'), 'communications.sms-templates')
+    assert.equal(menuCodeForPath('/text-templates'), 'communications.sms-templates')
   })
 
   test('wires getDeliveryStatusMeta across dialogs/views and registers router routes', () => {
@@ -131,6 +151,18 @@ describe('Communications menu catalog and routing', () => {
     const routerSrc = readRepo('src/router/index.js')
     assert.ok(routerSrc.includes("path: '/communications/email-history'"))
     assert.ok(routerSrc.includes("path: '/communications/sms-history'"))
+    assert.ok(routerSrc.includes("path: '/communications/email-templates'"))
+    assert.ok(routerSrc.includes("path: '/communications/sms-templates'"))
+    assert.ok(routerSrc.includes("path: '/email-templates'"))
+    assert.ok(routerSrc.includes("path: '/sms-templates'"))
+    assert.ok(routerSrc.includes("path: '/text-templates'"))
     assert.ok(routerSrc.includes('MessageHistoryView.vue'))
+    assert.ok(routerSrc.includes('EmailTemplatesView.vue'))
+    assert.ok(routerSrc.includes('SmsTemplatesView.vue'))
+
+    const emailTplSrc = readRepo('src/views/EmailTemplatesView.vue')
+    const smsTplSrc = readRepo('src/views/SmsTemplatesView.vue')
+    assert.ok(emailTplSrc.includes('/communications/sms-templates'))
+    assert.ok(smsTplSrc.includes('/communications/email-templates'))
   })
 })
