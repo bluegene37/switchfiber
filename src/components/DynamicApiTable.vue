@@ -570,6 +570,26 @@
                 <i class="pi pi-times" style="font-size: 0.75rem;"></i>
               </button>
             </div>
+            <!-- Gene - Dec, 18, 2026: show active clocked-in count pill in JO and SO toolbar -->
+            <button
+              v-if="isWorkClockEndpoint && activeWorkClockOrderCount > 0 && canAccessStopClockPage"
+              type="button"
+              class="badge rounded-pill border d-inline-flex align-items-center gap-1.5 px-2.5 py-1.5 fw-semibold sfa-work-clock-toolbar-pill"
+              v-tooltip.bottom="activeWorkClockToolbarTooltip"
+              :aria-label="`${activeWorkClockOrderCount} orders currently clocked in. Open Stop Clock.`"
+              @click="goToEntityStopClock"
+            >
+              <span class="sfa-clock-live-dot" aria-hidden="true"></span>
+              <span>{{ activeWorkClockOrderCount }} clocked in</span>
+            </button>
+            <span
+              v-else-if="isWorkClockEndpoint && activeWorkClockOrderCount > 0"
+              class="badge rounded-pill border d-inline-flex align-items-center gap-1.5 px-2.5 py-1.5 fw-semibold sfa-work-clock-toolbar-pill"
+              v-tooltip.bottom="activeWorkClockToolbarTooltip"
+            >
+              <span class="sfa-clock-live-dot" aria-hidden="true"></span>
+              <span>{{ activeWorkClockOrderCount }} clocked in</span>
+            </span>
           </div>
 
           <!-- Right Zone: View Controls (Refresh, Density, Columns), Consolidated Export & Primary Action -->
@@ -911,7 +931,9 @@
             <span v-else class="text-muted">-</span>
           </div>
           -->
-          <div v-else-if="col.toLowerCase().includes('status')" class="d-flex justify-content-center">
+          <!-- Gene - Dec, 18, 2026: indicate clocked-in status locks in JO/SO status cells -->
+          <!-- <div v-else-if="col.toLowerCase().includes('status')" class="d-flex justify-content-center"> -->
+          <div v-else-if="col.toLowerCase().includes('status')" class="d-flex flex-column align-items-center justify-content-center gap-1">
             <!-- Gene - Nov, 28, 2026: Enable inline quick-status popover across all writable status columns backed by /api/Status -->
             <!--
             <button
@@ -934,6 +956,7 @@
               <i v-if="!isQuickStatusRowSaving(slotProps.data)" class="pi pi-chevron-down sfa-status-quick-caret" aria-hidden="true"></i>
             </button>
             -->
+            <!--
             <span
               v-if="!effectiveCanEdit && slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
               class="badge rounded-pill sfa-status-badge border"
@@ -942,8 +965,23 @@
             >
               {{ getStatusDisplayLabel(slotProps.data[col], col) }}
             </span>
+            -->
+            <span
+              v-if="!effectiveCanEdit && slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
+              class="badge rounded-pill sfa-status-badge border"
+              :class="[
+                getStatusBadgeClass(slotProps.data[col], col),
+                { 'sfa-status-clock-locked': isStatusCellClockLocked(slotProps.data, col) }
+              ]"
+              :style="getStatusBadgeStyle(slotProps.data[col], col)"
+              v-tooltip.top="getStatusCellClockTooltip(slotProps.data, col) || undefined"
+            >
+              <i v-if="isStatusCellClockLocked(slotProps.data, col)" class="pi pi-lock me-1" style="font-size: 0.65rem;" aria-hidden="true"></i>
+              {{ getStatusDisplayLabel(slotProps.data[col], col) }}
+            </span>
             <span v-else-if="!effectiveCanEdit" class="text-muted">-</span>
             <template v-else>
+              <!--
               <button
                 v-if="isQuickStatusCell(col)"
                 type="button"
@@ -964,17 +1002,67 @@
                 <span>{{ getStatusDisplayLabel(slotProps.data[col], col) }}</span>
                 <i v-if="!isQuickStatusCellSaving(slotProps.data, col)" class="pi pi-chevron-down sfa-status-quick-caret" aria-hidden="true"></i>
               </button>
+              -->
+              <button
+                v-if="isQuickStatusCell(col)"
+                type="button"
+                class="badge rounded-pill sfa-status-badge sfa-status-quick-trigger border"
+                :class="[
+                  getStatusBadgeClass(slotProps.data[col], col),
+                  {
+                    'sfa-status-quick-trigger-active': isQuickStatusActiveCell(slotProps.data, col),
+                    'sfa-status-clock-locked': isStatusCellClockLocked(slotProps.data, col)
+                  }
+                ]"
+                :style="getStatusBadgeStyle(slotProps.data[col], col)"
+                v-tooltip.top="getStatusCellClockTooltip(slotProps.data, col) || `Click to change ${formatLabel(col).toLowerCase()}`"
+                :aria-label="`Change ${formatLabel(col)} (current: ${getStatusDisplayLabel(slotProps.data[col], col) || 'None'})`"
+                aria-haspopup="dialog"
+                :aria-expanded="isQuickStatusActiveCell(slotProps.data, col)"
+                :disabled="quickStatusSaving && !isQuickStatusCellSaving(slotProps.data, col)"
+                @click.stop="openQuickStatusPopover($event, slotProps.data, col)"
+              >
+                <i v-if="isQuickStatusCellSaving(slotProps.data, col)" class="pi pi-spin pi-spinner me-1" style="font-size: 0.7rem;" aria-hidden="true"></i>
+                <i v-else-if="isStatusCellClockLocked(slotProps.data, col)" class="pi pi-lock" style="font-size: 0.65rem;" aria-hidden="true"></i>
+                <span>{{ getStatusDisplayLabel(slotProps.data[col], col) }}</span>
+                <i v-if="!isQuickStatusCellSaving(slotProps.data, col)" class="pi pi-chevron-down sfa-status-quick-caret" aria-hidden="true"></i>
+              </button>
+              <!--
               <span 
                 v-else-if="slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
                 class="badge rounded-pill sfa-status-badge border"
                 :class="getStatusBadgeClass(slotProps.data[col], col)"
                 :style="getStatusBadgeStyle(slotProps.data[col], col)"
               >
+              -->
                 <!-- {{ getStatusBadgeConfig(slotProps.data[col]).label }} -->
+              <!--
+                {{ getStatusDisplayLabel(slotProps.data[col], col) }}
+              </span>
+              -->
+              <span
+                v-else-if="slotProps.data[col] !== null && slotProps.data[col] !== undefined && slotProps.data[col] !== ''"
+                class="badge rounded-pill sfa-status-badge border"
+                :class="[
+                  getStatusBadgeClass(slotProps.data[col], col),
+                  { 'sfa-status-clock-locked': isStatusCellClockLocked(slotProps.data, col) }
+                ]"
+                :style="getStatusBadgeStyle(slotProps.data[col], col)"
+                v-tooltip.top="getStatusCellClockTooltip(slotProps.data, col) || undefined"
+              >
+                <i v-if="isStatusCellClockLocked(slotProps.data, col)" class="pi pi-lock me-1" style="font-size: 0.65rem;" aria-hidden="true"></i>
                 {{ getStatusDisplayLabel(slotProps.data[col], col) }}
               </span>
               <span v-else class="text-muted">-</span>
             </template>
+            <span
+              v-if="isPrimaryStatusCellClockedIn(slotProps.data, col)"
+              class="badge rounded-pill border d-inline-flex align-items-center gap-1 sfa-work-clock-chip"
+              v-tooltip.top="getRowClockSummary(slotProps.data).tooltip"
+            >
+              <span class="sfa-clock-live-dot" aria-hidden="true"></span>
+              <span>{{ getRowClockSummary(slotProps.data).chipLabel }}</span>
+            </span>
           </div>
           <!--
           <span v-else-if="getFieldType(col) === 'image_upload'">
@@ -1472,13 +1560,29 @@
               aria-label="Audit History"
               @click="openAuditHistory(slotProps.data)"
             />
+<<<<<<< HEAD
+            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history -->
+            <!-- Gene - Dec, 18, 2026: highlight Stop Clock action button when row has an active running clock -->
+            <!--
+=======
             <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history (keep visible read-only on Activated/Completed/Cancelled JOs for auditability) -->
+>>>>>>> f7e67a658ea3c76663e5ab8134f7f2d933520589
             <Button
               v-if="isWorkClockEndpoint && canAccessStopClockPage"
               icon="pi pi-stopwatch"
               class="p-button-text p-button-sm p-button-rounded p-button-warning p-0 action-row-btn sfa-tracker-row-stop-clock-btn"
               v-tooltip.top="'Stop Clock History'"
               aria-label="Stop Clock History"
+              @click="goToRecordStopClock(slotProps.data)"
+            />
+            -->
+            <Button
+              v-if="isWorkClockEndpoint && canAccessStopClockPage"
+              icon="pi pi-stopwatch"
+              class="p-button-text p-button-sm p-button-rounded p-button-warning p-0 action-row-btn sfa-tracker-row-stop-clock-btn"
+              :class="{ 'sfa-tracker-row-stop-clock-active': isRowClockedIn(slotProps.data) }"
+              v-tooltip.top="getRowStopClockTooltip(slotProps.data)"
+              :aria-label="getRowStopClockTooltip(slotProps.data)"
               @click="goToRecordStopClock(slotProps.data)"
             />
             <!-- Gene - Dec, 13, 2026: open Team/User work assignment modal on JO and SO rows -->
@@ -4972,6 +5076,22 @@
       :style="modalStyle"
       :breakpoints="modalBreakpoints"
     >
+      <!-- Gene - Dec, 18, 2026: warn at top of View Details when a JO or SO has an active clock -->
+      <div
+        v-if="isWorkClockEndpoint && viewClockStatus.isClockedIn"
+        class="alert alert-warning py-2 px-3 mb-2 small rounded-3 d-flex align-items-start gap-2 sfa-tracker-view-work-clock-banner"
+        role="status"
+      >
+        <i class="pi pi-lock mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+          <strong>Clocked in - status locked:</strong>
+          {{ viewClockStatus.usersSummary }} {{ formatClockedInUsersVerb(viewClockStatus) }} currently clocked in
+          <template v-if="viewClockStatus.startedAtLabel">(started {{ viewClockStatus.startedAtLabel }})</template>
+          - <span class="font-monospace fw-semibold">{{ viewClockStatus.elapsedLabel }}</span> elapsed.
+          Status changes are locked unless forced.
+        </div>
+      </div>
+
       <!-- Field search: narrows every section card below to the matching fields -->
       <div class="sfa-field-search d-flex align-items-center gap-2 mt-2 mb-2 pe-2">
         <div class="position-relative toolbar-search-wrapper sfa-field-search-wrapper flex-grow-1">
@@ -6084,6 +6204,74 @@
       <!-- Gene - Dec, 5, 2026: show non-blocking warnings before Edit save -->
       <FormGuardBanner :warnings="editFormWarnings" @action="handleFormGuardAction" />
 
+      <!-- Gene - Dec, 18, 2026: show work-clock lock banner and Force Change Status trigger in Edit modal -->
+      <div
+        v-if="isWorkClockEndpoint && editClockStatus.isClockedIn"
+        class="alert py-2.5 px-3 mb-2 small rounded-3 d-flex flex-wrap align-items-start justify-content-between gap-2 sfa-tracker-edit-work-clock-banner"
+        :class="editClockForceUnlocked ? 'alert-danger' : 'alert-warning'"
+        role="status"
+      >
+        <div class="d-flex align-items-start gap-2 flex-grow-1 min-w-0">
+          <i
+            :class="['pi', editClockForceUnlocked ? 'pi-lock-open' : 'pi-lock', 'mt-0.5 flex-shrink-0']"
+            aria-hidden="true"
+          ></i>
+          <div class="flex-grow-1">
+            <template v-if="!editClockForceUnlocked">
+              <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                <span class="sfa-clock-live-dot" aria-hidden="true"></span>
+                <strong>Currently clocked in - status locked</strong>
+              </div>
+              <div class="mt-0.5">
+                {{ editClockStatus.usersSummary }} {{ formatClockedInUsersVerb(editClockStatus) }} working on this order
+                <template v-if="editClockStatus.startedAtLabel">(started {{ editClockStatus.startedAtLabel }}</template><template v-if="editClockStatus.startedAtLabel">, </template><template v-else>(</template><span class="font-monospace fw-semibold">{{ editClockStatus.elapsedLabel }}</span> elapsed).
+                You can still update other fields, while status fields stay locked unless forced.
+              </div>
+            </template>
+            <template v-else>
+              <strong>Force status edit enabled</strong>
+              <div class="mt-0.5">
+                {{ editClockStatus.usersSummary }} {{ formatClockedInUsersVerb(editClockStatus) }} still clocked in
+                (<span class="font-monospace fw-semibold">{{ editClockStatus.elapsedLabel }}</span> elapsed).
+                Status fields are unlocked for this edit.
+              </div>
+            </template>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <Button
+            v-if="canAccessStopClockPage"
+            label="Open Stop Clock"
+            icon="pi pi-stopwatch"
+            size="small"
+            severity="secondary"
+            outlined
+            class="rounded-3 px-2.5"
+            @click="displayEditDialog = false; goToRecordStopClock(editFormData, { closeViewDialog: false })"
+          />
+          <Button
+            v-if="!editClockForceUnlocked"
+            label="Force Change Status"
+            icon="pi pi-exclamation-triangle"
+            size="small"
+            severity="danger"
+            outlined
+            class="rounded-3 px-2.5 sfa-tracker-edit-force-unlock-btn"
+            @click="openForceStatusDialog({ mode: 'unlock-edit', record: editFormData, recordId: editingRecordId, clockSummary: editClockRawSummary || editClockStatus })"
+          />
+          <Button
+            v-else
+            label="Re-lock Status"
+            icon="pi pi-lock"
+            size="small"
+            severity="secondary"
+            outlined
+            class="rounded-3 px-2.5 sfa-tracker-edit-relock-btn"
+            @click="relockEditStatusFields"
+          />
+        </div>
+      </div>
+
       <!-- Field search: narrows every section card below to the matching fields -->
       <div class="sfa-field-search d-flex align-items-center gap-2 mt-2 mb-2 pe-2">
         <div class="position-relative toolbar-search-wrapper sfa-field-search-wrapper flex-grow-1">
@@ -6333,6 +6521,14 @@
                 <span v-else-if="isReadOnlyField(col)" class="badge bg-secondary-subtle text-secondary border rounded-pill ms-1 fw-normal" style="font-size: 0.65rem;">Read Only</span>
                 <!-- Gene - Nov, 28, 2026: Label archived fields distinctly from standard Read Only fields in Edit Dialog -->
                 <span v-else-if="isArchivedField(col)" class="badge bg-secondary-subtle text-secondary border rounded-pill ms-1 fw-normal" style="font-size: 0.65rem;">Archived</span>
+                <!-- Gene - Dec, 18, 2026: mark status fields locked by an active work clock -->
+                <span
+                  v-else-if="isFieldClockLockedInEdit(col)"
+                  class="badge bg-warning bg-opacity-20 text-warning-emphasis border border-warning border-opacity-50 rounded-pill ms-1 fw-normal sfa-tracker-field-clock-locked-badge"
+                  style="font-size: 0.65rem;"
+                >
+                  <i class="pi pi-lock me-1" style="font-size: 0.6rem;" aria-hidden="true"></i>Clocked In
+                </span>
                 <span v-else-if="isFieldDisabledInEdit(col)" class="badge bg-secondary-subtle text-secondary border rounded-pill ms-1 fw-normal" style="font-size: 0.65rem;">Read Only</span>
               </label>
 
@@ -8923,7 +9119,25 @@
       <template #footer>
         <div class="d-flex justify-content-end gap-2 mt-3 sfa-tracker-dialog-edit-footer">
           <Button label="Cancel" icon="pi pi-times" class="p-button-outlined p-button-secondary p-button-sm rounded-3 px-3" @click="requestDialogClose('edit')" />
-          <Button label="Save Changes" icon="pi pi-check" class="p-button-primary p-button-sm rounded-3 px-3.5 shadow-xs" @click="saveEdit" :loading="savingEdit" />
+          <!-- Gene - Dec, 18, 2026: label edit save as Force Save Changes when overriding a clocked-in status -->
+          <!-- <Button label="Save Changes" icon="pi pi-check" class="p-button-primary p-button-sm rounded-3 px-3.5 shadow-xs" @click="saveEdit" :loading="savingEdit" /> -->
+          <Button
+            v-if="editClockStatus.isClockedIn && editClockForceUnlocked && hasEditWorkStatusChanges"
+            label="Force Save Changes"
+            icon="pi pi-exclamation-triangle"
+            severity="danger"
+            class="p-button-danger p-button-sm rounded-3 px-3.5 shadow-xs sfa-tracker-dialog-edit-force-save-btn"
+            @click="saveEdit"
+            :loading="savingEdit"
+          />
+          <Button
+            v-else
+            label="Save Changes"
+            icon="pi pi-check"
+            class="p-button-primary p-button-sm rounded-3 px-3.5 shadow-xs"
+            @click="saveEdit"
+            :loading="savingEdit"
+          />
         </div>
       </template>
     </Dialog>
@@ -9331,7 +9545,12 @@
       :closeOnEscape="!quickStatusSaving"
       @hide="onQuickStatusPopoverHide"
     >
-      <div class="quick-status-popover-panel p-1" style="width: 265px;">
+      <!-- Gene - Dec, 18, 2026: widen quick-status popover when showing clock lock banner -->
+      <!-- <div class="quick-status-popover-panel p-1" style="width: 265px;"> -->
+      <div
+        class="quick-status-popover-panel p-1"
+        :style="{ width: quickStatusClockStatus.isClockedIn ? '305px' : '265px' }"
+      >
         <div class="d-flex align-items-start justify-content-between gap-2 pb-2 mb-2 border-bottom">
           <div class="min-w-0">
             <!-- <div class="fw-bold small text-body lh-sm">Update Status</div> -->
@@ -9357,13 +9576,70 @@
           <span>{{ quickStatusError }}</span>
         </div>
 
+        <!-- Gene - Dec, 18, 2026: lock quick-status options when order is clocked in unless forced -->
+        <div
+          v-if="isQuickStatusClockLocked"
+          class="alert alert-warning py-1.5 px-2 mb-2 rounded-2 d-flex flex-column gap-1 sfa-tracker-quick-status-clock-lock"
+          style="font-size: 0.74rem;"
+          role="status"
+        >
+          <div class="d-flex align-items-start gap-1.5">
+            <i class="pi pi-lock mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+            <div>
+              <strong>Clocked in - status locked</strong>
+              <div>
+                {{ quickStatusClockStatus.usersSummary }} {{ formatClockedInUsersVerb(quickStatusClockStatus) }} clocked in
+                <template v-if="quickStatusClockStatus.startedAtLabel">(started {{ quickStatusClockStatus.startedAtLabel }})</template>.
+              </div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2 flex-wrap pt-0.5">
+            <button
+              type="button"
+              class="btn btn-link btn-sm p-0 text-decoration-underline fw-semibold text-danger sfa-tracker-quick-status-force-btn"
+              style="font-size: 0.74rem;"
+              @click="requestQuickStatusForceUnlock"
+            >
+              Force Change
+            </button>
+            <button
+              v-if="canAccessStopClockPage"
+              type="button"
+              class="btn btn-link btn-sm p-0 text-decoration-underline fw-semibold text-reset"
+              style="font-size: 0.74rem;"
+              @click="closeQuickStatusPopover(); goToRecordStopClock(quickStatusRecord)"
+            >
+              Stop Clock
+            </button>
+          </div>
+        </div>
+        <div
+          v-else-if="quickStatusClockStatus.isClockedIn && quickStatusForceUnlocked"
+          class="alert alert-danger py-1.5 px-2 mb-2 rounded-2 d-flex align-items-start gap-1.5 sfa-tracker-quick-status-clock-unlocked"
+          style="font-size: 0.74rem;"
+          role="status"
+        >
+          <i class="pi pi-lock-open mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+          <span>Force change enabled ({{ quickStatusClockStatus.usersSummary }} still clocked in).</span>
+        </div>
+
         <div class="small text-secondary fw-semibold mb-1.5" style="font-size: 0.72rem;">Select Status</div>
+        <!--
         <div
           class="quick-status-option-list d-flex flex-column gap-1 mb-2.5 overflow-y-auto"
           role="radiogroup"
           :aria-label="`${quickStatusTitle} options`"
           style="max-height: 235px;"
         >
+        -->
+        <div
+          class="quick-status-option-list d-flex flex-column gap-1 mb-2.5 overflow-y-auto"
+          :class="{ 'opacity-50': isQuickStatusClockLocked }"
+          role="radiogroup"
+          :aria-label="`${quickStatusTitle} options`"
+          style="max-height: 235px;"
+        >
+          <!--
           <button
             v-for="opt in quickStatusOptions"
             :key="opt.value"
@@ -9373,6 +9649,18 @@
             :class="{ 'quick-status-option-selected': isQuickStatusOptionSelected(opt.value) }"
             :aria-checked="isQuickStatusOptionSelected(opt.value)"
             :disabled="quickStatusSaving"
+            @click="selectQuickStatusOption(opt.value)"
+          >
+          -->
+          <button
+            v-for="opt in quickStatusOptions"
+            :key="opt.value"
+            type="button"
+            role="radio"
+            class="quick-status-option-btn d-flex align-items-center justify-content-between gap-2 w-100 px-2 py-1.5 rounded-3 border text-start"
+            :class="{ 'quick-status-option-selected': isQuickStatusOptionSelected(opt.value) }"
+            :aria-checked="isQuickStatusOptionSelected(opt.value)"
+            :disabled="quickStatusSaving || isQuickStatusClockLocked"
             @click="selectQuickStatusOption(opt.value)"
           >
             <span
@@ -9429,11 +9717,35 @@
             :disabled="quickStatusSaving"
             @click="closeQuickStatusPopover"
           />
+          <!-- Gene - Dec, 18, 2026: label quick-status button as Force Save after clock override -->
+          <!--
           <Button
             label="Save"
             icon="pi pi-check"
             size="small"
             class="p-button-primary rounded-3 px-3 shadow-xs"
+            :loading="quickStatusSaving"
+            :disabled="!canSaveQuickStatus"
+            @click="saveQuickStatus"
+          />
+          -->
+          <Button
+            v-if="!(quickStatusClockStatus.isClockedIn && quickStatusForceUnlocked)"
+            label="Save"
+            icon="pi pi-check"
+            size="small"
+            class="p-button-primary rounded-3 px-3 shadow-xs"
+            :loading="quickStatusSaving"
+            :disabled="!canSaveQuickStatus"
+            @click="saveQuickStatus"
+          />
+          <Button
+            v-else
+            label="Force Save"
+            icon="pi pi-exclamation-triangle"
+            severity="danger"
+            size="small"
+            class="p-button-danger rounded-3 px-3 shadow-xs sfa-tracker-quick-status-force-save-btn"
             :loading="quickStatusSaving"
             :disabled="!canSaveQuickStatus"
             @click="saveQuickStatus"
@@ -9511,6 +9823,24 @@
       :error-message="soVisitRemarksDialog.errorMessage"
       @confirm="onServiceOrderVisitRemarksConfirm"
       @cancel="onServiceOrderVisitRemarksCancel"
+    />
+
+    <!-- Gene - Dec, 18, 2026: confirmation modal for forcing a status change while clocked in -->
+    <WorkClockForceStatusDialog
+      v-model:visible="forceStatusDialog.visible"
+      :entity-label="forceStatusDialog.entityLabel"
+      :record-id="forceStatusDialog.recordId"
+      :record-subtitle="forceStatusDialog.recordSubtitle"
+      :clock-summary="forceStatusDialog.clockSummary"
+      :mode="forceStatusDialog.mode"
+      :status-changes="forceStatusDialog.statusChanges"
+      :can-stop-clock="effectiveCanEdit"
+      :can-open-stop-clock="canAccessStopClockPage"
+      :busy="forceStatusDialog.busy"
+      :error-message="forceStatusDialog.errorMessage"
+      @confirm="onForceStatusDialogConfirm"
+      @cancel="onForceStatusDialogCancel"
+      @open-stop-clock="onForceStatusDialogOpenStopClock"
     />
 
     <SendSmsDialog
@@ -9841,6 +10171,20 @@ import {
   hasFieldRuleEntries
 } from '../utils/menuTableSettings'
 import { WorkClockService } from '../services/workClocks'
+// Gene - Dec, 18, 2026: active work clock status guard, composable, and force-change modal
+import WorkClockForceStatusDialog from './WorkClockForceStatusDialog.vue'
+import { useActiveWorkClocks } from '../composables/useActiveWorkClocks'
+import {
+  isOrderWorkStatusColumn,
+  isPrimaryOrderWorkStatusColumn,
+  getOrderWorkStatusColumns,
+  formatActiveClockSummary,
+  formatClockedInUsersVerb,
+  hasWorkStatusChanged,
+  shouldTreatClockFetchAsUnavailable,
+  formatToolbarActiveClockTooltip,
+  resolveWorkClockOrderId
+} from '../utils/workClockStatusGuard'
 // import {
 //   groupWorkClocksByUser,
 //   computeLiveElapsedSeconds,
@@ -10307,6 +10651,56 @@ const workEntityType = computed(() => {
   if (isServiceOrderEndpoint.value) return 'SERVICE_ORDER'
   return ''
 })
+// Gene - Dec, 18, 2026: move Stop Clock endpoint/permission flags up and track active clocks for JO/SO status locks
+const isWorkClockEndpoint = computed(() => isWorkClockSupportedEndpoint(props.endpoint))
+const canAccessStopClockPage = computed(() => canAccess('stop-clock'))
+const {
+  activeByOrderId: activeWorkClocksByOrderId,
+  activeOrderCount: activeWorkClockOrderCount,
+  liveNowMs: activeWorkClockLiveNowMs,
+  refreshActiveClocks,
+  fetchOrderClockSummary,
+  syncOrderClockSummary,
+  getRowClockEntry,
+  isRowClockedIn,
+  getRowClockSummary,
+  stopOrderRunningClocks,
+  setLiveTickerActive: setWorkClockLiveTickerActive
+} = useActiveWorkClocks({ entityType: workEntityType })
+
+const isStatusCellClockLocked = (row, col) => (
+  Boolean(isWorkClockEndpoint.value && isRowClockedIn(row) && isOrderWorkStatusColumn(props.endpoint, col))
+)
+const isPrimaryStatusCellClockedIn = (row, col) => (
+  Boolean(isWorkClockEndpoint.value && isRowClockedIn(row) && isPrimaryOrderWorkStatusColumn(props.endpoint, col))
+)
+const getStatusCellClockTooltip = (row, col) => {
+  if (!isStatusCellClockLocked(row, col)) return ''
+  const base = getRowClockSummary(row).tooltip
+  if (effectiveCanEdit.value && isQuickStatusCell(col)) {
+    return `${base} Click to view lock or force change.`
+  }
+  return base
+}
+const getRowStopClockTooltip = (row) => {
+  if (isRowClockedIn(row)) {
+    return `${getRowClockSummary(row).tooltip} Open Stop Clock.`
+  }
+  return 'Stop Clock History'
+}
+const activeWorkClockToolbarTooltip = computed(() => (
+  formatToolbarActiveClockTooltip(activeWorkClocksByOrderId.value, workEntityType.value)
+))
+const goToEntityStopClock = async () => {
+  if (!workEntityType.value) return
+  await router.push({
+    path: '/stop-clock',
+    query: {
+      entityType: workEntityType.value,
+      ...(route?.fullPath ? { returnTo: route.fullPath } : {})
+    }
+  })
+}
 const workAssignDialog = ref({
   open: false,
   entityType: 'JOB_ORDER',
@@ -13310,10 +13704,26 @@ function isFieldDisabledInCreate(col) {
 }
 
 // Determine whether a field should be disabled / read-only in the Edit dialog
+// Gene - Dec, 18, 2026: lock JO/SO work-status fields in Edit while a clock is running unless forced
+// function isFieldDisabledInEdit(col) {
+//   if (!col) return false
+//   if (isReadOnlyField(col)) return true
+//   if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return true
+//   // A Job Order belongs to the application it was raised from and to the
+//   // subscriber account it opened; re-pointing either on Update would orphan
+//   // the original record.
+//   if (isJobOrderEndpoint.value && ['applicationid', 'applicationidvalue', 'accountno'].includes(normalizeColKey(col))) return true
+//   if (isPaymentEndpoint.value) {
+//     const key = normalizeColKey(col)
+//     return !PAYMENT_EDITABLE_COLUMNS.has(key)
+//   }
+//   return false
+// }
 function isFieldDisabledInEdit(col) {
   if (!col) return false
   if (isReadOnlyField(col)) return true
   if (isArchivedFormField(props.endpoint, col, effectiveArchivedFieldSet.value)) return true
+  if (isFieldClockLockedInEdit(col)) return true
   // A Job Order belongs to the application it was raised from and to the
   // subscriber account it opened; re-pointing either on Update would orphan
   // the original record.
@@ -15404,11 +15814,24 @@ const isRowConnected = (row) => {
   return !isGroupDisconnected(radiusGroupOf(row))
 }
 
+// Gene - Dec, 18, 2026: highlight JO and SO rows that currently have an active work clock
+// const getTableRowClass = (row) => {
+//   if (!isRadiusUserEndpoint.value || !row) return ''
+//   return (isRadiusUserInactive(row) || !isRowConnected(row))
+//     ? 'sfa-subscriber-row-inactive'
+//     : ''
+// }
 const getTableRowClass = (row) => {
-  if (!isRadiusUserEndpoint.value || !row) return ''
-  return (isRadiusUserInactive(row) || !isRowConnected(row))
-    ? 'sfa-subscriber-row-inactive'
-    : ''
+  if (!row) return ''
+  if (isRadiusUserEndpoint.value) {
+    return (isRadiusUserInactive(row) || !isRowConnected(row))
+      ? 'sfa-subscriber-row-inactive'
+      : ''
+  }
+  if (isWorkClockEndpoint.value && isRowClockedIn(row)) {
+    return 'sfa-work-clock-row-active'
+  }
+  return ''
 }
 
 // `connect` / `disconnect` are keyed by the account name, not by id — RadiusUser
@@ -17671,13 +18094,54 @@ const onServiceOrderVisitRemarksConfirm = async ({ visitBy, visitRemarks } = {})
   const cleanVisitRemarks = String(visitRemarks || '').trim().slice(0, 1000)
 
   if (scope === 'quick-status') {
-    const { record, recordId, col, nextStatus } = quickStatusCtx || {}
+    const { record, recordId, col, nextStatus, forceClockOverride } = quickStatusCtx || {}
     if (!record || !recordId) return
+    const targetCol = col || 'visitStatus'
+    // Gene - Dec, 18, 2026: re-check active clock before saving Reschedule/Failed quick status
+    if (isWorkClockEndpoint.value && isOrderWorkStatusColumn(props.endpoint, targetCol) && !forceClockOverride) {
+      soVisitRemarksDialog.value.saving = true
+      soVisitRemarksDialog.value.errorMessage = ''
+      let fresh = null
+      try {
+        fresh = await fetchOrderClockSummary(recordId)
+      } finally {
+        soVisitRemarksDialog.value.saving = false
+      }
+      const candidate = fresh || getRowClockEntry(recordId)
+      const summary = formatActiveClockSummary(candidate, { entityType: workEntityType.value })
+      if (summary.isClockedIn) {
+        const currentVal = record?.[targetCol] ?? record?.visitStatus ?? record?.VisitStatus ?? ''
+        soVisitRemarksDialog.value.visible = false
+        soVisitRemarksDialog.value.quickStatusCtx = null
+        openForceStatusDialog({
+          mode: 'save-quick-status',
+          record,
+          recordId,
+          clockSummary: candidate,
+          statusChanges: [{
+            label: formatLabel(targetCol),
+            from: String(currentVal ?? '').trim(),
+            to: nextStatus
+          }],
+          context: {
+            record,
+            recordId,
+            col: targetCol,
+            nextStatus,
+            extraFields: {
+              visitBy: cleanVisitBy,
+              visitRemarks: cleanVisitRemarks
+            }
+          }
+        })
+        return
+      }
+    }
     soVisitRemarksDialog.value.saving = true
     soVisitRemarksDialog.value.errorMessage = ''
     quickStatusSaving.value = true
     quickStatusSavingId.value = recordId
-    quickStatusSavingCol.value = col || 'visitStatus'
+    quickStatusSavingCol.value = targetCol
     try {
       await performQuickStatusUpdate({
         record,
@@ -22597,12 +23061,18 @@ watch(displayCreateDialog, (isOpen) => {
   }
 })
 
+// Gene - Dec, 18, 2026: reset Edit dialog clock lock state when dialog closes
 watch(displayEditDialog, (isOpen) => {
   if (!isOpen) {
     resetTouchedAddressBlockers('edit')
     fieldErrors.value.edit = {}
     clearFieldSearch('edit')
     resetAddressPin('edit')
+    editClockCheckSeq += 1
+    editClockRawSummary.value = null
+    editClockForceUnlocked.value = false
+    bypassNextEditClockCheck = false
+    setWorkClockLiveTickerActive(false)
   }
 })
 
@@ -22663,6 +23133,27 @@ const viewOrderMyActiveSession = computed(() => {
   ) || null
 })
 
+// Gene - Dec, 18, 2026: sync table lock cache and handle normalized HTTP 404/405/501 errors in View Details clock loader
+// const loadViewOrderClocks = async (orderId) => {
+//   if (!(isJobOrderEndpoint.value || isServiceOrderEndpoint.value) || !orderId) return
+//   viewOrderClockLoading.value = true
+//   viewOrderClockUnavailable.value = false
+//   try {
+//     const res = await WorkClockService.getOrderClocks(workEntityType.value, orderId, {
+//       userId: authStore.user?.id || undefined
+//     })
+//     viewOrderClockSummary.value = res || null
+//     viewOrderClockNowMs.value = Date.now()
+//     startViewOrderClockTimerIfNeeded()
+//   } catch (err) {
+//     if (err?.response?.status === 404) {
+//       viewOrderClockUnavailable.value = true
+//     }
+//     viewOrderClockSummary.value = null
+//   } finally {
+//     viewOrderClockLoading.value = false
+//   }
+// }
 const loadViewOrderClocks = async (orderId) => {
   if (!(isJobOrderEndpoint.value || isServiceOrderEndpoint.value) || !orderId) return
   viewOrderClockLoading.value = true
@@ -22672,10 +23163,11 @@ const loadViewOrderClocks = async (orderId) => {
       userId: authStore.user?.id || undefined
     })
     viewOrderClockSummary.value = res || null
+    syncOrderClockSummary(orderId, res || null)
     viewOrderClockNowMs.value = Date.now()
     startViewOrderClockTimerIfNeeded()
   } catch (err) {
-    if (err?.response?.status === 404) {
+    if (shouldTreatClockFetchAsUnavailable(err)) {
       viewOrderClockUnavailable.value = true
     }
     viewOrderClockSummary.value = null
@@ -22683,6 +23175,77 @@ const loadViewOrderClocks = async (orderId) => {
     viewOrderClockLoading.value = false
   }
 }
+
+// Gene - Dec, 18, 2026: computed View and Edit clock lock state for JO/SO dialogs
+const viewClockStatus = computed(() => {
+  if (!displayViewDialog.value || !isWorkClockEndpoint.value) {
+    return formatActiveClockSummary(null)
+  }
+  const source = viewOrderClockSummary.value ?? getRowClockEntry(viewingRecordId.value)
+  return formatActiveClockSummary(source, {
+    entityType: workEntityType.value,
+    nowMs: viewOrderClockNowMs.value
+  })
+})
+
+const editClockRawSummary = ref(null)
+const editClockForceUnlocked = ref(false)
+let editClockCheckSeq = 0
+let bypassNextEditClockCheck = false
+
+const editClockStatus = computed(() => {
+  if (!displayEditDialog.value || !isWorkClockEndpoint.value) {
+    return formatActiveClockSummary(null)
+  }
+  return formatActiveClockSummary(editClockRawSummary.value, {
+    entityType: workEntityType.value,
+    nowMs: activeWorkClockLiveNowMs.value,
+    includeElapsedInTooltip: true
+  })
+})
+
+const hasEditWorkStatusChanges = computed(() => {
+  if (!displayEditDialog.value || !isWorkClockEndpoint.value || !editBaseSnapshot.value) return false
+  return hasWorkStatusChanged({
+    endpoint: props.endpoint,
+    before: editBaseSnapshot.value,
+    after: editFormData.value,
+    columns: unfilteredFormColumns.value
+  }).changed
+})
+
+function isFieldClockLockedInEdit(col) {
+  return Boolean(
+    isWorkClockEndpoint.value &&
+    displayEditDialog.value &&
+    editClockStatus.value.isClockedIn &&
+    !editClockForceUnlocked.value &&
+    isOrderWorkStatusColumn(props.endpoint, col)
+  )
+}
+
+const relockEditStatusFields = () => {
+  const base = editBaseSnapshot.value
+  if (base && editFormData.value) {
+    const keysToRestore = new Set([
+      ...getOrderWorkStatusColumns(props.endpoint, unfilteredFormColumns.value),
+      ...getOrderWorkStatusColumns(props.endpoint, Object.keys(base))
+    ])
+    keysToRestore.forEach((key) => {
+      if (key in base) {
+        editFormData.value[key] = base[key]
+      }
+    })
+  }
+  editClockForceUnlocked.value = false
+}
+
+watch(
+  () => Boolean(displayEditDialog.value && editClockStatus.value.isClockedIn),
+  (active) => {
+    setWorkClockLiveTickerActive(active)
+  }
+)
 
 const handleViewStartClock = async () => {
   if (!effectiveCanEdit.value) {
@@ -25582,6 +26145,10 @@ const saveData = async () => {
     } else if (isBillingEndpoint.value) {
       fetchBillingSummary({ fresh: true }).catch(() => {})
     }
+    // Gene - Dec, 18, 2026: sync active work clocks when refreshing JO/SO table
+    if (isWorkClockEndpoint.value) {
+      refreshActiveClocks()
+    }
     emit('mutated', { action: 'create', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when creating records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
@@ -26608,6 +27175,37 @@ const openEditDialog = async (record) => {
   // so a save cannot quietly discard someone else's edit made in the meantime.
   editBaseSnapshot.value = { ...editFormData.value }
   editConflictAcknowledged.value = false
+  // Gene - Dec, 18, 2026: load active clock lock state for JO/SO edit and relock status if a tech is clocked in
+  editClockForceUnlocked.value = false
+  bypassNextEditClockCheck = false
+  editClockRawSummary.value = isWorkClockEndpoint.value ? getRowClockEntry(editingRecordId.value) : null
+  if (isWorkClockEndpoint.value && editingRecordId.value) {
+    const clockSeq = ++editClockCheckSeq
+    const targetEditId = editingRecordId.value
+    fetchOrderClockSummary(targetEditId).then((fresh) => {
+      if (!fresh || clockSeq !== editClockCheckSeq || !displayEditDialog.value) return
+      if (String(editingRecordId.value) !== String(targetEditId)) return
+      editClockRawSummary.value = fresh
+      const summary = formatActiveClockSummary(fresh, { entityType: workEntityType.value })
+      if (summary.isClockedIn && !editClockForceUnlocked.value && editBaseSnapshot.value) {
+        const diff = hasWorkStatusChanged({
+          endpoint: props.endpoint,
+          before: editBaseSnapshot.value,
+          after: editFormData.value,
+          columns: unfilteredFormColumns.value
+        })
+        if (diff.changed) {
+          relockEditStatusFields()
+          toast.add({
+            severity: 'warn',
+            summary: 'Clocked In - Status Locked',
+            detail: `${summary.usersSummary} ${formatClockedInUsersVerb(summary)} currently clocked in on this order. Status was kept at its current value.`,
+            life: 4500
+          })
+        }
+      }
+    }).catch(() => {})
+  }
 
   // Shown before the awaits below, not after them. The record's own values are
   // already in `editFormData`, so the form is usable immediately; waiting for
@@ -27187,6 +27785,47 @@ const saveEdit = async () => {
   if (!editingRecordId.value) {
     editError.value = 'This record has no identifier, so it cannot be updated. Close the dialog and refresh the table.'
     return
+  }
+
+  // Gene - Dec, 18, 2026: confirm before saving JO/SO status changes when an active work clock is running
+  const skipClockCheck = bypassNextEditClockCheck
+  bypassNextEditClockCheck = false
+  if (isWorkClockEndpoint.value && !editClockForceUnlocked.value && !skipClockCheck) {
+    const statusDiff = hasWorkStatusChanged({
+      endpoint: props.endpoint,
+      before: editBaseSnapshot.value || {},
+      after: editFormData.value || {},
+      columns: unfilteredFormColumns.value
+    })
+    if (statusDiff.changed) {
+      savingEdit.value = true
+      let fresh = null
+      try {
+        fresh = await fetchOrderClockSummary(editingRecordId.value)
+      } finally {
+        savingEdit.value = false
+      }
+      const candidate = fresh || getRowClockEntry(editingRecordId.value)
+      const summary = formatActiveClockSummary(candidate, {
+        entityType: workEntityType.value,
+        nowMs: Date.now()
+      })
+      if (summary.isClockedIn) {
+        editClockRawSummary.value = candidate
+        openForceStatusDialog({
+          mode: 'save-edit',
+          record: editFormData.value,
+          recordId: editingRecordId.value,
+          clockSummary: candidate,
+          statusChanges: statusDiff.fields.map((f) => ({
+            label: formatLabel(f.col),
+            from: f.from,
+            to: f.to
+          }))
+        })
+        return
+      }
+    }
   }
 
   // Required fields and password confirmation, before anything is sent.
@@ -28478,6 +29117,10 @@ const deleteRecord = async () => {
     } else if (isBillingEndpoint.value) {
       fetchBillingSummary({ fresh: true }).catch(() => {})
     }
+    // Gene - Dec, 18, 2026: sync active work clocks when refreshing JO/SO table
+    if (isWorkClockEndpoint.value) {
+      refreshActiveClocks()
+    }
     emit('mutated', { action: 'delete', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when deleting records in those tables
     if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
@@ -28823,6 +29466,10 @@ const fetchData = async ({ silent = false, fresh = false } = {}) => {
     }
     // The dataset is now confirmed: an empty table from here on really is empty
     hasFetched.value = true
+    // Gene - Dec, 18, 2026: refresh active JO/SO work clocks alongside table data
+    if (isWorkClockEndpoint.value) {
+      refreshActiveClocks({ force: Boolean(fresh) })
+    }
     // lastFetchedParams.value = { ...serverParams }
     // Gene - Dec, 12, 2026: preserve actual query params sent for v2 or v1 fetches
     lastFetchedParams.value = isV2ReadMode.value ? { ...(params || {}) } : { ...serverParams }
@@ -28909,6 +29556,10 @@ const refreshData = async () => {
     await fetchData({ silent: true, fresh: true })
     if (isRadiusUserEndpoint.value) {
       fetchRadiusSummary({ fresh: true }).catch(() => {})
+    }
+    // Gene - Dec, 18, 2026: sync active work clocks when refreshing JO/SO table
+    if (isWorkClockEndpoint.value) {
+      refreshActiveClocks()
     }
     emit('mutated', { action: 'refresh', endpoint: props.endpoint })
     // The dialog lookups are re-requested on the next open rather than here, so
@@ -29054,8 +29705,261 @@ const quickStatusSubtitle = computed(() =>
 //   ).trim()
 //   return next !== current
 // })
+// Gene - Dec, 18, 2026: quick-status clock lock state and Force Status Change modal handlers
+const quickStatusClockRawSummary = ref(null)
+const quickStatusForceUnlocked = ref(false)
+let quickStatusClockCheckSeq = 0
+let lastQuickStatusAnchorEl = null
+
+const quickStatusClockStatus = computed(() => {
+  if (!quickStatusRecord.value || !isWorkClockEndpoint.value || !isOrderWorkStatusColumn(props.endpoint, quickStatusCol.value)) {
+    return formatActiveClockSummary(null)
+  }
+  return formatActiveClockSummary(quickStatusClockRawSummary.value, {
+    entityType: workEntityType.value
+  })
+})
+
+const isQuickStatusClockLocked = computed(() => (
+  Boolean(quickStatusClockStatus.value.isClockedIn && !quickStatusForceUnlocked.value)
+))
+
+const forceStatusDialog = ref({
+  visible: false,
+  mode: 'unlock-edit',
+  entityLabel: '',
+  recordId: '',
+  recordSubtitle: '',
+  clockSummary: null,
+  statusChanges: [],
+  busy: false,
+  errorMessage: '',
+  context: null
+})
+
+const openForceStatusDialog = ({
+  mode = 'unlock-edit',
+  record = null,
+  recordId = '',
+  clockSummary = null,
+  statusChanges = [],
+  context = null
+} = {}) => {
+  const resolvedId = resolveWorkClockOrderId(recordId || record)
+  forceStatusDialog.value = {
+    visible: true,
+    mode,
+    entityLabel: isServiceOrderEndpoint.value ? 'Service Order' : 'Job Order',
+    recordId: resolvedId,
+    recordSubtitle: formatGenericQuickStatusSubtitle(props.endpoint, record, resolvedId),
+    clockSummary,
+    statusChanges: Array.isArray(statusChanges) ? statusChanges : [],
+    busy: false,
+    errorMessage: '',
+    context: context || (record ? { record, recordId: resolvedId } : null)
+  }
+}
+
+const onForceStatusDialogCancel = () => {
+  if (forceStatusDialog.value.busy) return
+  const mode = forceStatusDialog.value.mode
+  forceStatusDialog.value.visible = false
+  forceStatusDialog.value.context = null
+  forceStatusDialog.value.errorMessage = ''
+  if (mode === 'save-edit') {
+    relockEditStatusFields()
+  }
+}
+
+const onForceStatusDialogOpenStopClock = async () => {
+  if (forceStatusDialog.value.busy) return
+  const targetRecord =
+    forceStatusDialog.value.context?.record ||
+    (forceStatusDialog.value.recordId ? { id: forceStatusDialog.value.recordId } : null)
+  forceStatusDialog.value.visible = false
+  forceStatusDialog.value.context = null
+  if (displayEditDialog.value) {
+    displayEditDialog.value = false
+  }
+  if (targetRecord) {
+    await goToRecordStopClock(targetRecord, { closeViewDialog: true })
+  }
+}
+
+const reopenQuickStatusPopoverUnlocked = async (ctx, { forceUnlocked = true, clockSummary = null } = {}) => {
+  if (!ctx?.record) return
+  const targetEl = ctx.targetEl
+  if (targetEl && targetEl.isConnected) {
+    quickStatusRecord.value = ctx.record
+    quickStatusCol.value = ctx.col || 'status'
+    quickStatusDraft.value = ctx.initialValue ?? ''
+    quickStatusInitialValue.value = ctx.initialValue ?? ''
+    quickStatusError.value = null
+    quickStatusClockRawSummary.value = clockSummary
+    quickStatusForceUnlocked.value = Boolean(forceUnlocked)
+    await nextTick()
+    quickStatusPopover.value?.show({ currentTarget: targetEl }, targetEl)
+    await nextTick()
+    quickStatusPopover.value?.alignOverlay?.()
+    return
+  }
+
+  await openEditDialog(ctx.record)
+  if (forceUnlocked) {
+    editClockForceUnlocked.value = true
+  } else {
+    editClockRawSummary.value = null
+    editClockForceUnlocked.value = false
+  }
+}
+
+const onForceStatusDialogConfirm = async ({ stopActiveClocks = false, stopNotes = '' } = {}) => {
+  const { mode, recordId, clockSummary, context } = forceStatusDialog.value
+  const targetId = resolveWorkClockOrderId(recordId || context?.recordId || context?.record)
+  let nextClockSummary = clockSummary
+
+  if (stopActiveClocks && targetId) {
+    forceStatusDialog.value.busy = true
+    forceStatusDialog.value.errorMessage = ''
+    const summary = formatActiveClockSummary(clockSummary, { entityType: workEntityType.value })
+    const stopRes = await stopOrderRunningClocks(targetId, summary.sessions, {
+      stopNotes,
+      userId: authStore.user?.id
+    })
+    const updatedEntry = getRowClockEntry(targetId)
+    if (stopRes.failedCount > 0) {
+      forceStatusDialog.value.clockSummary = updatedEntry || clockSummary
+      forceStatusDialog.value.errorMessage =
+        stopRes.errors[0] ||
+        'Could not stop all running clock sessions. Try opening Stop Clock or uncheck stopping clocks to force the change.'
+      forceStatusDialog.value.busy = false
+      return
+    }
+    nextClockSummary = null
+    toast.add({
+      severity: 'success',
+      summary: 'Clock Stopped',
+      detail: `Stopped active work clock(s) on #${targetId}.`,
+      life: 2500
+    })
+    if (mode === 'unlock-edit' || mode === 'save-edit') {
+      editClockRawSummary.value = null
+      editClockForceUnlocked.value = false
+    } else if (mode === 'unlock-quick-status' || mode === 'save-quick-status') {
+      quickStatusClockRawSummary.value = null
+      quickStatusForceUnlocked.value = false
+    }
+  }
+
+  forceStatusDialog.value.busy = false
+  forceStatusDialog.value.visible = false
+  forceStatusDialog.value.context = null
+  forceStatusDialog.value.errorMessage = ''
+
+  if (mode === 'unlock-edit') {
+    if (!stopActiveClocks) {
+      editClockForceUnlocked.value = true
+    }
+    return
+  }
+
+  if (mode === 'save-edit') {
+    if (!stopActiveClocks) {
+      editClockForceUnlocked.value = true
+    } else {
+      bypassNextEditClockCheck = true
+    }
+    await saveEdit()
+    return
+  }
+
+  if (mode === 'unlock-quick-status') {
+    await reopenQuickStatusPopoverUnlocked(context, {
+      forceUnlocked: !stopActiveClocks,
+      clockSummary: stopActiveClocks ? null : nextClockSummary
+    })
+    return
+  }
+
+  if (mode === 'save-quick-status') {
+    const { record, recordId: ctxId, col, nextStatus, extraFields } = context || {}
+    if (!record || !ctxId) return
+    if (!extraFields && isServiceOrderEndpoint.value && isRescheduledOrFailedStatus(nextStatus)) {
+      openServiceOrderVisitRemarksPopup('quick-status', {
+        statusValue: nextStatus,
+        fieldLabel: formatLabel(col || 'visitStatus'),
+        quickStatusCtx: {
+          record,
+          recordId: ctxId,
+          col: col || 'visitStatus',
+          nextStatus,
+          forceClockOverride: true
+        }
+      })
+      return
+    }
+
+    quickStatusSaving.value = true
+    quickStatusSavingId.value = ctxId
+    quickStatusSavingCol.value = col || 'status'
+    quickStatusError.value = null
+    try {
+      await performQuickStatusUpdate({
+        record,
+        recordId: ctxId,
+        col: col || 'status',
+        nextStatus,
+        extraFields
+      })
+    } catch (err) {
+      console.error(`Error forcing quick status update for ${props.endpoint} #${ctxId}:`, err)
+      const errMsg = err?.message || 'Failed to update status. Please try again.'
+      quickStatusError.value = errMsg
+      toast.add({
+        severity: 'error',
+        summary: 'Status update failed',
+        detail: errMsg,
+        life: 5000
+      })
+    } finally {
+      quickStatusSaving.value = false
+      quickStatusSavingId.value = null
+      quickStatusSavingCol.value = ''
+    }
+  }
+}
+
+const requestQuickStatusForceUnlock = () => {
+  if (!quickStatusRecord.value) return
+  const ctx = {
+    record: quickStatusRecord.value,
+    recordId: getRecordId(quickStatusRecord.value),
+    col: quickStatusCol.value || 'status',
+    initialValue: quickStatusInitialValue.value,
+    targetEl: lastQuickStatusAnchorEl
+  }
+  const clockSummary = quickStatusClockRawSummary.value || quickStatusClockStatus.value
+  quickStatusPopover.value?.hide()
+  openForceStatusDialog({
+    mode: 'unlock-quick-status',
+    record: ctx.record,
+    recordId: ctx.recordId,
+    clockSummary,
+    context: ctx
+  })
+}
+
+// Gene - Dec, 18, 2026: block quick-status save while clocked in unless forced
+// const canSaveQuickStatus = computed(() => {
+//   if (!quickStatusRecord.value || quickStatusSaving.value) return false
+//   const next = String(quickStatusDraft.value || '').trim()
+//   if (!next) return false
+//   const initial = String(quickStatusInitialValue.value || '').trim()
+//   return next !== initial
+// })
 const canSaveQuickStatus = computed(() => {
   if (!quickStatusRecord.value || quickStatusSaving.value) return false
+  if (isQuickStatusClockLocked.value) return false
   const next = String(quickStatusDraft.value || '').trim()
   if (!next) return false
   const initial = String(quickStatusInitialValue.value || '').trim()
@@ -29117,6 +30021,7 @@ const openQuickStatusPopover = (event, row, col) => {
   if (quickStatusSaving.value || !row || !isQuickStatusCell(col)) return
   const targetEl = event?.currentTarget
   if (!targetEl) return
+  lastQuickStatusAnchorEl = targetEl
 
   if (!statusStore.isLoaded && !statusStore.isLoading) {
     fetchStatusesLookup()
@@ -29153,6 +30058,22 @@ const openQuickStatusPopover = (event, row, col) => {
     quickStatusError.value = null
     quickStatusDraft.value = normalizedDraft
     quickStatusInitialValue.value = normalizedDraft
+    // Gene - Dec, 18, 2026: sync active clock lock state for JO/SO quick-status popover
+    quickStatusForceUnlocked.value = false
+    const clockSeq = ++quickStatusClockCheckSeq
+    if (isWorkClockEndpoint.value && isOrderWorkStatusColumn(props.endpoint, statusKey) && nextId) {
+      quickStatusClockRawSummary.value = getRowClockEntry(nextId)
+      fetchOrderClockSummary(nextId).then((fresh) => {
+        if (!fresh || clockSeq !== quickStatusClockCheckSeq || !quickStatusPopover.value?.visible) return
+        if (String(getRecordId(quickStatusRecord.value)) !== String(nextId)) return
+        quickStatusClockRawSummary.value = fresh
+        if (formatActiveClockSummary(fresh, { entityType: workEntityType.value }).isClockedIn && !quickStatusForceUnlocked.value) {
+          quickStatusDraft.value = quickStatusInitialValue.value
+        }
+      }).catch(() => {})
+    } else {
+      quickStatusClockRawSummary.value = null
+    }
   }
 
   if (isPopoverOpen) {
@@ -29182,6 +30103,9 @@ const onQuickStatusPopoverHide = () => {
   if (isSwitchingQuickStatusTarget || quickStatusSaving.value || quickStatusPopover.value?.visible) {
     return
   }
+  quickStatusClockCheckSeq += 1
+  quickStatusClockRawSummary.value = null
+  quickStatusForceUnlocked.value = false
   quickStatusRecord.value = null
   quickStatusCol.value = 'status'
   quickStatusDraft.value = ''
@@ -29632,8 +30556,49 @@ const saveQuickStatus = async () => {
     return
   }
 
+  // Gene - Dec, 18, 2026: check latest order clocks before saving a quick status change
+  if (isWorkClockEndpoint.value && isOrderWorkStatusColumn(props.endpoint, col) && !quickStatusForceUnlocked.value) {
+    quickStatusSaving.value = true
+    quickStatusSavingId.value = recordId
+    quickStatusSavingCol.value = col
+    quickStatusError.value = null
+    let fresh = null
+    try {
+      fresh = await fetchOrderClockSummary(recordId)
+    } finally {
+      quickStatusSaving.value = false
+      quickStatusSavingId.value = null
+      quickStatusSavingCol.value = ''
+    }
+    const candidate = fresh || getRowClockEntry(recordId)
+    const summary = formatActiveClockSummary(candidate, { entityType: workEntityType.value })
+    if (summary.isClockedIn) {
+      const fromVal = quickStatusInitialValue.value
+      quickStatusPopover.value?.hide()
+      openForceStatusDialog({
+        mode: 'save-quick-status',
+        record,
+        recordId,
+        clockSummary: candidate,
+        statusChanges: [{
+          label: formatLabel(col),
+          from: fromVal,
+          to: nextStatus
+        }],
+        context: { record, recordId, col, nextStatus }
+      })
+      return
+    }
+  }
+
   if (isServiceOrderEndpoint.value && isRescheduledOrFailedStatus(nextStatus)) {
-    const quickStatusCtx = { record, recordId, col, nextStatus }
+    const quickStatusCtx = {
+      record,
+      recordId,
+      col,
+      nextStatus,
+      forceClockOverride: Boolean(quickStatusForceUnlocked.value)
+    }
     const fieldLabel = formatLabel(col)
     quickStatusPopover.value?.hide()
     openServiceOrderVisitRemarksPopup('quick-status', {
@@ -32740,8 +33705,9 @@ const goToJobOrderSubscriber = async (record, { closeViewDialog = false } = {}) 
 }
 
 // Gene - Dec, 14, 2026: route Job Order and Service Order rows or modals to the Stop Clock screen
-const isWorkClockEndpoint = computed(() => isWorkClockSupportedEndpoint(props.endpoint))
-const canAccessStopClockPage = computed(() => canAccess('stop-clock'))
+// Gene - Dec, 18, 2026: isWorkClockEndpoint and canAccessStopClockPage moved earlier for setup initialization order
+// const isWorkClockEndpoint = computed(() => isWorkClockSupportedEndpoint(props.endpoint))
+// const canAccessStopClockPage = computed(() => canAccess('stop-clock'))
 const goToRecordStopClock = async (record, { closeViewDialog = false } = {}) => {
   const rec = unwrapRecordArg(record)
   const target = buildRecordStopClockRoute({
@@ -33833,5 +34799,109 @@ defineExpose({
 :deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]):hover td.frozen-actions-col .p-button),
 :deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) td.frozen-actions-col .p-button:hover) {
   opacity: 1;
+}
+
+/* Gene - Dec, 18, 2026: active work-clock row highlight, live dot, status chip, and toolbar pill */
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]) > td),
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]) > td.p-frozen-column),
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]) > td.frozen-actions-col),
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]) > td.frozen-left-col) {
+  background-color: var(--bs-warning-bg-subtle, #fff3cd) !important;
+  background-color: color-mix(in srgb, var(--bs-warning, #f59e0b) 13%, var(--bs-body-bg, #ffffff)) !important;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]) > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--bs-warning, #f59e0b);
+}
+
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]) > td.frozen-left-col:first-child) {
+  box-shadow: inset 3px 0 0 var(--bs-warning, #f59e0b), 4px 0 8px rgba(0, 0, 0, 0.06) !important;
+}
+
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]):hover > td),
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]):hover > td.p-frozen-column),
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]):hover > td.frozen-actions-col),
+:deep(.p-datatable-tbody > tr.sfa-work-clock-row-active:not(.p-highlight):not([aria-selected="true"]):hover > td.frozen-left-col) {
+  background-color: var(--bs-warning-bg-subtle, #ffe69c) !important;
+  background-color: color-mix(in srgb, var(--bs-warning, #f59e0b) 20%, var(--bs-body-bg, #ffffff)) !important;
+}
+
+.sfa-work-clock-chip {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 0.16rem 0.5rem;
+  background-color: var(--bs-warning-bg-subtle, #fff3cd);
+  color: var(--bs-warning-text-emphasis, #664d03);
+  border-color: var(--bs-warning-border-subtle, #ffe69c) !important;
+  line-height: 1.2;
+}
+
+.sfa-work-clock-toolbar-pill {
+  font-size: 0.75rem;
+  background-color: var(--bs-warning-bg-subtle, #fff3cd);
+  color: var(--bs-warning-text-emphasis, #664d03);
+  border-color: var(--bs-warning-border-subtle, #ffe69c) !important;
+}
+
+button.sfa-work-clock-toolbar-pill {
+  cursor: pointer;
+}
+
+button.sfa-work-clock-toolbar-pill:hover {
+  filter: brightness(0.96);
+}
+
+.sfa-clock-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--bs-warning, #d97706);
+  display: inline-block;
+  flex-shrink: 0;
+  animation: sfa-clock-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes sfa-clock-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfa-clock-live-dot {
+    animation: none;
+  }
+}
+
+:deep(.sfa-tracker-row-stop-clock-active) {
+  position: relative;
+  background-color: rgba(var(--bs-warning-rgb, 255, 193, 7), 0.18) !important;
+}
+
+:deep(.sfa-tracker-row-stop-clock-active)::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--bs-warning, #f59e0b);
+}
+
+.sfa-status-clock-locked {
+  box-shadow: inset 0 0 0 1px rgba(var(--bs-warning-rgb, 255, 193, 7), 0.45);
+}
+
+:deep(.highlight-selected-row .p-datatable-tbody > tr.p-highlight .badge.sfa-work-clock-chip),
+:deep(.highlight-selected-row .p-datatable-tbody > tr.p-highlight .badge.sfa-work-clock-chip *),
+:deep(.highlight-selected-row .p-datatable-tbody > tr[aria-selected="true"] .badge.sfa-work-clock-chip),
+:deep(.highlight-selected-row .p-datatable-tbody > tr[aria-selected="true"] .badge.sfa-work-clock-chip *) {
+  color: #7a4f01 !important;
 }
 </style>
