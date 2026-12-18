@@ -1560,13 +1560,9 @@
               aria-label="Audit History"
               @click="openAuditHistory(slotProps.data)"
             />
-<<<<<<< HEAD
-            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history -->
+            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history (keep visible read-only on Activated/Completed/Cancelled JOs for auditability) -->
             <!-- Gene - Dec, 18, 2026: highlight Stop Clock action button when row has an active running clock -->
             <!--
-=======
-            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history (keep visible read-only on Activated/Completed/Cancelled JOs for auditability) -->
->>>>>>> f7e67a658ea3c76663e5ab8134f7f2d933520589
             <Button
               v-if="isWorkClockEndpoint && canAccessStopClockPage"
               icon="pi pi-stopwatch"
