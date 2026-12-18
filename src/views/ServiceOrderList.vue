@@ -52,7 +52,7 @@
             <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
             <span v-else>{{ summaryMetrics.done }}</span>
           </div>
-          <div class="text-xs text-secondary mt-1">{{ summaryMetrics.resolved }} support resolved</div>
+          <div class="text-xs text-secondary mt-1">{{ summaryMetrics.inProgress }} in progress</div>
         </div>
       </div>
       <div class="col-6 col-xl-3">
@@ -465,7 +465,7 @@ const summaryMetrics = computed(() => {
       forVisit: '—',
       unassigned: '—',
       done: '—',
-      resolved: '—',
+      inProgress: '—',
       attentionTotal: '—',
       attentionBreakdown: 'Needs visit follow-up'
     }
@@ -473,11 +473,14 @@ const summaryMetrics = computed(() => {
   const topConcern = Array.isArray(s.byConcern) && s.byConcern[0]
     ? `Top: ${s.byConcern[0].key} (${s.byConcern[0].count.toLocaleString()})`
     : 'All support & visit tickets'
-  const forVisitCount = getServiceOrderSummaryBucketCount(s.bySupportStatus, 'For Visit')
+  const forVisitCount = ['Scheduled', 'Dispatched', 'Reschedule', 'Rescheduled', 'For Visit']
+    .reduce((sum, key) => sum + getServiceOrderSummaryBucketCount(s.byVisitStatus, key), 0)
   const unassignedCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Unassigned')
-  const doneCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Done')
-  const resolvedCount = getServiceOrderSummaryBucketCount(s.bySupportStatus, 'Resolved')
-  const rescheduleCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Reschedule')
+  const doneCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Done') +
+    getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Completed')
+  const inProgressCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'In Progress')
+  const rescheduleCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Reschedule') +
+    getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Rescheduled')
   const failedCount = getServiceOrderSummaryBucketCount(s.byVisitStatus, 'Failed')
   const highPriority = getServiceOrderSummaryBucketCount(s.byPriorityLevel, 'High')
 
@@ -487,7 +490,7 @@ const summaryMetrics = computed(() => {
     forVisit: fmtCount(forVisitCount),
     unassigned: fmtCount(unassignedCount),
     done: fmtCount(doneCount),
-    resolved: fmtCount(resolvedCount),
+    inProgress: fmtCount(inProgressCount),
     attentionTotal: fmtCount(rescheduleCount + failedCount),
     attentionBreakdown: highPriority > 0
       ? `${rescheduleCount.toLocaleString()} reschedule, ${failedCount.toLocaleString()} failed (${highPriority.toLocaleString()} high)`

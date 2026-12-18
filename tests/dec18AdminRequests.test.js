@@ -11,6 +11,7 @@ import {
 } from '../src/utils/serviceOrderWorkflow.js'
 import { DEFAULT_TABLE_COLUMNS_BY_KEY } from '../src/utils/menuTableSettings.js'
 import { isArchivedFormField } from '../src/utils/formFieldArchive.js'
+import { isWorkRowAssignmentLocked } from '../src/utils/jobOrderWorkflow.js'
 import { mapSubscriberToServiceOrderDraft } from '../src/utils/subscriberServiceOrder.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -70,9 +71,10 @@ test('menuTableSettings & formFieldArchive align with subscriber dateInstalled a
   assert.equal(draft.supportStatus, 'In Progress')
 })
 
-test('SendEmailDialog and DynamicApiTable implement PDF preview dialog, Activated-only contract trigger, opaque actions, Billing filter, and SO In Progress defaults', () => {
+test('SendEmailDialog, DynamicApiTable, ServiceOrderList, and style.css implement PDF preview, Activated clock history read-only, opaque drawers & actions, Billing filter, and SO visitStatus KPIs', () => {
   const sendDialogSrc = readSrc('components/SendEmailDialog.vue')
   const dynamicTableSrc = readSrc('components/DynamicApiTable.vue')
+  const soListSrc = readSrc('views/ServiceOrderList.vue')
   const styleSrc = readSrc('style.css')
 
   assert.equal(sendDialogSrc.includes("openContractPdf(false)"), true)
@@ -82,8 +84,14 @@ test('SendEmailDialog and DynamicApiTable implement PDF preview dialog, Activate
   assert.equal(dynamicTableSrc.includes('v-model:visible="contractPdfPreviewVisible"'), true)
   assert.equal(dynamicTableSrc.includes("window.open(blobUrl, '_blank', 'noopener,noreferrer')"), false)
   assert.equal(dynamicTableSrc.includes("if (!joId || normalizeStatusToken(statusVal) !== 'activated') return null"), true)
-  assert.equal(dynamicTableSrc.includes('isActivatedJobOrderRow(slotProps.data)'), true)
-  assert.equal(dynamicTableSrc.includes('!isActivatedJobOrderRow(viewFormData)'), true)
+  assert.equal(dynamicTableSrc.includes('isActivatedJobOrderRow'), false)
+  assert.equal(dynamicTableSrc.includes('v-else-if="!isRowWorkAssignmentLocked(viewFormData)"'), true)
+  assert.equal(dynamicTableSrc.includes('if (isRowWorkAssignmentLocked(viewFormData.value)) return'), true)
+  assert.equal(isWorkRowAssignmentLocked('JOB_ORDER', { status: 'Activated' }), true)
+  assert.equal(isWorkRowAssignmentLocked('JOB_ORDER', { status: 'Completed' }), true)
+  assert.equal(isWorkRowAssignmentLocked('JOB_ORDER', { status: 'Done' }), true)
+  assert.equal(isWorkRowAssignmentLocked('JOB_ORDER', { status: 'Cancelled' }), true)
+  assert.equal(isWorkRowAssignmentLocked('JOB_ORDER', { status: 'Scheduled' }), false)
   assert.equal(dynamicTableSrc.includes('v-model="selectedBillingStatusFilter"'), true)
   assert.equal(dynamicTableSrc.includes('merged.billingStatus = selectedBillingStatusFilter.value'), true)
   assert.equal(dynamicTableSrc.includes("'action-row-slot'") || dynamicTableSrc.includes('class="action-row-slot"'), true)
@@ -91,4 +99,7 @@ test('SendEmailDialog and DynamicApiTable implement PDF preview dialog, Activate
   assert.equal(dynamicTableSrc.includes("label: 'Disconnect', value: 'Disconnect'"), true)
   assert.equal(dynamicTableSrc.includes("label: 'Reconnect', value: 'Reconnect'"), true)
   assert.equal(styleSrc.includes('td.frozen-actions-col'), true)
+  assert.equal(styleSrc.includes('.p-drawer'), true)
+  assert.equal(soListSrc.includes('s.byVisitStatus'), true)
+  assert.equal(soListSrc.includes('bySupportStatus'), false)
 })

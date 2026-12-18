@@ -1137,7 +1137,7 @@ html[data-bs-theme="dark"] .p-inputtext::placeholder,
   opacity: 1 !important;
 }
 
-/* Dialogs, Popovers, Menus & Dropdown Overlays */
+/* Dialogs, Drawers, Popovers, Menus & Dropdown Overlays */
 html[data-bs-theme="dark"] .p-select-overlay,
 html[data-bs-theme="dark"] .p-dropdown-panel,
 html[data-bs-theme="dark"] .p-popover,
@@ -1146,6 +1146,10 @@ html[data-bs-theme="dark"] .p-dialog,
 html[data-bs-theme="dark"] .p-dialog-header,
 html[data-bs-theme="dark"] .p-dialog-content,
 html[data-bs-theme="dark"] .p-dialog-footer,
+html[data-bs-theme="dark"] .p-drawer,
+html[data-bs-theme="dark"] .p-drawer-header,
+html[data-bs-theme="dark"] .p-drawer-content,
+html[data-bs-theme="dark"] .p-drawer-footer,
 html[data-bs-theme="dark"] .modal-content,
 html[data-bs-theme="dark"] .modal-header,
 html[data-bs-theme="dark"] .modal-body,
@@ -1158,6 +1162,10 @@ html[data-bs-theme="dark"] .modal-footer,
 .dark .p-dialog-header,
 .dark .p-dialog-content,
 .dark .p-dialog-footer,
+.dark .p-drawer,
+.dark .p-drawer-header,
+.dark .p-drawer-content,
+.dark .p-drawer-footer,
 .dark .modal-content,
 .dark .modal-header,
 .dark .modal-body,
@@ -1266,6 +1274,39 @@ html[data-bs-theme="dark"] .p-datatable .p-datatable-tbody > tr.p-highlight > td
 .dark .p-datatable .p-datatable-tbody > tr.p-highlight > td.frozen-actions-col {
   background-color: var(--theme-row-highlight, #e74c5a) !important;
   opacity: 1 !important;
+}
+
+/* Solid opaque right-side drawers (Audit History, Workload, Location Navigator, etc.) */
+.p-drawer,
+.p-drawer-header,
+.p-drawer-content,
+.p-drawer-footer {
+  background-color: var(--bs-body-bg, #ffffff) !important;
+  color: var(--bs-body-color, #212529) !important;
+  opacity: 1 !important;
+}
+
+.p-drawer {
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.16), -2px 0 8px rgba(0, 0, 0, 0.08) !important;
+}
+
+html[data-bs-theme="dark"] .p-drawer,
+html[data-bs-theme="dark"] .p-drawer-header,
+html[data-bs-theme="dark"] .p-drawer-content,
+html[data-bs-theme="dark"] .p-drawer-footer,
+.dark .p-drawer,
+.dark .p-drawer-header,
+.dark .p-drawer-content,
+.dark .p-drawer-footer {
+  background-color: #2b3035 !important;
+  color: #f8f9fa !important;
+  border-color: #383e45 !important;
+  opacity: 1 !important;
+}
+
+html[data-bs-theme="dark"] .p-drawer,
+.dark .p-drawer {
+  box-shadow: -10px 0 32px rgba(0, 0, 0, 0.45), -2px 0 10px rgba(0, 0, 0, 0.28) !important;
 }
 /* =========================================================================
    MOBILE / TOUCH SUPPORT

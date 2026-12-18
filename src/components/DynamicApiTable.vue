@@ -1472,9 +1472,9 @@
               aria-label="Audit History"
               @click="openAuditHistory(slotProps.data)"
             />
-            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history (hidden once JO is Activated) -->
+            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history (keep visible read-only on Activated/Completed/Cancelled JOs for auditability) -->
             <Button
-              v-if="isWorkClockEndpoint && canAccessStopClockPage && !isActivatedJobOrderRow(slotProps.data)"
+              v-if="isWorkClockEndpoint && canAccessStopClockPage"
               icon="pi pi-stopwatch"
               class="p-button-text p-button-sm p-button-rounded p-button-warning p-0 action-row-btn sfa-tracker-row-stop-clock-btn"
               v-tooltip.top="'Stop Clock History'"
@@ -5123,7 +5123,7 @@
 
         <!-- Work Clock & Stop Clock Summary (SO & JO View Details) -->
         <div
-          v-if="(isJobOrderEndpoint || isServiceOrderEndpoint) && viewingRecordId && !isActivatedJobOrderRow(viewFormData)"
+          v-if="(isJobOrderEndpoint || isServiceOrderEndpoint) && viewingRecordId"
           class="card border rounded-3 p-3 mb-3 bg-body-tertiary shadow-sm sfa-tracker-view-work-clock-card"
         >
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
@@ -5902,9 +5902,9 @@
               class="p-button-outlined p-button-secondary p-button-sm rounded-3 px-3 sfa-tracker-view-audit-btn"
               @click="openAuditHistory(viewFormData.value || viewFormData)"
             />
-            <!-- Gene - Dec, 14, 2026: open Stop Clock history for this JO or SO record from View Details (hidden once JO is Activated) -->
+            <!-- Gene - Dec, 14, 2026: open Stop Clock history for this JO or SO record from View Details -->
             <Button
-              v-if="isWorkClockEndpoint && canAccessStopClockPage && !isActivatedJobOrderRow(viewFormData)"
+              v-if="isWorkClockEndpoint && canAccessStopClockPage"
               label="Stop Clock"
               icon="pi pi-stopwatch"
               class="p-button-outlined p-button-warning p-button-sm rounded-3 px-3 sfa-tracker-view-stop-clock-btn"
@@ -17733,9 +17733,6 @@ const onServiceOrderVisitRemarksCancel = () => {
   soVisitRemarksDialog.value.errorMessage = ''
 }
 
-const isActivatedJobOrderRow = (row) =>
-  isJobOrderEndpoint.value && normalizeStatusToken(row?.status ?? row?.Status) === 'activated'
-
 const findScopeColumnKey = (scope, targetNorm, fallbackKey) => {
   const rec = getScopeRecord(scope)
   if (rec && typeof rec === 'object') {
@@ -22692,6 +22689,7 @@ const handleViewStartClock = async () => {
     notifyActionDisabled()
     return
   }
+  if (isRowWorkAssignmentLocked(viewFormData.value)) return
   if (!viewingRecordId.value) return
   viewOrderClockBusy.value = true
   try {
