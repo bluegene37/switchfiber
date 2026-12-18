@@ -437,7 +437,7 @@
           </template>
         </Column>
 
-        <Column header="" style="width: 4.5rem;" align-frozen="right" frozen>
+        <Column header="" style="width: 4.5rem;" align-frozen="right" frozen class="frozen-actions-col">
           <template #body="{ data }">
             <Button
               type="button"

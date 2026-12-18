@@ -1123,11 +1123,11 @@ export const DEFAULT_TABLE_COLUMNS_BY_KEY = Object.freeze({
   ],
   service_orders: [
     'id', 'accountNumber', 'fullName', 'contactNumber', 'emailAddress',
-    'plan', 'concern', 'supportStatus', 'visitStatus', 'assignedEmail'
+    'plan', 'concern', 'visitStatus', 'assignedEmail'
   ],
   subscribers: [
-    'id', 'accountNo', 'username', 'fullName', 'status', 'plan',
-    'contactNumber', 'city', 'barangay', 'address', 'disabled'
+    'accountNo', 'fullName', 'username', 'status', 'billingStatus',
+    'plan', 'accountBalance', 'contactNumber', 'city', 'dateInstalled'
   ],
   billing: [
     'id', 'accountNo', 'status', 'fullName', 'contactNumber', 'plan',

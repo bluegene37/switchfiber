@@ -732,8 +732,8 @@ describe('Service Order Image API & Multipart Integration Suite', () => {
     assert.equal(sanitized.createdDate, '2026-12-02T02:30:00.000Z')
     assert.equal(sanitized.accountNumber, '202600042')
     assert.equal(sanitized.fullName, 'Elena Santos')
-    assert.equal(sanitized.visitStatus, 'Scheduled')
-    assert.equal(sanitized.supportStatus, 'Pending')
+    assert.equal(sanitized.visitStatus, 'In Progress')
+    assert.equal(sanitized.supportStatus, 'In Progress')
   })
 
   test('buildServiceOrderMultipartFormData produces valid FormData for Create payloads with or without images', () => {

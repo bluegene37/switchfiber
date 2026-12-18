@@ -290,7 +290,7 @@
             >
               <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
               <span>
-                Job Order status is currently <strong>{{ linkedJobOrder.status || 'Unknown' }}</strong> (automatic sending triggers on Completed or Activated). Sending from here will manually email the Subscription Agreement PDF anyway.
+                Job Order status is currently <strong>{{ linkedJobOrder.status || 'Unknown' }}</strong> (automatic sending triggers on Activated). Sending from here will manually email the Subscription Agreement PDF anyway.
               </span>
             </div>
           </div>
@@ -893,10 +893,62 @@
       </div>
     </div>
   </Dialog>
+
+  <Dialog
+    v-model:visible="pdfPreviewVisible"
+    modal
+    maximizable
+    :draggable="false"
+    :style="{ width: '92vw', maxWidth: '1080px' }"
+    :header="pdfPreviewFilename || 'Subscription Agreement PDF Preview'"
+    class="sfa-contract-pdf-preview-dialog"
+    @hide="clearPdfPreview"
+  >
+    <div v-if="pdfPreviewUrl" class="w-100">
+      <iframe
+        :src="pdfPreviewUrl"
+        title="Subscription Agreement PDF Preview"
+        class="w-100 border rounded-3 bg-body-tertiary"
+        style="height: 75vh;"
+      ></iframe>
+    </div>
+    <template #footer>
+      <div class="d-flex justify-content-end gap-2 w-100">
+        <Button
+          type="button"
+          label="Open in New Tab"
+          icon="pi pi-external-link"
+          severity="secondary"
+          outlined
+          size="small"
+          :disabled="!pdfPreviewUrl"
+          @click="openPdfPreviewInNewTab"
+        />
+        <Button
+          type="button"
+          label="Download PDF"
+          icon="pi pi-download"
+          severity="primary"
+          size="small"
+          :disabled="!pdfPreviewUrl"
+          @click="downloadPdfPreview"
+        />
+        <Button
+          type="button"
+          label="Close"
+          icon="pi pi-times"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="pdfPreviewVisible = false"
+        />
+      </div>
+    </template>
+  </Dialog>
 </template>
 
 <script setup>
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
@@ -974,6 +1026,40 @@ const loadingLogs = ref(false)
 const openingPdf = ref(false)
 const downloadingPdf = ref(false)
 const sending = ref(false)
+const pdfPreviewVisible = ref(false)
+const pdfPreviewUrl = ref('')
+const pdfPreviewFilename = ref('')
+
+const clearPdfPreview = () => {
+  if (pdfPreviewUrl.value) {
+    try {
+      window.URL.revokeObjectURL(pdfPreviewUrl.value)
+    } catch {
+      // Ignore revoke errors
+    }
+    pdfPreviewUrl.value = ''
+  }
+  pdfPreviewFilename.value = ''
+}
+
+const triggerBlobDownload = (blobUrl, filename) => {
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
+const openPdfPreviewInNewTab = () => {
+  if (!pdfPreviewUrl.value) return
+  window.open(pdfPreviewUrl.value, '_blank')
+}
+
+const downloadPdfPreview = () => {
+  if (!pdfPreviewUrl.value) return
+  triggerBlobDownload(pdfPreviewUrl.value, pdfPreviewFilename.value || 'SwitchFiber-Subscription-Agreement.pdf')
+}
 
 const emailStatus = ref(null)
 const linkedJobOrder = ref(null)
@@ -1746,31 +1832,20 @@ const openContractPdf = async (download = false) => {
     const filename = `SwitchFiber-Subscription-Agreement-${accountNumber.value || `JO-${joId}`}.pdf`
 
     if (download) {
-      const link = document.createElement('a')
-      link.href = blobUrl
-      link.download = filename
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
+      triggerBlobDownload(blobUrl, filename)
+      setTimeout(() => {
+        try {
+          window.URL.revokeObjectURL(blobUrl)
+        } catch {
+          // Ignore revoke errors
+        }
+      }, 60000)
     } else {
-      const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer')
-      if (!opened) {
-        const link = document.createElement('a')
-        link.href = blobUrl
-        link.download = filename
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-      }
+      clearPdfPreview()
+      pdfPreviewUrl.value = blobUrl
+      pdfPreviewFilename.value = filename
+      pdfPreviewVisible.value = true
     }
-
-    setTimeout(() => {
-      try {
-        window.URL.revokeObjectURL(blobUrl)
-      } catch {
-        // Ignore revoke errors
-      }
-    }, 60000)
   } catch (err) {
     toast.add({
       severity: 'error',
@@ -1783,6 +1858,10 @@ const openContractPdf = async (download = false) => {
     downloadingPdf.value = false
   }
 }
+
+onUnmounted(() => {
+  clearPdfPreview()
+})
 
 const handleSendContract = async () => {
   submitError.value = ''

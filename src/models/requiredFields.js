@@ -86,7 +86,7 @@ const ENDPOINT_OVERRIDES = {
   ],
   serviceorders: [ // schema says 60
     'accountNumber', 'fullName', 'contactNumber', 'address',
-    'plan', 'concern', 'priorityLevel', 'supportStatus', 'visitStatus'
+    'plan', 'concern', 'priorityLevel', 'visitStatus'
   ],
   discounttypes: [
     'name', 'amount'

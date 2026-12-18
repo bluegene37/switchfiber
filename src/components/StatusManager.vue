@@ -195,7 +195,7 @@
       </Column>
       <!-- <Column v-if="!readOnly" header="" style="width: 4rem;" align-frozen="right" frozen> -->
       <!-- Gene - Dec, 13, 2026: keep action column visible even in read-only so History stays accessible -->
-      <Column header="" style="width: 6rem;" align-frozen="right" frozen>
+      <Column header="" style="width: 6rem;" align-frozen="right" frozen class="frozen-actions-col">
         <template #body="{ data }">
           <div class="d-flex align-items-center justify-content-end gap-1">
             <Button

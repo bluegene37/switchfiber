@@ -130,7 +130,7 @@
             <span v-if="isLoadingSummary" class="skeleton-box rounded-2 d-inline-block" style="width: 72px; height: 24px;"></span>
             <span v-else>{{ summaryMetrics.activeBilling }}</span>
           </div>
-          <div class="text-xs text-secondary mt-1">Active subscriber billing</div>
+          <div class="text-xs text-secondary mt-1">{{ summaryMetrics.billingSubtitle }}</div>
         </div>
       </div>
     </div>
@@ -179,11 +179,17 @@ const bucketCount = (buckets, keyName) => {
 
 const summaryMetrics = computed(() => {
   const s = radiusSummary.value
+  const pending = bucketCount(s?.byBillingStatus, 'Pending') || 0
+  const pullout = bucketCount(s?.byBillingStatus, 'Pullout') || 0
+  const inactive = bucketCount(s?.byBillingStatus, 'Inactive') || 0
   return {
     total: fmtCount(s?.totalUsers),
     enabled: fmtCount(s?.enabledCount),
     disabled: fmtCount(s?.disabledCount),
-    activeBilling: fmtCount(bucketCount(s?.byBillingStatus, 'Active'))
+    activeBilling: fmtCount(bucketCount(s?.byBillingStatus, 'Active')),
+    billingSubtitle: s
+      ? `${pending.toLocaleString()} Pending, ${pullout.toLocaleString()} Pullout, ${inactive.toLocaleString()} Inactive`
+      : 'Active subscriber billing'
   }
 })
 

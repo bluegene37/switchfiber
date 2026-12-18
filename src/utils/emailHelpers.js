@@ -560,7 +560,13 @@ export function unwrapApiPayload(res) {
 }
 
 export function unwrapApiBlob(res, fallbackType = 'application/pdf') {
-  if (typeof Blob !== 'undefined' && res instanceof Blob) return res
-  if (typeof Blob !== 'undefined' && res?.data instanceof Blob) return res.data
+  const coerceBlob = (blob) => {
+    if (!blob.type || blob.type === 'application/octet-stream') {
+      return new Blob([blob], { type: fallbackType })
+    }
+    return blob
+  }
+  if (typeof Blob !== 'undefined' && res instanceof Blob) return coerceBlob(res)
+  if (typeof Blob !== 'undefined' && res?.data instanceof Blob) return coerceBlob(res.data)
   return new Blob([res?.data ?? res ?? ''], { type: fallbackType })
 }

@@ -8,9 +8,22 @@ export const REQUIRED_CANONICAL_STATUS_OPTIONS = Object.freeze({
   ]),
   REPAIR_CATEGORY: Object.freeze([
     { label: 'Replace Modem', value: 'Replace Modem' },
-    { label: 'Upgrade/Downgrade', value: 'Upgrade/Downgrade' }
+    { label: 'Upgrade/Downgrade', value: 'Upgrade/Downgrade' },
+    { label: 'Disconnect', value: 'Disconnect' },
+    { label: 'Reconnect', value: 'Reconnect' }
   ])
 })
+
+export function deriveSupportStatusFromVisitStatus(visitStatus) {
+  const token = normalizeStatusToken(visitStatus)
+  if (!token || token === 'inprogress') return 'In Progress'
+  if (token === 'pending') return 'Pending'
+  if (token === 'scheduled' || token === 'dispatched' || token === 'reschedule' || token === 'rescheduled') return 'For Visit'
+  if (token === 'done' || token === 'completed') return 'Resolved'
+  if (token === 'cancelled' || token === 'canceled') return 'Cancelled'
+  if (token === 'failed') return 'Failed'
+  return 'In Progress'
+}
 
 export const SERVICE_ORDER_EQUIPMENT_FIELDS = Object.freeze([
   'pulloutRouterModel',
@@ -123,8 +136,8 @@ export function hasAnyServiceOrderEquipmentData(record) {
  * Show Service Order Equipment Replacement & Pullout only for matching repair categories,
  * or in View Details when historical equipment data is present.
  */
-export function shouldShowServiceOrderEquipmentSection({ repairCategory, record = null, scope = 'edit' } = {}) {
-  if (isServiceOrderEquipmentRepairCategory(repairCategory)) return true
+export function shouldShowServiceOrderEquipmentSection({ repairCategory, concern = '', record = null, scope = 'edit' } = {}) {
+  if (isServiceOrderEquipmentRepairCategory(repairCategory) || isServiceOrderEquipmentRepairCategory(concern)) return true
   if (scope === 'view' && hasAnyServiceOrderEquipmentData(record)) return true
   return false
 }

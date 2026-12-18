@@ -63,6 +63,7 @@ export const ARCHIVED_FORM_FIELDS_BY_ENDPOINT = {
   ]),
   // Unused in AppSheet TST - SWITCH CBMS Service_Order Edit form
   serviceorders: new Set([
+    'supportstatus',
     'addresscoordinates',
     'coordinates',
     'region',

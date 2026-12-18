@@ -711,7 +711,7 @@
             </template>
           </Column>
 
-          <Column header="Actions" style="width: 5.5rem;" align-frozen="right" frozen>
+          <Column header="Actions" style="width: 5.5rem;" align-frozen="right" frozen class="frozen-actions-col">
             <template #body="{ data }">
               <div class="d-flex align-items-center justify-content-center gap-1">
                 <Button

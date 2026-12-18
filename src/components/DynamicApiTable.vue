@@ -151,6 +151,20 @@
               </option>
             </select>
           </div>
+          <!-- Gene - Dec, 18, 2026: dedicated Billing Status filter (includes Pending + live counts) on Billing & RadiusUser -->
+          <div v-if="isBillingEndpoint || isRadiusUserEndpoint" class="d-flex align-items-center gap-2">
+            <span class="small text-secondary fw-semibold text-nowrap">Billing Status:</span>
+            <select
+              v-model="selectedBillingStatusFilter"
+              class="form-select form-select-sm rounded-3 fw-medium text-body bg-body shadow-xs border status-filter-select"
+              aria-label="Filter by billing status"
+            >
+              <option value="">All Billing</option>
+              <option v-for="opt in billingStatusFilterOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
 
           <!-- Access Level Filter (rows that carry accesslevel_id — the Users grid) -->
           <div v-if="hasAccessLevelFilter" class="d-flex align-items-center gap-2 sfa-tracker-table-access-level-filter">
@@ -1367,7 +1381,13 @@
       <!-- Gene - Dec, 15, 2026: combine menu CRUD pill width with JO/SO Stop Clock action width -->
       <Column header="Actions" alignFrozen="right" :frozen="true" :style="{ minWidth: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '304px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))), width: isMenuEndpoint ? (selectedAccessLevel ? '252px' : '150px') : (isApplicationEndpoint ? '178px' : (isJobOrderEndpoint ? '304px' : (isServiceOrderEndpoint ? '232px' : (isWorkAssignableEndpoint ? '200px' : (isRadiusUserEndpoint ? '240px' : (isAuditedEndpoint ? '135px' : '105px')))))) }" class="text-center frozen-actions-col sfa-tracker-table-col-actions">
         <template #body="slotProps">
-          <div class="d-flex gap-1 justify-content-center align-items-center" @click.stop>
+          <div
+            :class="[
+              'd-flex gap-1 align-items-center',
+              isRadiusUserEndpoint ? 'justify-content-start' : 'justify-content-center'
+            ]"
+            @click.stop
+          >
             <!-- Interactive Toggle Switch & Status Pill in Actions Column for Menus -->
             <!--
               A disabled switch dispatches no click of its own, so the locked
@@ -1452,9 +1472,9 @@
               aria-label="Audit History"
               @click="openAuditHistory(slotProps.data)"
             />
-            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history -->
+            <!-- Gene - Dec, 14, 2026: jump from Job Order or Service Order row to its Stop Clock history (hidden once JO is Activated) -->
             <Button
-              v-if="isWorkClockEndpoint && canAccessStopClockPage"
+              v-if="isWorkClockEndpoint && canAccessStopClockPage && !isActivatedJobOrderRow(slotProps.data)"
               icon="pi pi-stopwatch"
               class="p-button-text p-button-sm p-button-rounded p-button-warning p-0 action-row-btn sfa-tracker-row-stop-clock-btn"
               v-tooltip.top="'Stop Clock History'"
@@ -1561,32 +1581,36 @@
             </template>
             <!-- Gene - Nov, 26, 2026: Per-row Subscriber actions: jump to Active Service Order / History and auto-create & fill Service Order -->
             <template v-if="isRadiusUserEndpoint">
-              <!-- Gene - Dec, 13, 2026: small JO icon to jump from a Subscriber row to its linked Job Order -->
-              <Button
-                v-if="canAccessJobOrdersPage && hasSubscriberJoLookupKey(slotProps.data)"
-                :icon="locatingSubscriberJoKey === getSubscriberJoRowKey(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-clipboard'"
-                class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-subscriber-jo-btn"
-                v-tooltip.top="'View Job Order (JO)'"
-                aria-label="View Job Order"
-                :disabled="locatingSubscriberJoKey !== null"
-                @click="goToSubscriberJobOrder(slotProps.data)"
-              />
-              <Button
-                v-if="getSubscriberSoSummary(slotProps.data).hasActive"
-                icon="pi pi-wrench"
-                class="p-button-text p-button-sm p-button-rounded p-button-warning p-0 action-row-btn sfa-tracker-subscriber-active-so-btn"
-                v-tooltip.top="`Active Service Order #${getSubscriberSoSummary(slotProps.data).latestActive?.id || ''} (${getStatusDisplayLabel(getSubscriberSoSummary(slotProps.data).latestActive?.visitStatus || getSubscriberSoSummary(slotProps.data).latestActive?.supportStatus || 'Active', 'visitStatus')}) — Click to view`"
-                aria-label="Go to Active Service Order"
-                @click="goToSubscriberServiceOrder(slotProps.data, getSubscriberSoSummary(slotProps.data).latestActive)"
-              />
-              <Button
-                v-else-if="getSubscriberSoSummary(slotProps.data).hasHistory"
-                icon="pi pi-history"
-                class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-subscriber-so-history-btn"
-                v-tooltip.top="`View ${getSubscriberSoSummary(slotProps.data).all.length} Service Order(s) in history`"
-                aria-label="View Service Order History"
-                @click="goToSubscriberServiceOrderHistory(slotProps.data)"
-              />
+              <!-- Gene - Dec, 18, 2026: fixed-width slots so Subscriber action icons stay aligned across rows -->
+              <span class="action-row-slot">
+                <Button
+                  v-if="canAccessJobOrdersPage && hasSubscriberJoLookupKey(slotProps.data)"
+                  :icon="locatingSubscriberJoKey === getSubscriberJoRowKey(slotProps.data) ? 'pi pi-spin pi-spinner' : 'pi pi-clipboard'"
+                  class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-subscriber-jo-btn"
+                  v-tooltip.top="'View Job Order (JO)'"
+                  aria-label="View Job Order"
+                  :disabled="locatingSubscriberJoKey !== null"
+                  @click="goToSubscriberJobOrder(slotProps.data)"
+                />
+              </span>
+              <span class="action-row-slot">
+                <Button
+                  v-if="getSubscriberSoSummary(slotProps.data).hasActive"
+                  icon="pi pi-wrench"
+                  class="p-button-text p-button-sm p-button-rounded p-button-warning p-0 action-row-btn sfa-tracker-subscriber-active-so-btn"
+                  v-tooltip.top="`Active Service Order #${getSubscriberSoSummary(slotProps.data).latestActive?.id || ''} (${getStatusDisplayLabel(getSubscriberSoSummary(slotProps.data).latestActive?.visitStatus || getSubscriberSoSummary(slotProps.data).latestActive?.supportStatus || 'Active', 'visitStatus')}) — Click to view`"
+                  aria-label="Go to Active Service Order"
+                  @click="goToSubscriberServiceOrder(slotProps.data, getSubscriberSoSummary(slotProps.data).latestActive)"
+                />
+                <Button
+                  v-else-if="getSubscriberSoSummary(slotProps.data).hasHistory"
+                  icon="pi pi-history"
+                  class="p-button-text p-button-sm p-button-rounded p-button-info p-0 action-row-btn sfa-tracker-subscriber-so-history-btn"
+                  v-tooltip.top="`View ${getSubscriberSoSummary(slotProps.data).all.length} Service Order(s) in history`"
+                  aria-label="View Service Order History"
+                  @click="goToSubscriberServiceOrderHistory(slotProps.data)"
+                />
+              </span>
               <Button
                 icon="pi pi-file-plus"
                 class="p-button-text p-button-sm p-button-rounded p-button-success p-0 action-row-btn sfa-tracker-subscriber-create-so-btn"
@@ -3231,6 +3255,7 @@
                 placeholder="Select or type Concern" 
                 class="w-100 p-inputtext-sm" 
                 :class="{ 'p-invalid': hasFieldError('create', col) }"
+                @update:model-value="onServiceOrderConcernChange('create', $event)"
               />
 
               <!-- Connection Type Dropdown -->
@@ -5098,7 +5123,7 @@
 
         <!-- Work Clock & Stop Clock Summary (SO & JO View Details) -->
         <div
-          v-if="(isJobOrderEndpoint || isServiceOrderEndpoint) && viewingRecordId"
+          v-if="(isJobOrderEndpoint || isServiceOrderEndpoint) && viewingRecordId && !isActivatedJobOrderRow(viewFormData)"
           class="card border rounded-3 p-3 mb-3 bg-body-tertiary shadow-sm sfa-tracker-view-work-clock-card"
         >
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
@@ -5132,7 +5157,7 @@
                 @click="handleViewStopClock(viewOrderMyActiveSession)"
               />
               <Button
-                v-else
+                v-else-if="!isRowWorkAssignmentLocked(viewFormData)"
                 label="Start Clock"
                 icon="pi pi-play"
                 severity="success"
@@ -5877,9 +5902,9 @@
               class="p-button-outlined p-button-secondary p-button-sm rounded-3 px-3 sfa-tracker-view-audit-btn"
               @click="openAuditHistory(viewFormData.value || viewFormData)"
             />
-            <!-- Gene - Dec, 14, 2026: open Stop Clock history for this JO or SO record from View Details -->
+            <!-- Gene - Dec, 14, 2026: open Stop Clock history for this JO or SO record from View Details (hidden once JO is Activated) -->
             <Button
-              v-if="isWorkClockEndpoint && canAccessStopClockPage"
+              v-if="isWorkClockEndpoint && canAccessStopClockPage && !isActivatedJobOrderRow(viewFormData)"
               label="Stop Clock"
               icon="pi pi-stopwatch"
               class="p-button-outlined p-button-warning p-button-sm rounded-3 px-3 sfa-tracker-view-stop-clock-btn"
@@ -7469,6 +7494,7 @@
                 placeholder="Select or type Concern" 
                 class="w-100 p-inputtext-sm" 
                 :class="{ 'p-invalid': hasFieldError('edit', col) }"
+                @update:model-value="onServiceOrderConcernChange('edit', $event)"
               />
 
               <!-- Connection Type Dropdown -->
@@ -9499,6 +9525,52 @@
       :record="emailDialog.record"
       @sent="onEmailDialogSent"
     />
+
+    <!-- Gene - Dec, 18, 2026: In-app Subscription Agreement PDF Preview Modal (no auto-download) -->
+    <Dialog
+      v-model:visible="contractPdfPreviewVisible"
+      modal
+      :draggable="false"
+      header="Subscription Agreement PDF Preview"
+      :style="{ width: '960px', maxWidth: '94vw' }"
+      class="sfa-tracker-contract-pdf-dialog"
+      @hide="clearContractPdfPreview"
+    >
+      <div v-if="contractPdfPreviewUrl" class="w-100" style="height: 70vh;">
+        <iframe
+          :src="contractPdfPreviewUrl"
+          title="Subscription Agreement PDF Preview"
+          class="w-100 h-100 border rounded-3 bg-white"
+        />
+      </div>
+      <div v-else class="py-4 text-center text-secondary small">
+        No PDF preview available.
+      </div>
+      <template #footer>
+        <div class="d-flex justify-content-end gap-2 flex-wrap">
+          <Button
+            label="Open in New Tab"
+            icon="pi pi-external-link"
+            class="p-button-outlined p-button-secondary p-button-sm"
+            :disabled="!contractPdfPreviewUrl"
+            @click="openContractPdfInNewTab"
+          />
+          <Button
+            label="Download PDF"
+            icon="pi pi-download"
+            class="p-button-primary p-button-sm"
+            :disabled="!contractPdfPreviewUrl"
+            @click="downloadContractPdf"
+          />
+          <Button
+            label="Close"
+            icon="pi pi-times"
+            class="p-button-text p-button-secondary p-button-sm"
+            @click="contractPdfPreviewVisible = false"
+          />
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>
 
@@ -9864,7 +9936,8 @@ import {
   shouldShowServiceOrderEquipmentSection,
   isServiceOrderRescheduledOrFailed,
   needsServiceOrderVisitRemarks,
-  buildServiceOrderVisitorOptions
+  buildServiceOrderVisitorOptions,
+  deriveSupportStatusFromVisitStatus
 } from '../utils/serviceOrderWorkflow'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -12887,7 +12960,6 @@ const SERVICE_ORDER_COLUMNS = [
   'emailAddress',
   'plan',
   'concern',
-  'supportStatus',
   'visitStatus',
   'assignedEmail'
 ]
@@ -14460,6 +14532,14 @@ const applyFilters = (rows, { applyDateWindow = true, applyKycFilter = true, app
     list = list.filter(row => isRowConnected(row) === wantConnected)
   }
 
+  // Dedicated Billing Status Filter (BillingDetails & RadiusUser)
+  if ((isBillingEndpoint.value || isRadiusUserEndpoint.value) && selectedBillingStatusFilter.value) {
+    const targetBilling = normalizeStatusToken(selectedBillingStatusFilter.value)
+    list = list.filter(row =>
+      normalizeStatusToken(row?.billingStatus ?? row?.BillingStatus ?? row?.billing_status ?? '') === targetBilling
+    )
+  }
+
   // Parent-supplied exact-match column filters (e.g. Job Orders' Assigned email)
   if (activeClientFilters.value.length) {
     list = list.filter(matchesClientFilters)
@@ -14840,6 +14920,7 @@ const activeFilterCount = computed(() => {
   if (isRadiusUserEndpoint.value && connectionFilter.value) count++
   // Gene - Dec, 13, 2026: count active Group filter chip on RadiusUser
   if (isRadiusUserEndpoint.value && selectedRadiusGroupFilter.value) count++
+  if ((isBillingEndpoint.value || isRadiusUserEndpoint.value) && selectedBillingStatusFilter.value) count++
   if (hasAccessLevelFilter.value && selectedAccessLevelFilter.value !== '') count++
   // Gene - Dec, 2, 2026: Include parent-supplied KYC filter in activeFilterCount
   if (isApplicationEndpoint.value && props.kycFilter && String(props.kycFilter).trim() !== '') count++
@@ -14959,6 +15040,7 @@ const clearAllFilters = () => {
   connectionFilter.value = ''
   // Gene - Dec, 13, 2026: clear Group filter alongside connection filter
   selectedRadiusGroupFilter.value = ''
+  selectedBillingStatusFilter.value = ''
   selectedDatePreset.value = ''
   internalFromDate.value = null
   internalToDate.value = null
@@ -15160,6 +15242,94 @@ const radiusGroupFilterOptions = computed(() => {
     }))
 })
 
+// Gene - Dec, 18, 2026: dedicated Billing Status filter (includes Pending + summary counts) for BillingDetails & RadiusUser
+const selectedBillingStatusFilter = ref('')
+const billingSummary = ref(null)
+let billingSummaryRequestToken = 0
+
+const fetchBillingSummary = async ({ fresh = false } = {}) => {
+  if (!isBillingEndpoint.value) {
+    billingSummary.value = null
+    return null
+  }
+  const token = ++billingSummaryRequestToken
+  try {
+    const res = await BillingDetailService.getBillingDetailsSummary(fresh ? { fresh: true } : {})
+    if (token !== billingSummaryRequestToken) return null
+    billingSummary.value = res || null
+    return billingSummary.value
+  } catch {
+    return null
+  }
+}
+
+watch(
+  isBillingEndpoint,
+  (active) => {
+    if (active) {
+      fetchBillingSummary()
+    } else {
+      billingSummary.value = null
+    }
+  },
+  { immediate: true }
+)
+
+watch(
+  [isBillingEndpoint, isRadiusUserEndpoint],
+  ([billingActive, radiusActive]) => {
+    if (!billingActive && !radiusActive) {
+      selectedBillingStatusFilter.value = ''
+    }
+  }
+)
+
+const billingStatusFilterOptions = computed(() => {
+  const buckets = isRadiusUserEndpoint.value
+    ? (Array.isArray(radiusSummary.value?.byBillingStatus) ? radiusSummary.value.byBillingStatus : [])
+    : (Array.isArray(billingSummary.value?.byBillingStatus) ? billingSummary.value.byBillingStatus : [])
+
+  const countsByNorm = new Map()
+  const rawByNorm = new Map()
+  buckets.forEach(item => {
+    if (!item || !item.key || String(item.key).toLowerCase() === 'unassigned') return
+    const key = String(item.key).trim()
+    const norm = normalizeStatusToken(key)
+    if (!norm) return
+    rawByNorm.set(norm, key)
+    countsByNorm.set(norm, (countsByNorm.get(norm) || 0) + (Number(item.count) || 0))
+  })
+
+  const canonical = ['Pending', 'Active', 'Inactive', 'Pullout', 'Disconnected', 'Suspended']
+  const seen = new Set()
+  const options = []
+
+  canonical.forEach(label => {
+    const norm = normalizeStatusToken(label)
+    seen.add(norm)
+    const count = countsByNorm.get(norm)
+    options.push({
+      value: rawByNorm.get(norm) || label,
+      label: count !== undefined ? `${label} (${Number(count).toLocaleString()})` : label
+    })
+  })
+
+  buckets.forEach(item => {
+    if (!item || !item.key || String(item.key).toLowerCase() === 'unassigned') return
+    const key = String(item.key).trim()
+    const norm = normalizeStatusToken(key)
+    if (!norm || seen.has(norm)) return
+    seen.add(norm)
+    const count = Number(item.count) || 0
+    options.push({
+      value: key,
+      label: `${key} (${count.toLocaleString()})`
+    })
+  })
+
+  return options
+})
+
 const effectiveV2ClientFilters = computed(() => {
   // const merged = { ...(props.clientFilters || {}) }
   // Gene - Dec, 13, 2026: include internal location bar filters alongside parent clientFilters
@@ -15171,6 +15341,9 @@ const effectiveV2ClientFilters = computed(() => {
     if (selectedRadiusGroupFilter.value) {
       merged.group = selectedRadiusGroupFilter.value
     }
+  }
+  if ((isBillingEndpoint.value || isRadiusUserEndpoint.value) && selectedBillingStatusFilter.value) {
+    merged.billingStatus = selectedBillingStatusFilter.value
   }
   return merged
 })
@@ -15365,7 +15538,7 @@ const handleDataTableSort = (event) => {
 //   firstRowIndex.value = 0
 // })
 // Gene - Dec, 12, 2026: let the unified v2 watcher handle page-1 resets atomically without extra triggers
-watch([() => filters.value.global?.value, selectedStatusFilter, selectedAccessLevelFilter, connectionFilter, rowsPerPage], () => {
+watch([() => filters.value.global?.value, selectedStatusFilter, selectedAccessLevelFilter, connectionFilter, selectedBillingStatusFilter, rowsPerPage], () => {
   if (isV2ReadMode.value) return
   firstRowIndex.value = 0
 })
@@ -17359,6 +17532,7 @@ const isServiceOrderSectionAllowed = (scope, sec) => {
   const rec = getScopeRecord(scope)
   return shouldShowServiceOrderEquipmentSection({
     repairCategory: rec?.repairCategory ?? rec?.repair_category ?? '',
+    concern: rec?.concern ?? rec?.Concern ?? '',
     record: rec,
     scope
   })
@@ -17559,8 +17733,76 @@ const onServiceOrderVisitRemarksCancel = () => {
   soVisitRemarksDialog.value.errorMessage = ''
 }
 
+const isActivatedJobOrderRow = (row) =>
+  isJobOrderEndpoint.value && normalizeStatusToken(row?.status ?? row?.Status) === 'activated'
+
+const findScopeColumnKey = (scope, targetNorm, fallbackKey) => {
+  const rec = getScopeRecord(scope)
+  if (rec && typeof rec === 'object') {
+    const recKey = Object.keys(rec).find(k => normalizeColKey(k) === targetNorm)
+    if (recKey) return recKey
+  }
+  const cols = scope === 'edit' ? unfilteredFormColumns.value : formColumns.value
+  const colKey = (cols || []).find(c => normalizeColKey(c) === targetNorm)
+  return colKey || fallbackKey
+}
+
+const resolveServiceOrderLifecycleConcern = (rawValue) => {
+  const norm = normalizeStatusToken(rawValue)
+  if (!norm) return ''
+  if (norm.includes('pullout')) return 'Pullout'
+  if (norm.includes('disconnect')) return 'Disconnect'
+  if (norm.includes('reconnect')) return 'Reconnect'
+  if (norm === 'retain' || norm.startsWith('retain')) return 'Retain'
+  return ''
+}
+
+const resolveServiceOrderLifecycleToast = (record) => {
+  if (!record || typeof record !== 'object') return null
+  const visitNorm = normalizeStatusToken(record.visitStatus ?? record.VisitStatus ?? record.visit_status)
+  if (!['done', 'completed', 'resolved', 'closed'].includes(visitNorm)) return null
+  const category = resolveServiceOrderLifecycleConcern(
+    record.repairCategory ?? record.repair_category ?? record.concern ?? record.Concern
+  )
+  if (category === 'Pullout') {
+    return {
+      summary: 'Subscriber marked Pullout',
+      detail: 'Billing Status updated to Pullout and Radius connection set Inactive.'
+    }
+  }
+  if (category === 'Disconnect') {
+    return {
+      summary: 'Subscriber Disconnected',
+      detail: 'Billing Status updated to Inactive and Radius connection set Inactive.'
+    }
+  }
+  if (category === 'Reconnect') {
+    return {
+      summary: 'Subscriber Reconnected',
+      detail: 'Billing Status restored to Active and Radius connection set Online.'
+    }
+  }
+  if (category === 'Retain') {
+    return {
+      summary: 'Subscriber Retained',
+      detail: 'Billing Status set to Active, Radius connection Online, and updated equipment synced.'
+    }
+  }
+  return null
+}
+
 const onServiceOrderStatusChange = (scope, col, nextVal) => {
   if (!isServiceOrderEndpoint.value) return
+  if (normalizeColKey(col) === 'visitstatus') {
+    const rec = getScopeRecord(scope)
+    if (rec && typeof rec === 'object') {
+      const supportKey = findScopeColumnKey(scope, 'supportstatus', 'supportStatus')
+      const derived = deriveSupportStatusFromVisitStatus(nextVal)
+      if (derived) {
+        rec[supportKey] = alignValueToSelectOptions(supportStatusOptions.value, derived) || derived
+      }
+    }
+  }
   if (isRescheduledOrFailedStatus(nextVal)) {
     openServiceOrderVisitRemarksPopup(scope, {
       statusValue: nextVal,
@@ -17568,6 +17810,18 @@ const onServiceOrderStatusChange = (scope, col, nextVal) => {
       submitAfterConfirm: false
     })
   }
+}
+
+const onServiceOrderConcernChange = (scope, nextVal) => {
+  if (!isServiceOrderEndpoint.value) return
+  const rec = getScopeRecord(scope)
+  if (!rec || typeof rec !== 'object') return
+  const repairKey = findScopeColumnKey(scope, 'repaircategory', 'repairCategory')
+  const currentRepair = String(rec[repairKey] ?? '').trim()
+  if (currentRepair) return
+  const canonicalCategory = resolveServiceOrderLifecycleConcern(nextVal)
+  if (!canonicalCategory) return
+  rec[repairKey] = alignValueToSelectOptions(repairCategoryOptions.value, canonicalCategory) || canonicalCategory
 }
 
 const shouldShowServiceOrderVisitRemarksBlock = (scope, col) => {
@@ -17586,33 +17840,84 @@ const shouldShowServiceOrderVisitRemarksBlock = (scope, col) => {
   })
 }
 
-// Gene - Dec, 15, 2026: Post-save Job Order subscriber sync (Activated) and Subscription Agreement PDF preview / email delivery (Completed / Activated)
+// Gene - Dec, 18, 2026: Auto-sync subscriber & auto-send Subscription Agreement PDF strictly on Activated Job Orders; use in-app preview dialog for PDF view
 const openingJobOrderContractPdf = ref(false)
 const sendingJobOrderContractEmail = ref(false)
+const contractPdfPreviewVisible = ref(false)
+const contractPdfPreviewUrl = ref('')
+const contractPdfPreviewFilename = ref('')
+
+const clearContractPdfPreview = () => {
+  if (contractPdfPreviewUrl.value) {
+    try {
+      window.URL.revokeObjectURL(contractPdfPreviewUrl.value)
+    } catch (_) {}
+    contractPdfPreviewUrl.value = ''
+  }
+  contractPdfPreviewFilename.value = ''
+}
+
+const openContractPdfInNewTab = () => {
+  if (!contractPdfPreviewUrl.value) return
+  window.open(contractPdfPreviewUrl.value, '_blank')
+}
+
+const downloadContractPdf = () => {
+  if (!contractPdfPreviewUrl.value) return
+  const link = document.createElement('a')
+  link.href = contractPdfPreviewUrl.value
+  link.download = contractPdfPreviewFilename.value || 'SwitchFiber-Subscription-Agreement.pdf'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
 
 const triggerJobOrderPostSaveWorkflows = async (joId, statusVal) => {
-  if (!joId || !isJobOrderContractEligible({ status: statusVal })) return
+  if (!joId || normalizeStatusToken(statusVal) !== 'activated') return null
 
-  if (normalizeStatusToken(statusVal) === 'activated') {
-    try {
-      const syncRes = await JobOrderService.syncJobOrderSubscriber(joId, { cancelOnNavigate: false })
-      const syncData = unwrapApiPayload(syncRes) || {}
-      if (syncData.billingCreated || syncData.radiusCreated) {
-        toast.add({
-          severity: 'success',
-          summary: 'Subscriber synced',
-          detail: `Job Order #${joId} added to Subscribers (${syncData.accountNo || syncData.username || 'synced'}).`,
-          life: 5000
-        })
-      }
-    } catch (syncErr) {
-      console.warn('[DynamicApiTable] Post-save subscriber sync warning:', syncErr)
+  let syncData = {}
+  try {
+    const syncRes = await JobOrderService.syncJobOrderSubscriber(joId, { cancelOnNavigate: false })
+    syncData = unwrapApiPayload(syncRes) || {}
+    if (syncData.error) {
+      toast.add({
+        severity: 'error',
+        summary: 'Subscriber sync failed',
+        detail: syncData.error,
+        life: 6000
+      })
+      return { syncData, emailData: null }
     }
+    if (syncData.accountNo && viewFormData.value && String(viewingRecordId.value) === String(joId)) {
+      viewFormData.value = {
+        ...viewFormData.value,
+        accountNumber: syncData.accountNo,
+        accountNo: syncData.accountNo
+      }
+    }
+    if (syncData.billingCreated || syncData.radiusCreated) {
+      toast.add({
+        severity: 'success',
+        summary: 'Subscriber synced',
+        detail: `Job Order #${joId} added to Subscribers (${syncData.accountNo || syncData.username || 'synced'}).`,
+        life: 5000
+      })
+    }
+  } catch (syncErr) {
+    console.warn('[DynamicApiTable] Post-save subscriber sync failed:', syncErr)
+    toast.add({
+      severity: 'error',
+      summary: 'Subscriber sync failed',
+      detail: syncErr?.message || `Could not sync activated Job Order #${joId} into Subscribers.`,
+      life: 6000
+    })
+    return { syncData: null, emailData: null }
   }
 
+  let emailData = null
   try {
     const emailRes = await JobOrderService.sendJobOrderContract(joId, { force: false }, { cancelOnNavigate: false })
-    const emailData = unwrapApiPayload(emailRes) || {}
+    emailData = unwrapApiPayload(emailRes) || {}
     if (emailData.sent) {
       if (emailData.contractLink && viewFormData.value && String(viewingRecordId.value) === String(joId)) {
         viewFormData.value = { ...viewFormData.value, contractLink: emailData.contractLink }
@@ -17632,8 +17937,15 @@ const triggerJobOrderPostSaveWorkflows = async (joId, statusVal) => {
       })
     }
   } catch (emailErr) {
-    console.warn('[DynamicApiTable] Post-save contract email warning:', emailErr)
+    console.warn('[DynamicApiTable] Post-save contract email failed:', emailErr)
+    toast.add({
+      severity: 'warn',
+      summary: 'Contract email failed',
+      detail: emailErr?.message || 'Unable to email the Subscription Agreement PDF automatically.',
+      life: 6000
+    })
   }
+  return { syncData, emailData }
 }
 
 const openJobOrderContractPdf = async (row) => {
@@ -17644,21 +17956,10 @@ const openJobOrderContractPdf = async (row) => {
   try {
     const res = await JobOrderService.getJobOrderContractPdfBlob(joId, { download: false }, { cancelOnNavigate: false })
     const blob = unwrapApiBlob(res, 'application/pdf')
-    const blobUrl = window.URL.createObjectURL(blob)
-    const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer')
-    if (!opened) {
-      const link = document.createElement('a')
-      link.href = blobUrl
-      link.download = `SwitchFiber-Subscription-Agreement-JO-${joId}.pdf`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-    }
-    setTimeout(() => {
-      try {
-        window.URL.revokeObjectURL(blobUrl)
-      } catch (_) {}
-    }, 60000)
+    clearContractPdfPreview()
+    contractPdfPreviewUrl.value = window.URL.createObjectURL(blob)
+    contractPdfPreviewFilename.value = `SwitchFiber-Subscription-Agreement-JO-${joId}.pdf`
+    contractPdfPreviewVisible.value = true
   } catch (err) {
     console.error('[DynamicApiTable] Contract PDF generation error:', err)
     toast.add({
@@ -19850,6 +20151,8 @@ const repairCategoryOptions = ref([
   { label: 'Upgrade/Downgrade', value: 'Upgrade/Downgrade' },
   { label: 'Migrate', value: 'Migrate' },
   { label: 'Pullout', value: 'Pullout' },
+  { label: 'Disconnect', value: 'Disconnect' },
+  { label: 'Reconnect', value: 'Reconnect' },
   { label: 'Others', value: 'Others' },
   { label: 'Reconfig', value: 'Reconfig' },
   { label: 'Retain', value: 'Retain' },
@@ -23284,9 +23587,10 @@ const openCreateDialog = (prefill = null) => {
     } else if (type === 'priority_dropdown' && priorityOptions.value.length > 0) {
       formData.value[col] = priorityOptions.value[1]?.value || priorityOptions.value[0].value // 'Medium'
     } else if (type === 'supportstatus_dropdown' && supportStatusOptions.value.length > 0) {
-      formData.value[col] = supportStatusOptions.value[0].value // 'Pending'
+      const derivedSupport = deriveSupportStatusFromVisitStatus('In Progress')
+      formData.value[col] = alignValueToSelectOptions(supportStatusOptions.value, derivedSupport) || supportStatusOptions.value[0].value
     } else if (type === 'visitstatus_dropdown' && visitStatusOptions.value.length > 0) {
-      formData.value[col] = visitStatusOptions.value[0].value // 'Scheduled'
+      formData.value[col] = alignValueToSelectOptions(visitStatusOptions.value, 'In Progress') || visitStatusOptions.value[0].value
     /*
     } else if (type === 'repaircategory_dropdown' && repairCategoryOptions.value.length > 0) {
       formData.value[col] = repairCategoryOptions.value[0].value
@@ -23485,11 +23789,6 @@ const openCreateDialog = (prefill = null) => {
   }
 
   if (isServiceOrderEndpoint.value) {
-    // const supportCol = formColumns.value.find(c => c.toLowerCase() === 'supportstatus')
-    const supportCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'supportstatus')
-    if (supportCol && !formData.value[supportCol]) {
-      formData.value[supportCol] = alignValueToSelectOptions(supportStatusOptions.value, 'Pending')
-    }
     // const priorityCol = formColumns.value.find(c => c.toLowerCase() === 'prioritylevel')
     const priorityCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'prioritylevel')
     if (priorityCol && !formData.value[priorityCol]) {
@@ -23498,7 +23797,16 @@ const openCreateDialog = (prefill = null) => {
     // const visitCol = formColumns.value.find(c => c.toLowerCase() === 'visitstatus')
     const visitCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'visitstatus')
     if (visitCol && !formData.value[visitCol]) {
-      formData.value[visitCol] = alignValueToSelectOptions(visitStatusOptions.value, 'Scheduled')
+      formData.value[visitCol] = alignValueToSelectOptions(visitStatusOptions.value, 'In Progress') || 'In Progress'
+    }
+    // const supportCol = formColumns.value.find(c => c.toLowerCase() === 'supportstatus')
+    const supportCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'supportstatus')
+    if (supportCol) {
+      const effectiveVisit = (visitCol ? formData.value[visitCol] : '') || 'In Progress'
+      const derivedSupport = deriveSupportStatusFromVisitStatus(effectiveVisit) || 'In Progress'
+      if (!formData.value[supportCol] || normalizeStatusToken(formData.value[supportCol]) === 'pending') {
+        formData.value[supportCol] = alignValueToSelectOptions(supportStatusOptions.value, derivedSupport) || derivedSupport
+      }
     }
     // const reqByCol = formColumns.value.find(c => c.toLowerCase() === 'requestedby')
     const reqByCol = unfilteredFormColumns.value.find(c => c.toLowerCase() === 'requestedby')
@@ -24971,8 +25279,12 @@ const saveData = async () => {
       //   }
       // Gene - Dec, 13, 2026: build JSON or multipart POST /api/v2/ServiceOrders request directly with attached files
       } else if (isServiceOrderEndpoint.value) {
+        const derivedSupport = finalPayload.visitStatus
+          ? deriveSupportStatusFromVisitStatus(finalPayload.visitStatus)
+          : finalPayload.supportStatus
         const soCreateInput = {
           ...finalPayload,
+          ...(derivedSupport ? { supportStatus: derivedSupport } : {}),
           modifiedBy: loggedInUserId,
           userEmail: finalPayload.userEmail || currentUserEmail
         }
@@ -25114,7 +25426,7 @@ const saveData = async () => {
       const createdIdForWorkflow = getRecordId(createdObjForWorkflow)
       if (createdIdForWorkflow) {
         const createdJoStatus = payload?.status ?? payload?.Status ?? formData.value?.status ?? formData.value?.Status ?? ''
-        triggerJobOrderPostSaveWorkflows(createdIdForWorkflow, createdJoStatus).catch(() => {})
+        await triggerJobOrderPostSaveWorkflows(createdIdForWorkflow, createdJoStatus)
       }
     }
     /*
@@ -25256,8 +25568,21 @@ const saveData = async () => {
     // await fetchData()
     // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-create refresh
     await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+    if (isServiceOrderEndpoint.value) {
+      const lifecycleNotice = resolveServiceOrderLifecycleToast(payload)
+      if (lifecycleNotice) {
+        toast.add({
+          severity: 'info',
+          summary: lifecycleNotice.summary,
+          detail: lifecycleNotice.detail,
+          life: 5000
+        })
+      }
+    }
     if (isRadiusUserEndpoint.value) {
       fetchRadiusSummary({ fresh: true }).catch(() => {})
+    } else if (isBillingEndpoint.value) {
+      fetchBillingSummary({ fresh: true }).catch(() => {})
     }
     emit('mutated', { action: 'create', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when creating records in those tables
@@ -26538,6 +26863,8 @@ const openEditDialog = async (record) => {
       const d = new Date(record[col])
       editFormData.value[col] = isNaN(d.getTime()) ? record[col] : d
     */
+    } else if (type === 'date' && record[col] && String(record[col]).trim().startsWith('0001-01-01')) {
+      editFormData.value[col] = null
     // Gene - Nov, 16, 2026: Use parseDateForPicker instead of raw new Date() so YYYY-MM-DD strings stay anchored to local midnight
     } else if (type === 'date' && record[col]) {
       const parsed = parseDateForPicker(record[col])
@@ -27424,8 +27751,13 @@ const saveEdit = async () => {
     //   })
     // Gene - Dec, 13, 2026: diff ServiceOrder edit against editBaseSnapshot so unchanged fields stay omitted and cleared fields send null/empty
     } else if (isServiceOrderEndpoint.value) {
+      const effectiveVisitForSupport = payload.visitStatus ?? payload.VisitStatus
+      const derivedSupport = effectiveVisitForSupport
+        ? deriveSupportStatusFromVisitStatus(effectiveVisitForSupport)
+        : ''
       const soPatchInput = {
         ...payload,
+        ...(derivedSupport ? { supportStatus: derivedSupport } : {}),
         modifiedBy: loggedInUserId,
         userEmail: authStore.user?.email || payload.userEmail || currentUserEmail
       }
@@ -27913,8 +28245,6 @@ const saveEdit = async () => {
         })
         viewFormData.value = { ...viewFormData.value }
       }
-      const savedJoStatus = payload?.status ?? payload?.Status ?? editFormData.value?.status ?? editFormData.value?.Status ?? ''
-      triggerJobOrderPostSaveWorkflows(updatedId, savedJoStatus).catch(() => {})
     /*
     } else if (isServiceOrderEndpoint.value) {
       recordImagesCache.delete(`so:${updatedId}`)
@@ -27968,11 +28298,40 @@ const saveEdit = async () => {
       life: 3000
     })
     try {
+      if (isJobOrderEndpoint.value) {
+        const savedJoStatus = payload?.status ?? payload?.Status ?? editFormData.value?.status ?? editFormData.value?.Status ?? ''
+        await triggerJobOrderPostSaveWorkflows(updatedId, savedJoStatus)
+      }
       // await fetchData()
       // Gene - Dec, 12, 2026: bypass 15s v2 cache on post-edit refresh
       await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
+      if (viewFormData.value && String(viewingRecordId.value) === String(updatedId) && Array.isArray(data.value)) {
+        const refreshedRow = data.value.find(r => String(getRecordId(r)) === String(updatedId))
+        if (refreshedRow) {
+          viewFormData.value = { ...viewFormData.value, ...refreshedRow }
+        }
+      }
+      if (isServiceOrderEndpoint.value) {
+        const lifecycleNotice = resolveServiceOrderLifecycleToast({
+          ...(editBaseSnapshot.value || {}),
+          ...payload,
+          visitStatus: payload?.visitStatus ?? payload?.VisitStatus ?? editFormData.value?.visitStatus ?? editBaseSnapshot.value?.visitStatus,
+          repairCategory: payload?.repairCategory ?? payload?.repair_category ?? editFormData.value?.repairCategory ?? editBaseSnapshot.value?.repairCategory,
+          concern: payload?.concern ?? payload?.Concern ?? editFormData.value?.concern ?? editBaseSnapshot.value?.concern
+        })
+        if (lifecycleNotice) {
+          toast.add({
+            severity: 'info',
+            summary: lifecycleNotice.summary,
+            detail: lifecycleNotice.detail,
+            life: 5000
+          })
+        }
+      }
       if (isRadiusUserEndpoint.value) {
         fetchRadiusSummary({ fresh: true }).catch(() => {})
+      } else if (isBillingEndpoint.value) {
+        fetchBillingSummary({ fresh: true }).catch(() => {})
       }
       emit('mutated', { action: 'update', endpoint: props.endpoint })
       if (isPaymentMethodEndpoint.value) await fetchPaymentMethodsLookup(true)
@@ -28118,6 +28477,8 @@ const deleteRecord = async () => {
     await fetchData({ silent: isV2ReadMode.value && hasLoadedOnce.value, fresh: true })
     if (isRadiusUserEndpoint.value) {
       fetchRadiusSummary({ fresh: true }).catch(() => {})
+    } else if (isBillingEndpoint.value) {
+      fetchBillingSummary({ fresh: true }).catch(() => {})
     }
     emit('mutated', { action: 'delete', endpoint: props.endpoint })
     // Gene - Nov 7, 2026: Refresh PaymentMethods / PaymentTypes dropdown caches when deleting records in those tables
@@ -29175,6 +29536,13 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
     : quickStatusReqConfig
 
   // await CrudService.update(props.endpoint, recordId, payload, config)
+  if (isServiceOrderEndpoint.value && String(col).toLowerCase() === 'visitstatus' && payload && typeof payload === 'object') {
+    const derivedSupport = deriveSupportStatusFromVisitStatus(effectiveStatus)
+    if (derivedSupport) {
+      payload.supportStatus = derivedSupport
+    }
+  }
+
   // Gene - Dec, 13, 2026: route ServiceOrders quick status through PATCH /api/v2/ServiceOrders/{id}
   if (isServiceOrderEndpoint.value || method === 'patch') {
     await ServiceOrderService.patchServiceOrder(recordId, payload, config)
@@ -29208,8 +29576,21 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
 
   if (isServiceOrderEndpoint.value) {
     serviceOrderStore.invalidateListCache()
+    const lifecycleNotice = resolveServiceOrderLifecycleToast({
+      ...record,
+      [col]: effectiveStatus,
+      ...(extraFields && typeof extraFields === 'object' ? extraFields : {})
+    })
+    if (lifecycleNotice) {
+      toast.add({
+        severity: 'info',
+        summary: lifecycleNotice.summary,
+        detail: lifecycleNotice.detail,
+        life: 5000
+      })
+    }
   } else if (isJobOrderEndpoint.value && String(col).toLowerCase() === 'status') {
-    triggerJobOrderPostSaveWorkflows(recordId, effectiveStatus).catch(() => {})
+    await triggerJobOrderPostSaveWorkflows(recordId, effectiveStatus)
   }
 
   const displayId = isApplicationEndpoint.value
@@ -29231,6 +29612,8 @@ const performQuickStatusUpdate = async ({ record, recordId, col = 'status', next
     .then(() => {
       if (isRadiusUserEndpoint.value) {
         fetchRadiusSummary({ fresh: true }).catch(() => {})
+      } else if (isBillingEndpoint.value) {
+        fetchBillingSummary({ fresh: true }).catch(() => {})
       }
       emit('mutated', { action: 'quick-status', endpoint: props.endpoint })
     })
@@ -30357,6 +30740,7 @@ watch(residualFilterSignature, (nextSig, prevSig) => {
 
 watch(() => props.endpoint, () => {
   hasLoadedOnce.value = false
+  selectedBillingStatusFilter.value = ''
   lastDispatchedV2Signature = ''
   v2RawTotalCount.value = 0
   v2ResidualScanMeta.value = {
@@ -30597,6 +30981,7 @@ onUnmounted(() => {
     activeListAbortController = null
   }
   stopViewOrderClockTimer()
+  clearContractPdfPreview()
   window.removeEventListener('accesslevelmenu-updated', fetchCurrentUserPermissions)
 })
 
@@ -32799,7 +33184,12 @@ defineExpose({
 }
 
 :deep(.p-datatable-tbody > tr:hover td.frozen-actions-col) {
-  background-color: var(--theme-row-hover, rgba(var(--bs-primary-rgb, 231, 76, 90), 0.06)) !important;
+  background-color: #f1f5f9 !important;
+}
+
+:global([data-theme="dark"]) :deep(.p-datatable-tbody > tr:hover td.frozen-actions-col),
+:global(.dark) :deep(.p-datatable-tbody > tr:hover td.frozen-actions-col) {
+  background-color: #1e293b !important;
 }
 
 :deep(.p-datatable-tbody > tr.p-highlight td.frozen-actions-col),
@@ -32813,6 +33203,15 @@ defineExpose({
   font-size: 0.8125rem !important;
   line-height: 1.25 !important;
   vertical-align: middle !important;
+}
+
+.action-row-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
 }
 
 :deep(.p-datatable-tbody > tr > td.frozen-actions-col .p-button) {
@@ -33423,7 +33822,7 @@ defineExpose({
 }
 
 :deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]) td.frozen-actions-col .p-button) {
-  opacity: 0.72;
+  opacity: 1;
 }
 
 :deep(.p-datatable-tbody > tr.sfa-subscriber-row-inactive:not(.p-highlight):not([aria-selected="true"]):hover > td),
