@@ -660,6 +660,7 @@ const getSummaryBucket = (buckets, keyName) => {
 
 const billingSummaryMetrics = computed(() => {
   const s = billingSummary.value
+  const pending = getSummaryBucket(s?.byBillingStatus, 'Pending') || 0
   const pullout = getSummaryBucket(s?.byBillingStatus, 'Pullout') || 0
   const inactive = getSummaryBucket(s?.byBillingStatus, 'Inactive') || 0
   const offline = getSummaryBucket(s?.byStatus, 'Offline') || 0
@@ -668,7 +669,9 @@ const billingSummaryMetrics = computed(() => {
     total: formatSummaryCount(s?.totalSubscribers),
     totalBalance: formatSummaryPeso(s?.totalAccountBalance),
     activeBilling: formatSummaryCount(getSummaryBucket(s?.byBillingStatus, 'Active')),
-    activeSubtitle: s ? `${pullout.toLocaleString()} Pullout, ${inactive.toLocaleString()} Inactive` : 'Billing accounts',
+    activeSubtitle: s
+      ? `${pending.toLocaleString()} Pending, ${pullout.toLocaleString()} Pullout, ${inactive.toLocaleString()} Inactive`
+      : 'Billing accounts',
     online: formatSummaryCount(getSummaryBucket(s?.byStatus, 'Online')),
     onlineSubtitle: s ? `${offline.toLocaleString()} Offline, ${blocked.toLocaleString()} Blocked` : 'Connection state'
   }

@@ -61,11 +61,26 @@
 
       <div
         v-else-if="gatewayStatus && !gatewayStatus.enabled"
-        class="alert alert-warning py-2 px-3 mb-0 small d-flex align-items-start gap-2"
+        class="alert alert-warning py-2 px-3 mb-0 small d-flex flex-wrap align-items-center justify-content-between gap-2"
         role="alert"
       >
-        <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
-        <span>SMS sending is currently disabled in server settings (<code>Sms:Enabled = false</code>). You can still compose and preview messages.</span>
+        <div class="d-flex align-items-start gap-2">
+          <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
+          <span>
+            Text / SMS sending is currently turned off. Turn it on and configure iTexMo, Semaphore, or M360 under
+            <strong>Settings &rarr; Text / SMS Settings</strong>. You can still compose and preview messages below.
+          </span>
+        </div>
+        <Button
+          v-if="canManageIntegrations"
+          type="button"
+          label="Open Text / SMS Settings"
+          icon="pi pi-cog"
+          size="small"
+          severity="warning"
+          outlined
+          @click="openSmsSettings"
+        />
       </div>
 
       <div
@@ -439,12 +454,14 @@
 
 <script setup>
 import { computed, nextTick, ref, useId, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
+import { usePermissions } from '../composables/usePermissions'
 import { SmsService } from '../services/sms'
 import { getDeliveryStatusMeta } from '../utils/messageStatus'
 import {
@@ -466,6 +483,8 @@ const props = defineProps({
 
 const emit = defineEmits(['update:visible', 'sent'])
 
+const router = useRouter()
+const { canManageIntegrations } = usePermissions()
 const toast = useToast()
 
 const customNumberInputId = useId()
@@ -942,5 +961,10 @@ const onVisibleChange = (nextVal) => {
 
 const close = () => {
   emit('update:visible', false)
+}
+
+const openSmsSettings = () => {
+  close()
+  router.push('/settings?section=sms')
 }
 </script>

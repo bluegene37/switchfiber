@@ -290,7 +290,7 @@
             >
               <i class="pi pi-exclamation-triangle mt-0.5 flex-shrink-0" aria-hidden="true"></i>
               <span>
-                Job Order status is currently <strong>{{ linkedJobOrder.status || 'Unknown' }}</strong> (automatic sending triggers on Completed or Activated). Sending from here will manually email the Subscription Agreement PDF anyway.
+                Job Order status is currently <strong>{{ linkedJobOrder.status || 'Unknown' }}</strong> (automatic sending triggers on Activated). Sending from here will manually email the Subscription Agreement PDF anyway.
               </span>
             </div>
           </div>
@@ -573,6 +573,7 @@
             :options="presetOptions"
             option-label="label"
             option-value="value"
+            :loading="loadingTemplates"
             :disabled="sending"
             placeholder="Choose a starter template..."
             class="w-100 p-inputtext-sm"
@@ -892,10 +893,62 @@
       </div>
     </div>
   </Dialog>
+
+  <Dialog
+    v-model:visible="pdfPreviewVisible"
+    modal
+    maximizable
+    :draggable="false"
+    :style="{ width: '92vw', maxWidth: '1080px' }"
+    :header="pdfPreviewFilename || 'Subscription Agreement PDF Preview'"
+    class="sfa-contract-pdf-preview-dialog"
+    @hide="clearPdfPreview"
+  >
+    <div v-if="pdfPreviewUrl" class="w-100">
+      <iframe
+        :src="pdfPreviewUrl"
+        title="Subscription Agreement PDF Preview"
+        class="w-100 border rounded-3 bg-body-tertiary"
+        style="height: 75vh;"
+      ></iframe>
+    </div>
+    <template #footer>
+      <div class="d-flex justify-content-end gap-2 w-100">
+        <Button
+          type="button"
+          label="Open in New Tab"
+          icon="pi pi-external-link"
+          severity="secondary"
+          outlined
+          size="small"
+          :disabled="!pdfPreviewUrl"
+          @click="openPdfPreviewInNewTab"
+        />
+        <Button
+          type="button"
+          label="Download PDF"
+          icon="pi pi-download"
+          severity="primary"
+          size="small"
+          :disabled="!pdfPreviewUrl"
+          @click="downloadPdfPreview"
+        />
+        <Button
+          type="button"
+          label="Close"
+          icon="pi pi-times"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="pdfPreviewVisible = false"
+        />
+      </div>
+    </template>
+  </Dialog>
 </template>
 
 <script setup>
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
@@ -914,12 +967,14 @@ import {
   SUBSCRIBER_EMAIL_PRESETS,
   buildSubscriberEmailVariables,
   extractSubscriberEmailCandidates,
+  filterEmailTemplatesForContext,
   formatEmailProviderLabel,
   formatEmailTimestamp,
   isEmailBlockedByAllowlist,
   isInternalSwitchFiberEmail,
   isValidEmailAddress,
   normalizeAllowedRecipients,
+  normalizeEmailTemplateRecord,
   parseContractLinkStatus,
   parseRecipientEmailList,
   pickDefaultSubscriberEmail,
@@ -971,6 +1026,40 @@ const loadingLogs = ref(false)
 const openingPdf = ref(false)
 const downloadingPdf = ref(false)
 const sending = ref(false)
+const pdfPreviewVisible = ref(false)
+const pdfPreviewUrl = ref('')
+const pdfPreviewFilename = ref('')
+
+const clearPdfPreview = () => {
+  if (pdfPreviewUrl.value) {
+    try {
+      window.URL.revokeObjectURL(pdfPreviewUrl.value)
+    } catch {
+      // Ignore revoke errors
+    }
+    pdfPreviewUrl.value = ''
+  }
+  pdfPreviewFilename.value = ''
+}
+
+const triggerBlobDownload = (blobUrl, filename) => {
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
+const openPdfPreviewInNewTab = () => {
+  if (!pdfPreviewUrl.value) return
+  window.open(pdfPreviewUrl.value, '_blank')
+}
+
+const downloadPdfPreview = () => {
+  if (!pdfPreviewUrl.value) return
+  triggerBlobDownload(pdfPreviewUrl.value, pdfPreviewFilename.value || 'SwitchFiber-Subscription-Agreement.pdf')
+}
 
 const emailStatus = ref(null)
 const linkedJobOrder = ref(null)
@@ -987,6 +1076,10 @@ const contractNote = ref('')
 const contractNoteError = ref('')
 
 const selectedPresetCode = ref('__CUSTOM__')
+const dbTemplates = ref([])
+const loadingTemplates = ref(false)
+const templatesLoadedFromServer = ref(false)
+const usingFallbackTemplates = ref(false)
 const subject = ref('')
 const subjectBlurred = ref(false)
 const subjectError = ref('')
@@ -1234,13 +1327,31 @@ const joInstalledDateLabel = computed(() => {
   return parsed.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
 })
 
+const fallbackTemplates = computed(() =>
+  SUBSCRIBER_EMAIL_PRESETS.map(normalizeEmailTemplateRecord).filter(Boolean)
+)
+
+const sourceTemplates = computed(() => {
+  if (templatesLoadedFromServer.value && !usingFallbackTemplates.value) {
+    return dbTemplates.value
+  }
+  return fallbackTemplates.value
+})
+
+const availableTemplates = computed(() =>
+  filterEmailTemplatesForContext(sourceTemplates.value, resolvedEntityType.value)
+)
+
 const presetOptions = computed(() => [
   { label: 'Blank / Custom Email', value: '__CUSTOM__' },
-  ...SUBSCRIBER_EMAIL_PRESETS.map(p => ({ label: p.label, value: p.code }))
+  ...availableTemplates.value.map(p => ({
+    label: p.isDefault ? `${p.name} (Default)` : p.name,
+    value: p.code
+  }))
 ])
 
 const selectedPresetObj = computed(() =>
-  SUBSCRIBER_EMAIL_PRESETS.find(p => p.code === selectedPresetCode.value) || null
+  availableTemplates.value.find(p => p.code === selectedPresetCode.value) || null
 )
 
 const templateVariables = computed(() =>
@@ -1432,10 +1543,11 @@ const onMessageBlur = () => {
 
 const applyPresetByCode = (code) => {
   if (!code || code === '__CUSTOM__') return
-  const preset = SUBSCRIBER_EMAIL_PRESETS.find(p => p.code === code)
-  if (!preset) return
-  subject.value = renderEmailTemplate(preset.subject, templateVariables.value)
-  messageText.value = renderEmailTemplate(preset.body, templateVariables.value)
+  const tpl = availableTemplates.value.find(p => p.code === code)
+  if (!tpl) return
+  subject.value = renderEmailTemplate(tpl.subjectTemplate, templateVariables.value)
+  messageText.value = renderEmailTemplate(tpl.bodyTemplate, templateVariables.value)
+  attachContract.value = Boolean(tpl.attachContractDefault && linkedJobOrder.value)
   subjectError.value = ''
   messageError.value = ''
 }
@@ -1597,6 +1709,10 @@ const initializeDialog = async () => {
   contractNoteError.value = ''
 
   selectedPresetCode.value = '__CUSTOM__'
+  dbTemplates.value = []
+  templatesLoadedFromServer.value = false
+  usingFallbackTemplates.value = false
+  loadingTemplates.value = true
   subject.value = ''
   subjectBlurred.value = false
   subjectError.value = ''
@@ -1614,23 +1730,50 @@ const initializeDialog = async () => {
   loadingContext.value = true
   loadingJobOrder.value = !isJobOrderMode.value
 
+  const applyTemplatesResult = (templatesRes) => {
+    if (templatesRes?.status === 'fulfilled' && emailStatus.value?.templatesSchemaReady !== false) {
+      const tplPayload = unwrapApiPayload(templatesRes.value)
+      if (Array.isArray(tplPayload)) {
+        const normalized = tplPayload.map(normalizeEmailTemplateRecord).filter(Boolean)
+        if (normalized.length === 0 && emailStatus.value?.templatesSchemaReady === false) {
+          dbTemplates.value = []
+          templatesLoadedFromServer.value = false
+          usingFallbackTemplates.value = true
+        } else {
+          dbTemplates.value = normalized
+          templatesLoadedFromServer.value = true
+          usingFallbackTemplates.value = false
+        }
+        return
+      }
+    }
+    dbTemplates.value = []
+    templatesLoadedFromServer.value = false
+    usingFallbackTemplates.value = true
+  }
+
   try {
     if (isJobOrderMode.value) {
       linkedJobOrder.value = normalizeJobOrderForDialog(normalizedRecord.value)
-      const [statusRes] = await Promise.allSettled([EmailService.getStatus()])
+      const [statusRes, templatesRes] = await Promise.allSettled([
+        EmailService.getStatus(),
+        EmailService.getTemplates({ includeInactive: false })
+      ])
 
       if (currentSeq !== loadSeq) return
 
       if (statusRes.status === 'fulfilled') {
         emailStatus.value = unwrapApiPayload(statusRes.value)
       }
+      applyTemplatesResult(templatesRes)
 
       if (!recipientEdited.value && !recipientEmail.value && !hasStagingManualOverride.value && statusRes.status === 'fulfilled') {
         recipientEmail.value = pickDefaultSubscriberEmail(emailCandidates.value)
       }
     } else {
-      const [statusRes, joRes] = await Promise.allSettled([
+      const [statusRes, templatesRes, joRes] = await Promise.allSettled([
         EmailService.getStatus(),
+        EmailService.getTemplates({ includeInactive: false }),
         findJobOrderForSubscriber(normalizedRecord.value, {
           fetchJobOrdersPaged: (p) => JobOrderService.getJobOrdersPaged(p, { cancelOnNavigate: false })
         })
@@ -1641,6 +1784,7 @@ const initializeDialog = async () => {
       if (statusRes.status === 'fulfilled') {
         emailStatus.value = unwrapApiPayload(statusRes.value)
       }
+      applyTemplatesResult(templatesRes)
 
       if (joRes.status === 'fulfilled') {
         linkedJobOrder.value = joRes.value?.jobOrder || null
@@ -1655,6 +1799,7 @@ const initializeDialog = async () => {
     if (currentSeq === loadSeq) {
       loadingContext.value = false
       loadingJobOrder.value = false
+      loadingTemplates.value = false
     }
   }
 
@@ -1687,31 +1832,20 @@ const openContractPdf = async (download = false) => {
     const filename = `SwitchFiber-Subscription-Agreement-${accountNumber.value || `JO-${joId}`}.pdf`
 
     if (download) {
-      const link = document.createElement('a')
-      link.href = blobUrl
-      link.download = filename
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
+      triggerBlobDownload(blobUrl, filename)
+      setTimeout(() => {
+        try {
+          window.URL.revokeObjectURL(blobUrl)
+        } catch {
+          // Ignore revoke errors
+        }
+      }, 60000)
     } else {
-      const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer')
-      if (!opened) {
-        const link = document.createElement('a')
-        link.href = blobUrl
-        link.download = filename
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-      }
+      clearPdfPreview()
+      pdfPreviewUrl.value = blobUrl
+      pdfPreviewFilename.value = filename
+      pdfPreviewVisible.value = true
     }
-
-    setTimeout(() => {
-      try {
-        window.URL.revokeObjectURL(blobUrl)
-      } catch {
-        // Ignore revoke errors
-      }
-    }, 60000)
   } catch (err) {
     toast.add({
       severity: 'error',
@@ -1724,6 +1858,10 @@ const openContractPdf = async (download = false) => {
     downloadingPdf.value = false
   }
 }
+
+onUnmounted(() => {
+  clearPdfPreview()
+})
 
 const handleSendContract = async () => {
   submitError.value = ''
@@ -1843,7 +1981,7 @@ const handleSendCustomerEmail = async () => {
       subject: subject.value.trim(),
       message: messageText.value.trim(),
       attachContract: Boolean(attachContract.value && linkedJobOrder.value?.id),
-      category: 'CUSTOMER'
+      category: selectedPresetObj.value?.category || 'CUSTOMER'
     })
     const res = unwrapApiPayload(raw) || {}
 

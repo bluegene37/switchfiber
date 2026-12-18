@@ -84,6 +84,27 @@ export function formatSessionCountdown(expiresAtUtc, nowMs = Date.now()) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
+export function formatSmsProviderLabel(provider) {
+  const raw = String(provider || '').trim()
+  if (!raw) return 'Dry-Run (Safe Logging)'
+  const normalized = raw.toLowerCase()
+  if (normalized === 'itexmo') return 'iTexMo SMS'
+  if (normalized === 'semaphore') return 'Semaphore SMS'
+  if (normalized === 'm360') return 'M360 Enterprise SMS'
+  if (normalized === 'dryrun') return 'Dry-Run (Safe Logging)'
+  return raw
+}
+
+export function applyItexmoQuickActivation(draft, { enableLive = false } = {}) {
+  if (!draft?.sms) return draft
+  draft.sms.provider = 'Itexmo'
+  draft.sms.enabled = true
+  if (enableLive) {
+    draft.sms.dryRun = false
+  }
+  return draft
+}
+
 const emptySecretDraft = () => ({ value: '', clear: false })
 
 export function buildCommunicationDraft(state) {
@@ -92,6 +113,7 @@ export function buildCommunicationDraft(state) {
   const azure = email.azure || {}
   const resend = email.resend || {}
   const sms = state?.sms || {}
+  const itexmo = sms.itexmo || {}
   const semaphore = sms.semaphore || {}
   const m360 = sms.m360 || {}
 
@@ -144,6 +166,13 @@ export function buildCommunicationDraft(state) {
       balanceCacheSeconds: Number(sms.balanceCacheSeconds ?? 120),
       internalApiKey: emptySecretDraft(),
       m360WebhookSecret: emptySecretDraft(),
+      itexmo: {
+        baseUrl: String(itexmo.baseUrl ?? 'https://api.itexmo.com/api'),
+        email: String(itexmo.email ?? ''),
+        senderId: String(itexmo.senderId ?? ''),
+        password: emptySecretDraft(),
+        apiCode: emptySecretDraft()
+      },
       semaphore: {
         baseUrl: String(semaphore.baseUrl ?? 'https://api.semaphore.co/api/v4'),
         senderName: String(semaphore.senderName ?? ''),
@@ -266,6 +295,16 @@ export function computeCommunicationDiff(state, draft) {
   assignSecretChange(smsPatch, 'internalApiKey', dSms.internalApiKey, 'SMS Internal API Key', changedSummary)
   assignSecretChange(smsPatch, 'm360WebhookSecret', dSms.m360WebhookSecret, 'M360 Webhook Secret', changedSummary)
 
+  const itexmoPatch = {}
+  const baseItexmo = baseSms.itexmo || {}
+  const dItexmo = dSms.itexmo || {}
+  assignChangedField(itexmoPatch, 'baseUrl', String(dItexmo.baseUrl ?? ''), String(baseItexmo.baseUrl ?? ''), 'iTexMo Base URL', changedSummary)
+  assignChangedField(itexmoPatch, 'email', String(dItexmo.email ?? ''), String(baseItexmo.email ?? ''), 'iTexMo Account Email', changedSummary)
+  assignChangedField(itexmoPatch, 'senderId', String(dItexmo.senderId ?? ''), String(baseItexmo.senderId ?? ''), 'iTexMo Sender ID', changedSummary)
+  assignSecretChange(itexmoPatch, 'password', dItexmo.password, 'iTexMo Password', changedSummary)
+  assignSecretChange(itexmoPatch, 'apiCode', dItexmo.apiCode, 'iTexMo API Code', changedSummary)
+  if (Object.keys(itexmoPatch).length > 0) smsPatch.itexmo = itexmoPatch
+
   const semPatch = {}
   const baseSem = baseSms.semaphore || {}
   const dSem = dSms.semaphore || {}
@@ -374,7 +413,15 @@ export function buildProviderDraftTestOverrides(state, draft, category, provider
     addIfChanged(draftSettings, 'SenderName', dSms.senderName, baseSms.senderName)
     addIfChanged(draftSettings, 'TimeoutSeconds', dSms.timeoutSeconds, baseSms.timeoutSeconds)
 
-    if (prov === 'Semaphore') {
+    if (prov === 'Itexmo') {
+      const b = baseSms.itexmo || {}
+      const d = dSms.itexmo || {}
+      addIfChanged(draftSettings, 'BaseUrl', d.baseUrl, b.baseUrl)
+      addIfChanged(draftSettings, 'Email', d.email, b.email)
+      addIfChanged(draftSettings, 'SenderId', d.senderId, b.senderId)
+      addSecretIfTyped('Password', d.password)
+      addSecretIfTyped('ApiCode', d.apiCode)
+    } else if (prov === 'Semaphore') {
       const b = baseSms.semaphore || {}
       const d = dSms.semaphore || {}
       addIfChanged(draftSettings, 'BaseUrl', d.baseUrl, b.baseUrl)

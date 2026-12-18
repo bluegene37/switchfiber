@@ -10,7 +10,7 @@
           <div>
             <h4 class="fw-bold mb-1">Email &amp; SMS Integrations</h4>
             <p class="text-secondary small mb-0">
-              Manage Email (Gmail SMTP, Azure Email, Resend) and SMS (Semaphore, M360, Dry-Run) providers, API keys, and connection health.
+              Manage Email (Gmail SMTP, Azure Email, Resend) and Text / SMS (iTexMo, Semaphore, M360, Dry-Run) providers, API keys, and connection health.
             </p>
           </div>
         </div>
@@ -176,8 +176,13 @@
         <!-- Live Overview Summary Cards -->
         <div class="row g-3">
           <div class="col-md-6">
-            <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column gap-2">
-              <div class="d-flex align-items-center justify-content-between gap-2">
+            <button
+              type="button"
+              class="w-100 text-start p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column gap-2"
+              :class="{ 'border-primary': activeChannel === 'email' }"
+              @click="selectChannel('email')"
+            >
+              <div class="d-flex align-items-center justify-content-between gap-2 w-100">
                 <div class="d-flex align-items-center gap-2">
                   <i class="pi pi-envelope text-primary" aria-hidden="true"></i>
                   <span class="fw-semibold small text-body">Email Gateway</span>
@@ -202,15 +207,20 @@
               <div class="text-secondary" style="font-size: 0.76rem;">
                 Active Sender: <strong class="text-body">{{ activeEmailSenderDisplay }}</strong>
               </div>
-            </div>
+            </button>
           </div>
 
           <div class="col-md-6">
-            <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column gap-2">
-              <div class="d-flex align-items-center justify-content-between gap-2">
+            <button
+              type="button"
+              class="w-100 text-start p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column gap-2"
+              :class="{ 'border-primary': activeChannel === 'sms' }"
+              @click="selectChannel('sms')"
+            >
+              <div class="d-flex align-items-center justify-content-between gap-2 w-100">
                 <div class="d-flex align-items-center gap-2">
                   <i class="pi pi-mobile text-primary" aria-hidden="true"></i>
-                  <span class="fw-semibold small text-body">SMS Gateway</span>
+                  <span class="fw-semibold small text-body">Text / SMS Gateway</span>
                 </div>
                 <div class="d-flex align-items-center gap-1">
                   <span
@@ -228,7 +238,7 @@
                 </div>
               </div>
               <div class="d-flex flex-wrap align-items-center gap-1.5">
-                <span class="fw-bold text-body">{{ state.sms.provider }}</span>
+                <span class="fw-bold text-body">{{ formatSmsProviderLabel(state.sms.provider) }}</span>
                 <span class="badge rounded-pill px-2 py-0.5" :class="activeSmsStatusMeta.badgeClass">
                   <i class="pi me-1" :class="activeSmsStatusMeta.icon" aria-hidden="true"></i>
                   {{ activeSmsStatusMeta.label }}
@@ -238,9 +248,9 @@
                 </span>
               </div>
               <div class="text-secondary" style="font-size: 0.76rem;">
-                Default Mask: <strong class="text-body">{{ state.sms.senderName || 'Not set' }}</strong>
+                Default Mask: <strong class="text-body">{{ activeSmsSenderDisplay }}</strong>
               </div>
-            </div>
+            </button>
           </div>
         </div>
       </div>
@@ -255,7 +265,7 @@
               class="nav-link py-2 px-3 small fw-semibold d-flex align-items-center justify-content-center gap-2"
               :class="{ active: activeChannel === 'email' }"
               :aria-selected="activeChannel === 'email' ? 'true' : 'false'"
-              @click="activeChannel = 'email'"
+              @click="selectChannel('email')"
             >
               <i class="pi pi-envelope" aria-hidden="true"></i>
               <span>Email Providers</span>
@@ -268,10 +278,10 @@
               class="nav-link py-2 px-3 small fw-semibold d-flex align-items-center justify-content-center gap-2"
               :class="{ active: activeChannel === 'sms' }"
               :aria-selected="activeChannel === 'sms' ? 'true' : 'false'"
-              @click="activeChannel = 'sms'"
+              @click="selectChannel('sms')"
             >
               <i class="pi pi-mobile" aria-hidden="true"></i>
-              <span>SMS Providers</span>
+              <span>Text / SMS Providers</span>
             </button>
           </li>
         </ul>
@@ -687,6 +697,15 @@
               </div>
             </div>
 
+            <div
+              class="alert py-2 px-3 mb-0 small d-flex align-items-start gap-2"
+              :class="smsModeBannerClass"
+              role="status"
+            >
+              <i class="pi mt-0.5 flex-shrink-0" :class="smsModeBannerIcon" aria-hidden="true"></i>
+              <span>{{ smsModeBannerText }}</span>
+            </div>
+
             <div class="row g-3">
               <div class="col-md-4">
                 <label class="form-label small fw-semibold mb-1">Active SMS Provider</label>
@@ -798,6 +817,206 @@
                   {{ secretHintFooter(state.sms.m360WebhookSecret, draft.sms.m360WebhookSecret) }}
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- SMS Provider Card: iTexMo -->
+          <div class="p-3.5 rounded-3 border bg-body d-flex flex-column gap-3" :class="{ 'border-primary': draft.sms.provider === 'Itexmo' }">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 border-bottom">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <i class="pi pi-bolt text-primary" aria-hidden="true"></i>
+                <h6 class="fw-bold mb-0">iTexMo SMS</h6>
+                <span v-if="draft.sms.provider === 'Itexmo'" class="badge rounded-pill bg-primary text-white">Selected</span>
+                <span class="badge rounded-pill px-2 py-0.5" :class="providerStatusMeta('SMS', 'Itexmo').badgeClass">
+                  <i class="pi me-1" :class="providerStatusMeta('SMS', 'Itexmo').icon" aria-hidden="true"></i>
+                  {{ providerStatusMeta('SMS', 'Itexmo').label }}
+                </span>
+                <span class="badge rounded-pill px-2 py-0.5" :class="providerSourceMeta('SMS', 'Itexmo').badgeClass">
+                  {{ providerSourceMeta('SMS', 'Itexmo').label }}
+                </span>
+              </div>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <Button
+                  v-if="draft.sms.provider !== 'Itexmo' || !draft.sms.enabled"
+                  type="button"
+                  label="Use & Enable iTexMo"
+                  icon="pi pi-check-circle"
+                  size="small"
+                  severity="success"
+                  outlined
+                  @click="handleQuickSelectItexmo"
+                />
+                <Button
+                  type="button"
+                  label="Test Connection"
+                  icon="pi pi-bolt"
+                  size="small"
+                  outlined
+                  :loading="isTesting('SMS', 'Itexmo')"
+                  @click="handleTestConnection('SMS', 'Itexmo')"
+                />
+              </div>
+            </div>
+
+            <div v-if="providerSummary('SMS', 'Itexmo')?.missingFields?.length" class="small text-warning-emphasis bg-warning bg-opacity-10 rounded-2 px-2.5 py-1.5" role="status">
+              Missing: {{ providerSummary('SMS', 'Itexmo').missingFields.join(', ') }}
+            </div>
+
+            <div v-if="providerHealthMessage('SMS', 'Itexmo')" class="small rounded-2 px-2.5 py-1.5 border" :class="providerHealthAlertClass('SMS', 'Itexmo')" role="status">
+              {{ providerHealthMessage('SMS', 'Itexmo') }}
+            </div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label :for="itexmoEmailId" class="form-label small fw-semibold mb-1">
+                  iTexMo Account Email <span class="text-danger" aria-hidden="true">*</span>
+                </label>
+                <InputText
+                  :id="itexmoEmailId"
+                  v-model="draft.sms.itexmo.email"
+                  name="itexmo_email"
+                  type="email"
+                  autocomplete="username"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  class="w-100 p-inputtext-sm"
+                  placeholder="account@switchfiber.ph"
+                />
+              </div>
+
+              <div class="col-md-6">
+                <label :for="itexmoSenderId" class="form-label small fw-semibold mb-1">
+                  Sender ID / AlphaMask (Optional)
+                </label>
+                <InputText
+                  :id="itexmoSenderId"
+                  v-model="draft.sms.itexmo.senderId"
+                  name="itexmo_sender_id"
+                  maxlength="11"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  :aria-describedby="itexmoSenderHintId"
+                  class="w-100 p-inputtext-sm"
+                  placeholder="Leave blank unless approved"
+                />
+                <div :id="itexmoSenderHintId" class="text-secondary mt-1" style="font-size: 0.72rem;">
+                  Optional (max 11 chars). Leave blank unless your custom Sender ID is approved in iTexMo.
+                </div>
+              </div>
+
+              <div class="col-md-6">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                  <label :for="itexmoPasswordId" class="form-label small fw-semibold mb-0">
+                    iTexMo Account Password <span class="text-danger" aria-hidden="true">*</span>
+                  </label>
+                  <button
+                    v-if="state.sms.itexmo.password.hasValue || draft.sms.itexmo.password.clear"
+                    type="button"
+                    class="btn btn-link btn-sm p-0 text-decoration-none"
+                    @click="toggleClearSecret(draft.sms.itexmo.password)"
+                  >
+                    {{ draft.sms.itexmo.password.clear ? 'Keep Existing' : 'Clear Secret' }}
+                  </button>
+                </div>
+                <Password
+                  :inputId="itexmoPasswordId"
+                  v-model="draft.sms.itexmo.password.value"
+                  :feedback="false"
+                  toggleMask
+                  autocomplete="new-password"
+                  :aria-describedby="itexmoPasswordHintId"
+                  :placeholder="secretInputPlaceholder(state.sms.itexmo.password, draft.sms.itexmo.password, 'Enter iTexMo account password')"
+                  class="w-100"
+                  inputClass="w-100 p-inputtext-sm"
+                  :disabled="draft.sms.itexmo.password.clear"
+                />
+                <div :id="itexmoPasswordHintId" class="text-secondary mt-1" style="font-size: 0.72rem;">
+                  {{ secretHintFooter(state.sms.itexmo.password, draft.sms.itexmo.password) }}
+                </div>
+              </div>
+
+              <div class="col-md-6">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                  <label :for="itexmoApiCodeId" class="form-label small fw-semibold mb-0">
+                    iTexMo API Code <span class="text-danger" aria-hidden="true">*</span>
+                  </label>
+                  <button
+                    v-if="state.sms.itexmo.apiCode.hasValue || draft.sms.itexmo.apiCode.clear"
+                    type="button"
+                    class="btn btn-link btn-sm p-0 text-decoration-none"
+                    @click="toggleClearSecret(draft.sms.itexmo.apiCode)"
+                  >
+                    {{ draft.sms.itexmo.apiCode.clear ? 'Keep Existing' : 'Clear Secret' }}
+                  </button>
+                </div>
+                <Password
+                  :inputId="itexmoApiCodeId"
+                  v-model="draft.sms.itexmo.apiCode.value"
+                  :feedback="false"
+                  toggleMask
+                  autocomplete="new-password"
+                  :aria-describedby="itexmoApiCodeHintId"
+                  :placeholder="secretInputPlaceholder(state.sms.itexmo.apiCode, draft.sms.itexmo.apiCode, 'PR-XXXXX123456_ABCDE or ST-...')"
+                  class="w-100"
+                  inputClass="w-100 p-inputtext-sm"
+                  :disabled="draft.sms.itexmo.apiCode.clear"
+                />
+                <div :id="itexmoApiCodeHintId" class="text-secondary mt-1" style="font-size: 0.72rem;">
+                  {{ secretHintFooter(state.sms.itexmo.apiCode, draft.sms.itexmo.apiCode) }}
+                </div>
+              </div>
+
+              <div class="col-12">
+                <label :for="itexmoBaseUrlId" class="form-label small fw-semibold mb-1">
+                  API Base URL
+                </label>
+                <InputText
+                  :id="itexmoBaseUrlId"
+                  v-model="draft.sms.itexmo.baseUrl"
+                  name="itexmo_base_url"
+                  type="url"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  :aria-describedby="itexmoBaseUrlHintId"
+                  class="w-100 p-inputtext-sm"
+                  placeholder="https://api.itexmo.com/api"
+                />
+                <div :id="itexmoBaseUrlHintId" class="text-secondary mt-1" style="font-size: 0.72rem;">
+                  Calls <code>/broadcast</code> for sending and <code>/query</code> for connection &amp; balance checks.
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-2 border-top d-flex flex-wrap align-items-center gap-2">
+              <label :for="itexmoTestRecipientId" class="visually-hidden">Test recipient mobile number for iTexMo</label>
+              <InputText
+                :id="itexmoTestRecipientId"
+                v-model="testSmsRecipients.Itexmo"
+                type="tel"
+                inputmode="tel"
+                autocomplete="tel"
+                :aria-describedby="itexmoTestHintId"
+                class="p-inputtext-sm flex-grow-1"
+                style="max-width: 240px;"
+                placeholder="09171234567"
+              />
+              <Button
+                type="button"
+                label="Send Test SMS"
+                icon="pi pi-send"
+                severity="secondary"
+                size="small"
+                outlined
+                :loading="isSendingTest('SMS', 'Itexmo')"
+                @click="handleSendTest('SMS', 'Itexmo')"
+              />
+              <small :id="itexmoTestHintId" class="text-secondary">
+                <template v-if="state.sms.dryRun">Dry-Run is ON: Send Test logs locally without sending to iTexMo. Turn Dry-Run OFF above and save to test live delivery.</template>
+                <template v-else-if="diff.isDirty">Save changes first for Send Test to use edited fields.</template>
+              </small>
             </div>
           </div>
 
@@ -1114,7 +1333,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, useId } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
@@ -1131,19 +1350,41 @@ import {
 } from '../services/settings'
 import { unwrapApiPayload, formatEmailProviderLabel } from '../utils/emailHelpers'
 import {
+  applyItexmoQuickActivation,
   buildCommunicationDraft,
   buildProviderDraftTestOverrides,
   computeCommunicationDiff,
   formatSessionCountdown,
+  formatSmsProviderLabel,
   getIntegrationSourceMeta,
   getIntegrationStatusMeta
 } from '../utils/integrationSettingsHelpers'
+
+const props = defineProps({
+  initialChannel: {
+    type: String,
+    default: 'email'
+  }
+})
+
+const emit = defineEmits(['update:channel'])
 
 const authStore = useAuthStore()
 const toast = useToast()
 
 const unlockIdInputId = useId()
 const unlockPwdInputId = useId()
+const itexmoEmailId = useId()
+const itexmoPasswordId = useId()
+const itexmoPasswordHintId = useId()
+const itexmoApiCodeId = useId()
+const itexmoApiCodeHintId = useId()
+const itexmoSenderId = useId()
+const itexmoSenderHintId = useId()
+const itexmoBaseUrlId = useId()
+const itexmoBaseUrlHintId = useId()
+const itexmoTestRecipientId = useId()
+const itexmoTestHintId = useId()
 
 const isUnlocked = ref(false)
 const unlocking = ref(false)
@@ -1159,9 +1400,22 @@ const panelError = ref('')
 
 const state = ref(null)
 const draft = ref(null)
-const activeChannel = ref('email')
+const activeChannel = ref(props.initialChannel === 'sms' ? 'sms' : 'email')
 const nowMs = ref(Date.now())
 let countdownTimer = null
+
+watch(
+  () => props.initialChannel,
+  (nextChannel) => {
+    activeChannel.value = nextChannel === 'sms' ? 'sms' : 'email'
+  }
+)
+
+const selectChannel = (channel) => {
+  const normalized = channel === 'sms' ? 'sms' : 'email'
+  activeChannel.value = normalized
+  emit('update:channel', normalized)
+}
 
 const showSaveConfirm = ref(false)
 const showImportConfirm = ref(false)
@@ -1178,6 +1432,7 @@ const testEmailRecipients = reactive({
 })
 
 const testSmsRecipients = reactive({
+  Itexmo: '',
   Semaphore: '',
   M360: ''
 })
@@ -1189,8 +1444,9 @@ const emailProviderOptions = [
 ]
 
 const smsProviderOptions = [
-  { label: 'Semaphore', value: 'Semaphore' },
-  { label: 'M360', value: 'M360' },
+  { label: 'iTexMo SMS (Philippines)', value: 'Itexmo' },
+  { label: 'Semaphore SMS', value: 'Semaphore' },
+  { label: 'M360 Enterprise SMS', value: 'M360' },
   { label: 'Dry-Run (Safe Logging Only)', value: 'DryRun' }
 ]
 
@@ -1284,6 +1540,52 @@ const activeEmailSenderDisplay = computed(() => {
   if (e.provider === 'Resend' && e.resend?.fromEmail) return e.resend.fromEmail
   return e.fromEmail || 'Not set'
 })
+
+const activeSmsSenderDisplay = computed(() => {
+  const s = state.value?.sms
+  if (!s) return 'Not set'
+  if (String(s.provider || '').toLowerCase() === 'itexmo') {
+    return s.itexmo?.senderId || 'Account Default'
+  }
+  return s.senderName || 'Not set'
+})
+
+const smsModeBannerClass = computed(() => {
+  if (!draft.value?.sms?.enabled) {
+    return 'alert-secondary border-0 bg-secondary bg-opacity-10 text-body'
+  }
+  if (draft.value?.sms?.dryRun) {
+    return 'alert-info border-0 bg-info bg-opacity-10 text-body'
+  }
+  return 'alert-success border-0 bg-success bg-opacity-10 text-body'
+})
+
+const smsModeBannerIcon = computed(() => {
+  if (!draft.value?.sms?.enabled) return 'pi-power-off text-secondary'
+  if (draft.value?.sms?.dryRun) return 'pi-info-circle text-info-emphasis'
+  return 'pi-check-circle text-success'
+})
+
+const smsModeBannerText = computed(() => {
+  if (!draft.value?.sms?.enabled) {
+    return 'SMS is currently turned off. Switch Enabled ON to activate outbound Text / SMS sending.'
+  }
+  if (draft.value?.sms?.dryRun) {
+    return 'SMS is enabled in Dry-Run safe logging mode. Messages are validated and recorded without calling iTexMo or carrier APIs. Switch Dry-Run OFF above and save to send live carrier texts.'
+  }
+  return 'Live Carrier Mode is active. Outbound Text / SMS messages will be dispatched through your selected SMS provider and use live credits.'
+})
+
+const handleQuickSelectItexmo = () => {
+  if (!draft.value) return
+  applyItexmoQuickActivation(draft.value, { enableLive: false })
+  toast.add({
+    severity: 'info',
+    summary: 'iTexMo Selected',
+    detail: 'iTexMo SMS is staged and Enabled. Enter your Account Email, Password, and API Code, adjust Dry-Run if ready for live texts, then click Save Changes.',
+    life: 5500
+  })
+}
 
 const secretInputPlaceholder = (secretState, secretDraft, defaultHint) => {
   if (secretDraft?.clear) return 'Secret will be cleared on Save'

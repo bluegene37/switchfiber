@@ -20,6 +20,37 @@
           aria-label="Reload SMS data"
           @click="reloadAll"
         />
+
+        <div class="btn-group btn-group-sm" role="group" aria-label="Template channel switcher">
+          <button
+            type="button"
+            class="btn btn-outline-secondary d-inline-flex align-items-center gap-1.5"
+            @click="router.push('/communications/email-templates')"
+          >
+            <i class="pi pi-envelope" aria-hidden="true"></i>
+            <span>Email Templates</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary d-inline-flex align-items-center gap-1.5"
+            aria-current="page"
+          >
+            <i class="pi pi-comment" aria-hidden="true"></i>
+            <span>SMS / Text Templates</span>
+          </button>
+        </div>
+
+        <Button
+          v-if="canManageIntegrations"
+          type="button"
+          icon="pi pi-cog"
+          label="Text / SMS Settings"
+          severity="secondary"
+          outlined
+          size="small"
+          @click="router.push('/settings?section=sms')"
+        />
+
         <Button
           v-if="activeTab === 'templates'"
           type="button"
@@ -701,6 +732,8 @@
 
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { usePermissions } from '../composables/usePermissions'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
@@ -719,6 +752,8 @@ import {
   replaceSmartPunctuation
 } from '../utils/smsHelpers'
 
+const router = useRouter()
+const { canManageIntegrations } = usePermissions()
 const toast = useToast()
 
 const activeTab = ref('templates')

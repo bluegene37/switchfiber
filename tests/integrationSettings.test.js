@@ -11,9 +11,12 @@ import {
   isSuperAdminAccessLevel
 } from '../src/constants/accessLevelCatalog.js'
 import {
+  applyItexmoQuickActivation,
   buildCommunicationDraft,
+  buildProviderDraftTestOverrides,
   computeCommunicationDiff,
   formatSessionCountdown,
+  formatSmsProviderLabel,
   getIntegrationSourceMeta,
   getIntegrationStatusMeta
 } from '../src/utils/integrationSettingsHelpers.js'
@@ -106,6 +109,13 @@ describe('integrationSettingsHelpers state, status badges, and secret-safe diffi
       balanceCacheSeconds: 120,
       internalApiKey: { hasValue: false, maskedHint: null, source: 'NotConfigured' },
       m360WebhookSecret: { hasValue: false, maskedHint: null, source: 'NotConfigured' },
+      itexmo: {
+        baseUrl: 'https://api.itexmo.com/api',
+        email: 'sms@switchfiber.ph',
+        senderId: '',
+        password: { hasValue: false, maskedHint: null, source: 'NotConfigured' },
+        apiCode: { hasValue: false, maskedHint: null, source: 'NotConfigured' }
+      },
       semaphore: {
         baseUrl: 'https://api.semaphore.co/api/v4',
         senderName: 'SwitchFiber',
@@ -162,6 +172,51 @@ describe('integrationSettingsHelpers state, status badges, and secret-safe diffi
     assert.equal(changed.payload.email.azure, undefined)
     assert.equal(changed.payload.sms.dryRun, false)
   })
+
+  test('iTexMo helpers populate draft, track diffs/confirmations, build test overrides, and quick-activate', () => {
+    const draft = buildCommunicationDraft(sampleState)
+    assert.equal(draft.sms.itexmo.baseUrl, 'https://api.itexmo.com/api')
+    assert.equal(draft.sms.itexmo.email, 'sms@switchfiber.ph')
+    assert.equal(draft.sms.itexmo.senderId, '')
+    assert.deepEqual(draft.sms.itexmo.password, { value: '', clear: false })
+    assert.deepEqual(draft.sms.itexmo.apiCode, { value: '', clear: false })
+
+    assert.equal(formatSmsProviderLabel('Itexmo'), 'iTexMo SMS')
+    assert.equal(formatSmsProviderLabel('Semaphore'), 'Semaphore SMS')
+    assert.equal(formatSmsProviderLabel('DryRun'), 'Dry-Run (Safe Logging)')
+
+    applyItexmoQuickActivation(draft, { enableLive: false })
+    assert.equal(draft.sms.provider, 'Itexmo')
+    assert.equal(draft.sms.enabled, true)
+    assert.equal(draft.sms.dryRun, true)
+
+    draft.sms.itexmo.email = 'alerts@switchfiber.ph'
+    draft.sms.itexmo.senderId = 'SWITCHFIBER'
+    draft.sms.itexmo.apiCode.value = 'PR-SWITCH1234_ABCDE'
+    draft.sms.itexmo.password.clear = true
+
+    const diff = computeCommunicationDiff(sampleState, draft)
+    assert.equal(diff.isDirty, true)
+    assert.equal(diff.requiresConfirmation, true)
+    assert.ok(diff.confirmationReasons.some(r => r.includes('Itexmo')))
+    assert.equal(diff.payload.sms.provider, 'Itexmo')
+    assert.equal(diff.payload.sms.itexmo.email, 'alerts@switchfiber.ph')
+    assert.equal(diff.payload.sms.itexmo.senderId, 'SWITCHFIBER')
+    assert.deepEqual(diff.payload.sms.itexmo.apiCode, { value: 'PR-SWITCH1234_ABCDE' })
+    assert.deepEqual(diff.payload.sms.itexmo.password, { clear: true })
+
+    // Untouched password must not be included once cleared flag is reset
+    draft.sms.itexmo.password.clear = false
+    const diffWithoutPassword = computeCommunicationDiff(sampleState, draft)
+    assert.equal(diffWithoutPassword.payload.sms.itexmo.password, undefined)
+
+    const overrides = buildProviderDraftTestOverrides(sampleState, draft, 'SMS', 'Itexmo')
+    assert.equal(overrides.hasOverrides, true)
+    assert.equal(overrides.draftSettings.Email, 'alerts@switchfiber.ph')
+    assert.equal(overrides.draftSettings.SenderId, 'SWITCHFIBER')
+    assert.equal(overrides.draftSecrets.ApiCode, 'PR-SWITCH1234_ABCDE')
+    assert.equal(overrides.draftSecrets.Password, undefined)
+  })
 })
 
 describe('Settings Integrations wiring across proxy, apiClient, permissions, and Settings.vue', () => {
@@ -171,7 +226,10 @@ describe('Settings Integrations wiring across proxy, apiClient, permissions, and
     assert.ok(readRepo('src/composables/usePermissions.js').includes('canManageIntegrations'))
 
     const settingsSrc = readRepo('src/views/Settings.vue')
+    const panelSrc = readRepo('src/components/CommunicationSettingsPanel.vue')
     assert.ok(settingsSrc.includes('CommunicationSettingsPanel'))
     assert.ok(settingsSrc.includes('canManageIntegrations'))
+    assert.ok(settingsSrc.includes('sms-settings'))
+    assert.ok(panelSrc.includes('Itexmo'))
   })
 })

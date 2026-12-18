@@ -228,7 +228,7 @@ test('Service Orders form keeps AppSheet fields active, drops empty location sec
   for (const expectedActive of [
     'accountNumber', 'dateInstalled', 'fullName', 'contactNumber', 'emailAddress',
     'plan', 'provider', 'username', 'connectionType', 'routerModel', 'routerModemSN',
-    'lcp', 'nap', 'port', 'vlan', 'supportStatus', 'concern', 'connectionRemarks',
+    'lcp', 'nap', 'port', 'vlan', 'concern', 'connectionRemarks',
     'repairCategory', 'assignedEmail', 'supportRemarks', 'visitStatus', 'visitBy', 'visitWith',
     'visitWithOthers', 'visitRemarks', 'serviceCharge', 'newPLAN', 'newRouterModemSN',
     'pulloutRouterModel', 'pulloutRouterModelSN', 'pulloutCPESN', 'pulloutRemarks',
@@ -242,7 +242,7 @@ test('Service Orders form keeps AppSheet fields active, drops empty location sec
     'addressCoordinates', 'region', 'city', 'barangay', 'address', 'priorityLevel',
     'requestedBy', 'userEmail', 'assignedBy', 'assignedDate', 'startTimestamp', 'stopTimestamp',
     // 'duration', 'pulloutRouterModel', 'pulloutRouterModelSN', 'pulloutCPESN', 'pulloutRemarks',
-    'duration',
+    'duration', 'supportStatus',
     'itemName', 'itemQuantity', 'houseFrontPicture'
   ]) {
     assert.ok(archived.columns.includes(expectedArchived), `ServiceOrders Archive section should include ${expectedArchived}`)

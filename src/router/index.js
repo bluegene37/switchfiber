@@ -67,6 +67,7 @@ const ROUTE_TITLES = {
   // Gene - Nov, 25, 2026: Added route titles for Status File Maintenance
   status: 'Status',
   statuses: 'Status',
+  'email-templates': 'Email Templates',
   'sms-templates': 'SMS Templates',
   user: 'User',
   // Gene - Nov, 23, 2026: Route title for Tech menu under Users Management
@@ -102,6 +103,14 @@ const ROUTE_TITLES = {
   'gps-tracking': 'GPS Tracking',
   // Gene - Nov, 23, 2026: Route title for Subscribers menu
   subscribers: 'Subscribers',
+  'inventory-dashboard': 'Inventory Overview & Alerts',
+  'inventory-items': 'Inventory Master Catalog',
+  'inventory-operations': 'Warehouse Operations',
+  'inventory-serialized': 'Modem & ONT Serials',
+  'inventory-borrowed': 'Borrowed Tools',
+  'inventory-defective': 'Defective & RMA',
+  'inventory-monitoring': 'Inventory Usage & Variance',
+  'inventory-setup': 'Inventory Setup',
   communications: 'Communications',
   'email-history': 'Email History',
   'sms-history': 'SMS History',
@@ -300,12 +309,6 @@ const router = createRouter({
       redirect: '/status'
     },
     {
-      path: '/sms-templates',
-      name: 'sms-templates',
-      component: () => import('../views/SmsTemplatesView.vue'),
-      meta: { requiresAuth: true, title: 'SMS Templates' }
-    },
-    {
       path: '/communications',
       redirect: '/communications/email-history'
     },
@@ -322,6 +325,18 @@ const router = createRouter({
       meta: { requiresAuth: true, title: 'SMS History', channel: 'sms' }
     },
     {
+      path: '/communications/email-templates',
+      name: 'email-templates',
+      component: () => import('../views/EmailTemplatesView.vue'),
+      meta: { requiresAuth: true, title: 'Email Templates' }
+    },
+    {
+      path: '/communications/sms-templates',
+      name: 'sms-templates',
+      component: () => import('../views/SmsTemplatesView.vue'),
+      meta: { requiresAuth: true, title: 'SMS Templates' }
+    },
+    {
       path: '/email-history',
       redirect: '/communications/email-history'
     },
@@ -332,6 +347,18 @@ const router = createRouter({
     {
       path: '/message-history',
       redirect: '/communications/email-history'
+    },
+    {
+      path: '/email-templates',
+      redirect: '/communications/email-templates'
+    },
+    {
+      path: '/sms-templates',
+      redirect: '/communications/sms-templates'
+    },
+    {
+      path: '/text-templates',
+      redirect: '/communications/sms-templates'
     },
     {
       path: '/application',
@@ -639,6 +666,58 @@ const router = createRouter({
       name: 'subscribers',
       component: () => import('../views/Subscribers.vue'),
       meta: { requiresAuth: true, title: 'Subscribers' }
+    },
+    {
+      path: '/inventory',
+      redirect: '/inventory/dashboard'
+    },
+    {
+      path: '/inventory/dashboard',
+      name: 'inventory-dashboard',
+      component: () => import('../views/inventory/InventoryDashboardView.vue'),
+      meta: { requiresAuth: true, title: 'Inventory Overview & Alerts' }
+    },
+    {
+      path: '/inventory/items',
+      name: 'inventory-items',
+      component: () => import('../views/inventory/InventoryItemsView.vue'),
+      meta: { requiresAuth: true, title: 'Inventory Master Catalog' }
+    },
+    {
+      path: '/inventory/operations',
+      name: 'inventory-operations',
+      component: () => import('../views/inventory/InventoryOperationsView.vue'),
+      meta: { requiresAuth: true, title: 'Warehouse Operations' }
+    },
+    {
+      path: '/inventory/serialized',
+      name: 'inventory-serialized',
+      component: () => import('../views/inventory/InventorySerializedView.vue'),
+      meta: { requiresAuth: true, title: 'Modem & ONT Serials' }
+    },
+    {
+      path: '/inventory/borrowed',
+      name: 'inventory-borrowed',
+      component: () => import('../views/inventory/InventoryBorrowedView.vue'),
+      meta: { requiresAuth: true, title: 'Borrowed Tools' }
+    },
+    {
+      path: '/inventory/defective',
+      name: 'inventory-defective',
+      component: () => import('../views/inventory/InventoryDefectiveView.vue'),
+      meta: { requiresAuth: true, title: 'Defective & RMA' }
+    },
+    {
+      path: '/inventory/monitoring',
+      name: 'inventory-monitoring',
+      component: () => import('../views/inventory/InventoryMonitoringView.vue'),
+      meta: { requiresAuth: true, title: 'Inventory Usage & Variance' }
+    },
+    {
+      path: '/inventory/setup',
+      name: 'inventory-setup',
+      component: () => import('../views/inventory/InventorySetupView.vue'),
+      meta: { requiresAuth: true, title: 'Inventory Setup' }
     },
     {
       path: '/api-management',

@@ -40,7 +40,7 @@
 
     <div class="d-flex flex-column gap-3 sfa-audit-drawer-body">
       <!-- Origin Summary Card -->
-      <div v-if="origin" class="card border rounded-3 bg-body-tertiary bg-opacity-50 p-3 sfa-audit-origin-card">
+      <div v-if="origin" class="card border rounded-3 bg-body-tertiary p-3 sfa-audit-origin-card">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
           <span class="small fw-bold text-uppercase text-secondary tracking-wide">Record Origin</span>
           <span

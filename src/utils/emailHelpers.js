@@ -10,6 +10,29 @@ export const EMAIL_CATEGORY_LABELS = Object.freeze({
   GENERAL: 'General Email'
 })
 
+export const EMAIL_TEMPLATE_SCOPE_LABELS = Object.freeze({
+  SUBSCRIBER: 'Subscribers',
+  JOB_ORDER: 'Job Orders',
+  SERVICE_ORDER: 'Service Orders',
+  GENERAL: 'General'
+})
+
+export const EMAIL_PLACEHOLDER_REFERENCE = Object.freeze([
+  { key: 'fullName', token: '{{fullName}}', label: 'Customer Name', scope: 'ALL', sample: 'Juan Dela Cruz' },
+  { key: 'accountNumber', token: '{{accountNumber}}', label: 'Account #', scope: 'ALL', sample: '202300123' },
+  { key: 'plan', token: '{{plan}}', label: 'Plan', scope: 'ALL', sample: 'SwitchNet - P999' },
+  { key: 'username', token: '{{username}}', label: 'Username', scope: 'SUBSCRIBER', sample: 'delacruzj123' },
+  { key: 'accountBalance', token: '{{accountBalance}}', label: 'Account Balance', scope: 'SUBSCRIBER', sample: '999.00' },
+  { key: 'jobOrderId', token: '{{jobOrderId}}', label: 'Job Order #', scope: 'JOB_ORDER', sample: '5251' },
+  { key: 'serviceOrderId', token: '{{serviceOrderId}}', label: 'Service Order #', scope: 'SERVICE_ORDER', sample: '1042' },
+  { key: 'concern', token: '{{concern}}', label: 'Concern', scope: 'SERVICE_ORDER', sample: 'LOS / Red Blinking' },
+  { key: 'visitStatus', token: '{{visitStatus}}', label: 'Visit Status', scope: 'SERVICE_ORDER', sample: 'Scheduled' },
+  { key: 'supportStatus', token: '{{supportStatus}}', label: 'Support Status', scope: 'SERVICE_ORDER', sample: 'For Visit' },
+  { key: 'barangay', token: '{{barangay}}', label: 'Barangay', scope: 'ALL', sample: 'San Isidro' },
+  { key: 'city', token: '{{city}}', label: 'City / Town', scope: 'ALL', sample: 'Binangonan' },
+  { key: 'hotline', token: '{{hotline}}', label: 'Hotline', scope: 'ALL', sample: SWITCHFIBER_SUPPORT_CONTACT }
+])
+
 export const EMAIL_QUICK_INSERT_CHIPS = Object.freeze([
   { key: 'fullName', label: 'Customer Name', sample: 'Juan Dela Cruz' },
   { key: 'accountNumber', label: 'Account #', sample: '202300123' },
@@ -387,6 +410,7 @@ export function buildSubscriberEmailVariables(subscriber, jobOrder = null) {
   const accountBalance = formatMoneyForEmail(flat.accountBalance ?? flat.AccountBalance ?? 0)
   const barangay = cleanText(flat.barangay ?? flat.Barangay ?? jo.barangay ?? jo.Barangay, 'your area')
   const city = cleanText(flat.city ?? flat.City ?? jo.city ?? jo.City, 'your area')
+  const jobOrderId = cleanText(jo.id ?? jo.Id ?? jo.ID, '')
 
   return {
     fullName,
@@ -394,10 +418,93 @@ export function buildSubscriberEmailVariables(subscriber, jobOrder = null) {
     username,
     plan,
     accountBalance,
+    jobOrderId,
     barangay,
     city,
     hotline: SWITCHFIBER_SUPPORT_CONTACT
   }
+}
+
+export function normalizeEmailTemplateRecord(raw) {
+  if (!raw || typeof raw !== 'object') return null
+
+  const code = cleanText(raw.code ?? raw.Code).toUpperCase()
+  const name = cleanText(raw.name ?? raw.Name ?? raw.label)
+  const scopeRaw = cleanText(raw.scope ?? raw.Scope, 'SUBSCRIBER').toUpperCase()
+  const scope = Object.prototype.hasOwnProperty.call(EMAIL_TEMPLATE_SCOPE_LABELS, scopeRaw)
+    ? scopeRaw
+    : 'SUBSCRIBER'
+  const categoryRaw = cleanText(raw.category ?? raw.Category, 'CUSTOMER').toUpperCase()
+  const category = ['CUSTOMER', 'CONTRACT', 'GENERAL'].includes(categoryRaw)
+    ? categoryRaw
+    : 'CUSTOMER'
+
+  const subjectTemplate = String(raw.subjectTemplate ?? raw.SubjectTemplate ?? raw.subject ?? '').trim()
+  const bodyTemplate = String(raw.bodyTemplate ?? raw.BodyTemplate ?? raw.body ?? '').trim()
+  const description = cleanText(raw.description ?? raw.Description)
+  const attachContractDefault = Boolean(raw.attachContractDefault ?? raw.AttachContractDefault)
+  const isActive = raw.isActive !== undefined
+    ? Boolean(raw.isActive)
+    : (raw.IsActive !== undefined ? Boolean(raw.IsActive) : true)
+  const isDefault = Boolean(raw.isDefault ?? raw.IsDefault)
+  const parsedSort = Number(raw.sortOrder ?? raw.SortOrder)
+  const sortOrder = Number.isFinite(parsedSort) ? parsedSort : 100
+  const id = raw.id ?? raw.Id ?? null
+
+  return {
+    id,
+    code,
+    name: name || code,
+    scope,
+    category,
+    subjectTemplate,
+    bodyTemplate,
+    description,
+    attachContractDefault,
+    isActive,
+    isDefault,
+    sortOrder,
+    createdBy: cleanText(raw.createdBy ?? raw.CreatedBy) || null,
+    createdAtUtc: raw.createdAtUtc ?? raw.CreatedAtUtc ?? null,
+    modifiedBy: cleanText(raw.modifiedBy ?? raw.ModifiedBy) || null,
+    modifiedAtUtc: raw.modifiedAtUtc ?? raw.ModifiedAtUtc ?? null
+  }
+}
+
+const EMAIL_CONTEXT_SCOPE_PRIORITY = Object.freeze({
+  JOB_ORDER: ['JOB_ORDER', 'SUBSCRIBER', 'GENERAL'],
+  SERVICE_ORDER: ['SERVICE_ORDER', 'SUBSCRIBER', 'GENERAL'],
+  SUBSCRIBER: ['SUBSCRIBER', 'GENERAL'],
+  GENERAL: ['GENERAL', 'SUBSCRIBER']
+})
+
+export function filterEmailTemplatesForContext(
+  templates = [],
+  entityType = 'SUBSCRIBER',
+  { includeInactive = false } = {}
+) {
+  if (!Array.isArray(templates) || templates.length === 0) return []
+
+  const normalizedEntity = cleanText(entityType, 'SUBSCRIBER').toUpperCase()
+  const allowedOrder = EMAIL_CONTEXT_SCOPE_PRIORITY[normalizedEntity] || EMAIL_CONTEXT_SCOPE_PRIORITY.SUBSCRIBER
+
+  return templates
+    .map(normalizeEmailTemplateRecord)
+    .filter(tpl => {
+      if (!tpl || !tpl.code) return false
+      if (!includeInactive && !tpl.isActive) return false
+      return allowedOrder.includes(tpl.scope)
+    })
+    .sort((a, b) => {
+      const scopeDiff = allowedOrder.indexOf(a.scope) - allowedOrder.indexOf(b.scope)
+      if (scopeDiff !== 0) return scopeDiff
+      const sortDiff = (a.sortOrder ?? 100) - (b.sortOrder ?? 100)
+      if (sortDiff !== 0) return sortDiff
+      const idA = Number(a.id)
+      const idB = Number(b.id)
+      if (Number.isFinite(idA) && Number.isFinite(idB) && idA !== idB) return idA - idB
+      return a.name.localeCompare(b.name)
+    })
 }
 
 export function renderEmailTemplate(template, variables = {}) {
@@ -453,7 +560,13 @@ export function unwrapApiPayload(res) {
 }
 
 export function unwrapApiBlob(res, fallbackType = 'application/pdf') {
-  if (typeof Blob !== 'undefined' && res instanceof Blob) return res
-  if (typeof Blob !== 'undefined' && res?.data instanceof Blob) return res.data
+  const coerceBlob = (blob) => {
+    if (!blob.type || blob.type === 'application/octet-stream') {
+      return new Blob([blob], { type: fallbackType })
+    }
+    return blob
+  }
+  if (typeof Blob !== 'undefined' && res instanceof Blob) return coerceBlob(res)
+  if (typeof Blob !== 'undefined' && res?.data instanceof Blob) return coerceBlob(res.data)
   return new Blob([res?.data ?? res ?? ''], { type: fallbackType })
 }
