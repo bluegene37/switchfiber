@@ -71,6 +71,9 @@
       @refresh="loadDataHealth"
     />
 
+    <!-- Gene - Dec, 19, 2026: show Switch Fiber Tech iOS and Android QR links on Home -->
+    <MobileAppsCard />
+
     <!-- 2. Daily Inspiration & Culture (Placed Prominently After User Login Info) -->
     <div class="card border-0 shadow-sm rounded-4 p-4 bg-body sfa-tracker-inspiration-section">
       <!-- Section Header with In-Place Controls -->
@@ -901,6 +904,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 // Gene - Dec, 7, 2026: wire DataHealthCard and router navigation for Home
 import { useRouter } from 'vue-router'
 import DataHealthCard from '../components/DataHealthCard.vue'
+// Gene - Dec, 19, 2026: import MobileAppsCard for iOS App Store and Android Closed Testing links
+import MobileAppsCard from '../components/MobileAppsCard.vue'
 import { useDataHealth } from '../composables/useDataHealth'
 import { useAuthStore } from '../stores/auth'
 // Gene - Nov, 26, 2026: Load dynamic landing copy from ApplicationConfiguration store
