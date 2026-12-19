@@ -1,6 +1,123 @@
-<!-- Gene - Dec, 19, 2026: card showing Switch Fiber Tech iOS App Store and Android Closed Testing links with local SVG QR codes -->
+<!-- Gene - Dec, 19, 2026: compact Welcome-banner mode and full card mode for Switch Fiber Tech iOS and Android QR links -->
 <template>
-  <div class="card border-0 shadow-sm rounded-4 p-3 p-md-4 bg-body sfa-tracker-mobile-apps-card">
+  <div class="sfa-tracker-mobile-apps-root">
+    <!-- Compact mode for embedding inside the Home Welcome hero -->
+    <div
+      v-if="compact"
+      class="rounded-3 bg-body-secondary border border-secondary-subtle p-2 sfa-tracker-mobile-apps-card sfa-tracker-mobile-apps-compact"
+    >
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-1 px-1">
+        <span class="d-inline-flex align-items-center gap-1 fw-bold text-body" style="font-size: 0.72rem;">
+          <i class="pi pi-mobile text-primary" style="font-size: 0.72rem;" aria-hidden="true"></i>
+          <span>Switch Fiber Tech App</span>
+        </span>
+        <span class="text-secondary text-nowrap" style="font-size: 0.64rem;">Tap QR to enlarge</span>
+      </div>
+
+      <div class="d-flex flex-wrap flex-sm-nowrap align-items-stretch gap-2">
+        <div
+          v-for="app in mobileApps"
+          :key="app.key"
+          class="rounded-3 bg-body border p-2 d-flex align-items-center gap-2 flex-fill sfa-tracker-mobile-app-tile"
+          :class="app.statusTone === 'warning' ? 'border-warning border-opacity-50' : 'border-secondary-subtle'"
+        >
+          <button
+            type="button"
+            class="btn p-0 border-0 bg-transparent flex-shrink-0 sfa-tracker-qr-trigger"
+            :aria-label="`Enlarge ${app.appName} ${app.platform} QR code`"
+            @click="openQrModal(app)"
+          >
+            <div
+              class="rounded-2 border border-secondary-subtle d-flex align-items-center justify-content-center"
+              style="width: 64px; height: 64px; padding: 4px; background: #ffffff;"
+            >
+              <svg
+                v-if="app.qr"
+                :viewBox="app.qr.viewBox"
+                class="w-100 h-100 d-block"
+                role="img"
+                :aria-label="`${app.appName} ${app.platform} QR code`"
+              >
+                <rect :width="app.qr.viewBoxSize" :height="app.qr.viewBoxSize" fill="#ffffff" />
+                <path :d="app.qr.path" fill="#111827" shape-rendering="crispEdges" />
+              </svg>
+            </div>
+          </button>
+
+          <div class="d-flex flex-column justify-content-between gap-1 min-w-0">
+            <div class="d-flex align-items-center gap-1 flex-nowrap">
+              <i
+                :class="['pi', app.icon, app.statusTone === 'warning' ? 'text-warning-emphasis' : 'text-success']"
+                style="font-size: 0.72rem;"
+                aria-hidden="true"
+              ></i>
+              <span class="fw-bold text-body text-nowrap" style="font-size: 0.72rem;">{{ app.platform }}</span>
+            </div>
+
+            <span
+              class="badge rounded-pill border px-2 py-0 text-nowrap align-self-start"
+              :class="statusBadgeClass(app.statusTone)"
+              style="font-size: 0.61rem; line-height: 1.5;"
+            >
+              {{ app.key === 'ios' ? 'App Store' : app.statusLabel }}
+            </span>
+
+            <span
+              v-if="app.requiresEmailApproval"
+              class="d-inline-flex align-items-center gap-1 text-warning-emphasis text-nowrap"
+              style="font-size: 0.63rem; line-height: 1.2;"
+              :title="app.requirementNote"
+            >
+              <i class="pi pi-envelope flex-shrink-0" style="font-size: 0.6rem;" aria-hidden="true"></i>
+              <span>Email req. to install</span>
+            </span>
+
+            <div class="d-flex align-items-center gap-1 pt-1">
+              <a
+                :href="app.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn rounded-2 fw-semibold d-inline-flex align-items-center gap-1 text-decoration-none text-nowrap"
+                :class="app.statusTone === 'warning' ? 'btn-outline-secondary' : 'btn-primary'"
+                style="padding: 0.14rem 0.42rem; font-size: 0.66rem; line-height: 1.25;"
+              >
+                <span>{{ app.key === 'ios' ? 'Open' : 'Opt-In' }}</span>
+                <i class="pi pi-external-link" style="font-size: 0.56rem;" aria-hidden="true"></i>
+              </a>
+
+              <button
+                type="button"
+                class="btn btn-outline-secondary rounded-2 d-inline-flex align-items-center justify-content-center"
+                style="padding: 0.14rem 0.34rem; font-size: 0.66rem; line-height: 1.25;"
+                :aria-label="`Copy ${app.appName} ${app.platform} link`"
+                :title="copiedKey === app.key ? 'Copied' : `Copy ${app.platform} link`"
+                @click="copyLink(app)"
+              >
+                <i
+                  :class="['pi', copiedKey === app.key ? 'pi-check text-success' : 'pi-copy']"
+                  style="font-size: 0.62rem;"
+                  aria-hidden="true"
+                ></i>
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-outline-secondary rounded-2 d-inline-flex align-items-center justify-content-center"
+                style="padding: 0.14rem 0.34rem; font-size: 0.66rem; line-height: 1.25;"
+                :aria-label="`Zoom ${app.appName} ${app.platform} QR code`"
+                title="Enlarge QR"
+                @click="openQrModal(app)"
+              >
+                <i class="pi pi-search-plus" style="font-size: 0.62rem;" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full standalone card mode (preserved for wider layouts) -->
+    <div v-else class="card border-0 shadow-sm rounded-4 p-3 p-md-4 bg-body sfa-tracker-mobile-apps-card">
     <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
       <div class="d-flex align-items-center gap-2.5">
         <div
@@ -163,6 +280,7 @@
         </div>
       </div>
     </div>
+    </div>
 
     <!-- Enlarged QR code modal -->
     <Dialog
@@ -255,6 +373,13 @@
 import { onBeforeUnmount, ref } from 'vue'
 import Dialog from 'primevue/dialog'
 import { getMobileAppsWithQr } from '../utils/mobileAppLinks.js'
+
+const props = defineProps({
+  compact: {
+    type: Boolean,
+    default: false
+  }
+})
 
 const mobileApps = getMobileAppsWithQr()
 const collapsed = ref(false)

@@ -348,6 +348,30 @@
             </button>
           </div>
 
+          <!-- Gene - Dec, 19, 2026: toggle compact mobile app QR widget inside the Home Welcome banner -->
+          <div class="p-3 rounded-4 border bg-body-tertiary mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3 sfa-tracker-settings-mobile-apps-toggle">
+            <div class="d-flex align-items-center gap-3">
+              <div
+                class="rounded-3 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0"
+                style="width: 38px; height: 38px;"
+              >
+                <i class="pi pi-mobile fs-5" aria-hidden="true"></i>
+              </div>
+              <div>
+                <div class="fw-bold small text-body">Home Welcome Banner: Mobile App QR</div>
+                <div class="text-secondary small mt-0.5" style="font-size: 0.75rem;">
+                  Show compact Switch Fiber Tech iOS and Android QR links beside Welcome back on the Home page.
+                </div>
+              </div>
+            </div>
+            <ToggleSwitch
+              :modelValue="showHomeMobileApps"
+              inputId="settings-show-home-mobile-apps"
+              aria-label="Show Mobile App QR on Home"
+              @update:modelValue="handleToggleHomeMobileApps"
+            />
+          </div>
+
           <!-- Gene - Nov, 25, 2026: Interactive Brand Theme Color Customizer backed by /api/ApplicationConfiguration -->
           <div class="p-4 rounded-4 border bg-body-tertiary mb-4 sfa-tracker-settings-theme-customizer">
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
@@ -831,6 +855,33 @@
               </button>
             </div>
           </form>
+
+          <!-- Gene - Dec, 19, 2026: fallback toggle for roles without Theme & Appearance access -->
+          <div
+            v-if="!canAccessTheme"
+            class="p-3 rounded-4 border bg-body-tertiary mt-4 d-flex align-items-center justify-content-between flex-wrap gap-3 sfa-tracker-settings-mobile-apps-toggle"
+          >
+            <div class="d-flex align-items-center gap-3">
+              <div
+                class="rounded-3 bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0"
+                style="width: 38px; height: 38px;"
+              >
+                <i class="pi pi-mobile fs-5" aria-hidden="true"></i>
+              </div>
+              <div>
+                <div class="fw-bold small text-body">Home Welcome Banner: Mobile App QR</div>
+                <div class="text-secondary small mt-0.5" style="font-size: 0.75rem;">
+                  Show compact Switch Fiber Tech iOS and Android QR links beside Welcome back on the Home page.
+                </div>
+              </div>
+            </div>
+            <ToggleSwitch
+              :modelValue="showHomeMobileApps"
+              inputId="settings-show-home-mobile-apps-profile"
+              aria-label="Show Mobile App QR on Home"
+              @update:modelValue="handleToggleHomeMobileApps"
+            />
+          </div>
         </div>
 
         <!-- 3. Security Section -->
@@ -1745,10 +1796,14 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import Select from 'primevue/select'
 // Gene - Dec, 2, 2026: Import release version helper for Settings header & API System Info display
 import { getAppVersionInfo } from '../utils/appVersion'
+// Gene - Dec, 19, 2026: shared Home mobile app QR preference helpers
+import { readShowMobileAppsPref, writeShowMobileAppsPref } from '../utils/mobileAppLinks.js'
 
 const authStore = useAuthStore()
 const appConfigStore = useAppConfigStore()
 const appVersionInfo = computed(() => getAppVersionInfo())
+// Gene - Dec, 19, 2026: toggle state for showing or hiding the compact mobile app QR widget on Home
+const showHomeMobileApps = ref(readShowMobileAppsPref())
 const {
   isDark,
   toggleTheme,
@@ -1764,6 +1819,18 @@ const {
 // Gene - Dec, 11, 2026: include canSwitchEnvironment for admin quick-switch controls
 const { canAccessTheme, canAccessSettings, isSuperAdmin, canManageIntegrations, canSwitchEnvironment, isApiDown, apiErrorDetails, retryConnection } = usePermissions()
 const toast = useToast()
+
+const handleToggleHomeMobileApps = (nextVal) => {
+  showHomeMobileApps.value = writeShowMobileAppsPref(nextVal)
+  toast.add({
+    severity: 'info',
+    summary: 'Home Banner Updated',
+    detail: showHomeMobileApps.value
+      ? 'Mobile app QR links are now shown in the Welcome banner on Home.'
+      : 'Mobile app QR links are now hidden on Home.',
+    life: 2500
+  })
+}
 
 const isRetrying = ref(false)
 

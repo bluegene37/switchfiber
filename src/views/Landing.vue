@@ -1,9 +1,18 @@
 <template>
   <div class="d-flex flex-column gap-4 sfa-tracker-landing-view pb-5">
     <!-- 1. Hero Welcome & User Info Banner (No Compass, No Mock Data) -->
+    <!--
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-body p-4 p-md-5 position-relative sfa-tracker-landing-hero">
       <div class="row align-items-center g-4 position-relative" style="z-index: 2;">
         <div class="col-12 col-lg-8">
+    -->
+    <!-- Gene - Dec, 19, 2026: compact flex hero layout with optional mobile app QR links between Welcome and actions -->
+    <div
+      class="card border-0 shadow-sm rounded-4 overflow-hidden bg-body position-relative sfa-tracker-landing-hero"
+      :class="widgetPrefs.showMobileApps ? 'p-4' : 'p-4 p-md-5'"
+    >
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 position-relative" style="z-index: 2;">
+        <div class="sfa-tracker-hero-welcome" style="flex: 1 1 260px; min-width: 0;">
           <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5">
               <i class="pi pi-shield"></i> {{ userRoleName }}
@@ -45,6 +54,7 @@
           </div>
         </div>
 
+        <!--
         <div class="col-12 col-lg-4 text-lg-end">
           <div class="d-flex flex-column flex-sm-row flex-lg-column gap-2 justify-content-lg-end">
             <router-link to="/settings" class="btn btn-outline-secondary rounded-3 px-3 py-2 fw-medium shadow-xs d-inline-flex align-items-center justify-content-center gap-2">
@@ -60,6 +70,32 @@
             </button>
           </div>
         </div>
+        -->
+        <!-- Gene - Dec, 19, 2026: place compact mobile app QR widget left of hero buttons and shrink buttons while visible -->
+        <div class="d-flex flex-wrap flex-sm-nowrap align-items-stretch align-items-sm-center gap-2 ms-lg-auto sfa-tracker-hero-right-controls">
+          <MobileAppsCard v-if="widgetPrefs.showMobileApps" compact />
+
+          <div class="d-flex flex-row flex-sm-column gap-2 justify-content-center sfa-tracker-hero-actions">
+            <router-link
+              to="/settings"
+              class="btn btn-outline-secondary rounded-3 fw-medium shadow-xs d-inline-flex align-items-center justify-content-center gap-2 text-nowrap"
+              :class="widgetPrefs.showMobileApps ? 'btn-sm px-2 py-1 sfa-tracker-hero-btn-compact' : 'px-3 py-2'"
+            >
+              <i class="pi pi-cog"></i>
+              <span>Account Settings</span>
+            </router-link>
+            <button
+              type="button"
+              class="btn btn-primary rounded-3 fw-semibold shadow-xs d-inline-flex align-items-center justify-content-center gap-2 text-nowrap"
+              :class="widgetPrefs.showMobileApps ? 'btn-sm px-2 py-1 sfa-tracker-hero-btn-compact' : 'px-3 py-2'"
+              @click="refreshHub"
+              :disabled="isLoadingWeather"
+            >
+              <i :class="['pi', isLoadingWeather ? 'pi-spin pi-spinner' : 'pi-refresh']"></i>
+              <span>Refresh Data</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -71,8 +107,8 @@
       @refresh="loadDataHealth"
     />
 
-    <!-- Gene - Dec, 19, 2026: show Switch Fiber Tech iOS and Android QR links on Home -->
-    <MobileAppsCard />
+    <!-- Gene - Dec, 19, 2026: moved MobileAppsCard into Welcome hero banner as a compact widget -->
+    <!-- <MobileAppsCard /> -->
 
     <!-- 2. Daily Inspiration & Culture (Placed Prominently After User Login Info) -->
     <div class="card border-0 shadow-sm rounded-4 p-4 bg-body sfa-tracker-inspiration-section">
@@ -864,6 +900,26 @@
                 </div>
               </div>
 
+              <!-- Gene - Dec, 19, 2026: toggle compact Mobile App QR widget in Welcome hero -->
+              <div class="d-flex align-items-center justify-content-between p-2.5 rounded-3 bg-body-secondary border border-secondary-subtle">
+                <div class="d-flex align-items-center gap-2.5">
+                  <i class="pi pi-mobile text-primary"></i>
+                  <div>
+                    <div class="fw-bold small text-body">Mobile App QR (Welcome Banner)</div>
+                    <div class="text-secondary text-xs">Show compact iOS &amp; Android QR links beside Welcome back</div>
+                  </div>
+                </div>
+                <div class="form-check form-switch m-0">
+                  <input
+                    class="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                    :checked="widgetPrefs.showMobileApps"
+                    @change="toggleWidget('showMobileApps')"
+                  />
+                </div>
+              </div>
+
               <div class="border-top pt-2 mt-1">
                 <!-- Master Section Toggle -->
                 <div class="d-flex align-items-center justify-content-between p-2.5 rounded-3 bg-body-secondary border border-secondary-subtle">
@@ -1473,13 +1529,23 @@ const selectDate = (dayObj) => {
 // -------------------------------------------------------------
 // Daily Inspiration, Arts & Culture: Free Public APIs & Customization
 // -------------------------------------------------------------
+// const DEFAULT_WIDGET_PREFS = {
+//   showSection: true,
+//   showVerse: true,
+//   showQuote: true,
+//   showTil: true,
+//   showPicture: true,
+//   showHistory: true
+// }
+// Gene - Dec, 19, 2026: track Welcome hero mobile app QR visibility in landing widget prefs
 const DEFAULT_WIDGET_PREFS = {
   showSection: true,
   showVerse: true,
   showQuote: true,
   showTil: true,
   showPicture: true,
-  showHistory: true
+  showHistory: true,
+  showMobileApps: true
 }
 
 const widgetPrefs = ref({ ...DEFAULT_WIDGET_PREFS })
@@ -2178,5 +2244,12 @@ onUnmounted(() => {
 .text-xxs {
   font-size: 0.65rem;
   letter-spacing: 0.02em;
+}
+
+/* Gene - Dec, 19, 2026: tighten hero action buttons while the compact QR widget is shown */
+.sfa-tracker-hero-btn-compact {
+  font-size: 0.76rem;
+  padding: 0.36rem 0.65rem !important;
+  line-height: 1.25;
 }
 </style>

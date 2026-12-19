@@ -96,3 +96,37 @@ export function getMobileAppsWithQr(apps = SWITCHFIBER_MOBILE_APPS, options = {}
     qr: buildQrSvgModel(app.url, options)
   }))
 }
+
+// Gene - Dec, 19, 2026: shared localStorage helpers for showing/hiding the Home mobile app QR widget
+export const LANDING_WIDGET_PREFS_KEY = 'sf_landing_widget_prefs'
+
+function readLandingWidgetPrefsObject(storage) {
+  if (!storage || typeof storage.getItem !== 'function') return {}
+  try {
+    const raw = storage.getItem(LANDING_WIDGET_PREFS_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+export function readShowMobileAppsPref(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  const prefs = readLandingWidgetPrefsObject(storage)
+  return prefs.showMobileApps !== false
+}
+
+export function writeShowMobileAppsPref(visible, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  const nextVisible = Boolean(visible)
+  if (!storage || typeof storage.setItem !== 'function') return nextVisible
+  try {
+    const existing = readLandingWidgetPrefsObject(storage)
+    storage.setItem(
+      LANDING_WIDGET_PREFS_KEY,
+      JSON.stringify({ ...existing, showMobileApps: nextVisible })
+    )
+  } catch {
+    // Ignore storage quota or private mode failures
+  }
+  return nextVisible
+}
